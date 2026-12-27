@@ -15,7 +15,6 @@ import {
   Menu,
   X,
   ArrowRight,
-  BusFront,
   Armchair,
   LockKeyhole,
   Clock3,
@@ -343,7 +342,19 @@ export function Cabin({
     <div className="center">
       <div className={list ? "seatlist" : "cabin"}>
         <div className="cockpit">
-          <BusFront size={22} />{" "}
+          <svg
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            aria-hidden="true"
+          >
+            <circle cx="12" cy="12" r="10" />
+            <circle cx="12" cy="12" r="2" />
+            <path d="M2 10h4l4 2m4 0 4-2h4M12 14v8" />
+          </svg>
           <span>
             <MoveUp size={16} /> Вперёд
           </span>{" "}

@@ -467,7 +467,7 @@ export function Trip() {
         <div className="panel stack">
           {step === 0 ? (
             <>
-              <div className="row">
+              <div className="row seat-heading">
                 <h2>
                   Выберите места
                   {count > 1 ? " · " + chosen.length + "/" + count : ""}

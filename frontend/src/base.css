@@ -494,14 +494,65 @@ details[open] summary {
 .center {
   text-align: center;
 }
+.seat-heading .plain {
+  flex: none;
+}
 .cabin {
-  max-width: 336px;
+  --row-space: 38px;
+  width: min(250px, 100% - 20px);
   margin: auto;
-  background: var(--mist);
-  border: 2px solid #d9d9df;
-  border-radius: 56px 56px 24px 24px;
-  padding: 20px 14px 12px;
+  background: #f8f8fa;
+  border: 2px solid #c7cbd4;
+  border-radius: 40% 40% 30px 30px / 56px 56px 30px 30px;
+  padding: 42px 10px 32px;
   position: relative;
+}
+.cabin::before {
+  content: "";
+  position: absolute;
+  inset: 6px 8% auto;
+  height: 36px;
+  border-radius: 50%;
+  border-top: 4px solid #9bccfa;
+}
+.cabin .cockpit::before,
+.cabin .cockpit::after {
+  content: "";
+  position: absolute;
+  top: 37px;
+  width: 10px;
+  height: 14px;
+  border: 2px solid #b2b7c3;
+  background: #eef0f5;
+  border-radius: 6px;
+}
+.cabin .cockpit::before {
+  left: -11px;
+}
+.cabin .cockpit::after {
+  right: -11px;
+}
+.cabin > small {
+  padding-top: 16px;
+  font-size: 12px;
+}
+.cabin > small::before,
+.cabin > small::after {
+  content: "";
+  position: absolute;
+  bottom: 12px;
+  width: 14px;
+  height: 4px;
+  border-radius: 4px;
+  background: #ff524d;
+}
+.cabin > small::before {
+  left: 12px;
+  transform: rotate(18deg);
+}
+.cabin > small::after {
+  right: 12px;
+  transform: rotate(-18deg);
 }
 .cockpit {
   display: flex;
@@ -515,23 +566,36 @@ details[open] summary {
 .seatrow {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin: 16px 0;
+  gap: 6px;
+  margin: var(--row-space) 0;
   position: relative;
 }
 .cabin .seatrow:before,
 .cabin .seatrow:after {
   content: "";
   position: absolute;
-  left: -17px;
-  height: 76%;
+  left: -13px;
+  height: 110%;
   border-radius: 3px;
   width: 5px;
-  background: #a9c8e3;
+  background: #93c6f4;
 }
 .cabin .seatrow:after {
   left: auto;
-  right: -17px;
+  right: -13px;
+}
+.cabin .chair {
+  min-height: 56px;
+  padding: 4px 0 0;
+  border-radius: 11px;
+}
+.cabin .chair svg {
+  width: 12px;
+  top: 1px;
+  right: 2px;
+}
+.cabin .gap {
+  font-size: 12px;
 }
 .chair,
 .gap {
@@ -553,7 +617,7 @@ details[open] summary {
   font-size: 19px;
   font-weight: 600;
 }
-.chair:hover:enabled {
+.chair:hover:enabled:not(.selected) {
   border-color: var(--blue);
   background: #deeeff;
   color: var(--blue);
@@ -863,9 +927,13 @@ details[open] summary {
   .formgrid {
     grid-template-columns: 1fr;
   }
-  .seatrow {
-    gap: 7px;
-    margin: 12px 0;
+  .cabin {
+    --row-space: 32px;
+    max-width: 230px;
+    padding-block: 36px 26px;
+  }
+  .cabin .chair {
+    min-height: 50px;
   }
   .chair {
     font-size: 17px;
