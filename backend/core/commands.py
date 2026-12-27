@@ -1,0 +1,348 @@
+from datetime import timedelta
+
+from django.utils.timezone import now
+
+from .booking import change, expire, finalize, identity, reserve
+from .common import bump, check, issue, member, phone, require, seal, staff
+from .models import (
+    Carrier,
+    Case,
+    Directory,
+    Invite,
+    Invoice,
+    Job,
+    Member,
+    Order,
+    Pattern,
+    Plan,
+    Review,
+    Seat,
+    Trip,
+)
+from .operations import dispatch
+from .schedule import generate, publish, vehicle
+
+
+def command(path, u, d, e):
+    parts = path.split("/")
+    op = parts[-1]
+    e.info = {
+        k: d[k]
+        for k in ("reason", "seatId", "rev", "index", "minutes", "driver", "vehicle")
+        if k in d
+    }
+    if path == "contact":
+        s = Seat.objects.select_related("trip").get(
+            pk=d["seatId"], active=True, order__status="confirmed"
+        )
+        staff(u, s.trip)
+        check(d["reason"].strip())
+        e.trip = s.trip
+        e.carrier = s.trip.carrier
+        return {"seat": s.pk}
+    if path == "traveler-link":
+        s = Seat.objects.select_for_update().get(
+            pk=d["seatId"], active=True, person=None, order__status="confirmed"
+        )
+        require(s.order.buyer == u)
+        token = Invite.objects.create(
+            phone=phone(d["phone"]),
+            role="traveler",
+            until=now() + timedelta(days=1),
+            detail={"seat": s.pk},
+        )
+        return {"token": token.pk}
+    if path == "profile":
+        if "prefs" in d:
+            u.prefs = d["prefs"]
+        if "identity" in d:
+            u.profile = seal(identity(d["identity"])) if d["identity"] else ""
+        u.save()
+        return
+    if path == "apply":
+        check(d["name"].strip())
+        c = Carrier.objects.create(
+            name=d["name"], config={"application": seal(d["details"]), "owner": u.pk}
+        )
+        e.carrier = c
+        return {"id": c.id}
+    if path == "accept":
+        inv = Invite.objects.select_for_update().get(pk=d["token"], phone=u.phone)
+        check(
+            not inv.used and inv.until > now(), "Приглашение использовано или истекло"
+        )
+        inv.used = u
+        if inv.role == "traveler":
+            s = Seat.objects.select_for_update().get(
+                pk=inv.detail["seat"],
+                person=None,
+                active=True,
+                order__status="confirmed",
+            )
+            s.person = u
+            s.save(update_fields=["person"])
+        elif inv.role == "companion":
+            inv.detail["identity"] = seal(identity(d["identity"]))
+        else:
+            Member.objects.update_or_create(
+                carrier=inv.carrier,
+                user=u,
+                role=inv.role,
+                defaults=dict(active=True, editor=inv.detail.get("editor", False)),
+            )
+            e.carrier = inv.carrier
+        inv.save()
+        return
+    if path in ("invite", "companion"):
+        c = None
+        if path == "invite":
+            c = Carrier.objects.get(pk=d["carrier"])
+            require(
+                member(u, c, "owner") and d["role"] in ("driver", "dispatch", "owner")
+            )
+            e.carrier = c
+        inv = Invite.objects.create(
+            phone=phone(d["phone"]),
+            carrier=c,
+            role=d["role"] if c else "companion",
+            until=now() + timedelta(hours=24),
+            detail=dict(owner=u.pk, editor=bool(d.get("editor"))),
+        )
+        return {"token": inv.id}
+    if path == "appeal":
+        case = Case.objects.get(pk=d["id"], author=u)
+        case.closed = False
+        case.detail["appeal"] = d["text"]
+        case.save()
+        return
+    if path == "complaint":
+        if d.get("review"):
+            s = Review.objects.get(pk=d["review"], visible=True).seat
+        else:
+            s = Seat.objects.get(pk=d["seatId"])
+            require(u in [s.order.buyer, s.person] and s.order.code)
+        issue(
+            s.trip,
+            u,
+            "Жалоба на отзыв" if d.get("review") else "Отказ в посадке",
+            reason=d["text"],
+            seat=s.id,
+        )
+        return
+    if path == "reviews":
+        s = Seat.objects.get(pk=d["seatId"], person=u)
+        require(s.state.get("exit"))
+        check(not Review.objects.filter(seat=s).exists(), "Отзыв уже сохранён")
+        check(
+            len(d["ratings"]) == 6
+            and all(0 <= n <= 5 for n in d["ratings"])
+            and 1 <= d["score"] <= 5
+        )
+        Review.objects.create(
+            seat=s,
+            driver_id=s.state["actualDriver"],
+            score=d["score"],
+            detail=dict(text=d["text"], ratings=d["ratings"]),
+        )
+        e.carrier = s.trip.carrier
+        return
+    if parts[0] == "admin":
+        require(u.admin)
+        if op == "plan":
+            check(d["price"] > 0 and d["days"] >= 0)
+            Plan.objects.create(price=d["price"], days=d["days"])
+        elif op == "stop":
+            from zoneinfo import ZoneInfo
+
+            ZoneInfo(d["zone"])
+            Directory.objects.create(
+                detail={
+                    k: d[k] for k in ["city", "address", "landmark", "coords", "zone"]
+                }
+            )
+        elif op == "carrier":
+            c = Carrier.objects.select_for_update().get(pk=d["id"])
+            e.carrier = c
+            check(
+                d["state"] in ("active", "suspended", "rejected")
+                and d["reason"].strip()
+            )
+            c.state = d["state"]
+            if c.state == "active" and c.config.get("owner"):
+                Member.objects.get_or_create(
+                    user_id=c.config["owner"], carrier=c, role="owner"
+                )
+            c.save()
+        elif op == "inspect":
+            check(d["reason"].strip())
+            c = Carrier.objects.get(pk=d["id"])
+            e.carrier = c
+            return {"inspected": c.pk}
+        elif op == "pay":
+            bill = Invoice.objects.select_for_update().get(pk=d["id"], paid=None)
+            c = Carrier.objects.select_for_update().get(pk=bill.carrier_id)
+            check(
+                not Trip.objects.filter(
+                    carrier=c, end__gt=now(), slot__gt=bill.slots
+                ).exists(),
+                "Лимит ниже числа назначенных слотов",
+            )
+            c.slots = bill.slots
+            c.until = max(c.until or now(), now()) + timedelta(days=30)
+            c.save()
+            bill.paid = now()
+            bill.save()
+            e.carrier = c
+        elif op == "moderate":
+            r = Review.objects.get(pk=d["id"])
+            check(d["reason"].strip())
+            r.visible = d["visible"]
+            r.detail["replyVisible"] = bool(d["visible"] and r.detail.get("reply"))
+            r.save()
+        elif op == "resolve":
+            resolve(u, d)
+        else:
+            require(False)
+        return
+    if parts[0] == "company":
+        c = Carrier.objects.select_for_update().get(pk=d["carrier"])
+        e.carrier = c
+        owner = member(u, c, "owner")
+        manager = owner or member(u, c, "dispatch")
+        require(
+            manager
+            or op in ["vehicle", "publish", "revise", "pause"]
+            and Member.objects.filter(
+                user=u, active=True, carrier=c, editor=True
+            ).exists()
+        )
+        if op == "vehicle":
+            return {"id": vehicle(c, d["spec"]).id}
+        if op == "publish":
+            spec = d["spec"]
+            spec.pop("seed", None)
+            if spec.get("days"):
+                from django.utils.timezone import localdate
+
+                check(
+                    spec["from"] <= spec["to"] and spec["to"] >= str(localdate()),
+                    "Проверьте диапазон дат",
+                )
+                p = Pattern.objects.create(carrier=c, spec=spec)
+                generate(p)
+                return {"count": p.trip_set.count()}
+            return {"id": publish(c, spec, spec["from"]).id}
+        if op == "revise":
+            from django.utils.timezone import localdate
+
+            p = Pattern.objects.select_for_update().get(pk=d["id"], carrier=c)
+            spec = d["spec"]
+            check(
+                spec["from"] <= spec["to"]
+                and spec["to"] >= str(localdate())
+                and spec["days"]
+            )
+            spec.pop("seed", None)
+            p.spec = spec
+            p.save()
+            generate(p)
+            return
+        if op == "pause":
+            p = Pattern.objects.get(pk=d["id"], carrier=c)
+            p.paused = not p.paused
+            p.save()
+        elif op == "reply":
+            r = Review.objects.get(pk=d["id"], seat__trip__carrier=c)
+            r.detail.update(reply=d["text"], replyVisible=False)
+            r.save()
+        elif op == "resolve":
+            resolve(u, d, c)
+        elif op == "fallback":
+            j = Job.objects.select_for_update().get(pk=d["id"], carrier=c)
+            check(d["reason"].strip() and j.state in ("failed", "waiting"))
+            j.state = "backup"
+            j.receipt = "MANUAL-" + str(j.id)
+            j.save()
+            if (
+                j.trip
+                and not Job.objects.filter(
+                    trip=j.trip, kind="ticket", state="failed"
+                ).exists()
+            ):
+                t = Trip.objects.select_for_update().get(pk=j.trip.id)
+                t.state["reportError"] = False
+                bump(t)
+        else:
+            require(owner)
+            if op == "revoke":
+                m = Member.objects.get(pk=d["id"], carrier=c)
+                check(m.user != u)
+                m.active = False
+                m.save()
+            elif op == "invoice":
+                check(1 <= d["slots"] <= 100)
+                total = Plan.objects.latest("id").price * d["slots"]
+                check(total == d["total"], "Цена изменилась")
+                Invoice.objects.create(carrier=c, price=total, slots=d["slots"])
+            elif op == "settings":
+                c.config.update(
+                    {
+                        k: d[k]
+                        for k in ["sms", "ticket", "payments", "contact", "suspended"]
+                        if k in d
+                    }
+                )
+                c.save()
+            else:
+                require(False)
+        return
+    tid = (
+        parts[1]
+        if parts[0] == "trips"
+        else Order.objects.get(pk=parts[1]).trip_id
+        if len(parts) > 1 and parts[0] == "orders"
+        else d["trip"]
+    )
+    t = (
+        Trip.objects.select_for_update(of=("self",))
+        .select_related("carrier")
+        .get(pk=tid)
+    )
+    e.trip = t
+    e.carrier = t.carrier
+    expire(t)
+    if op == "ack":
+        staff(u, t)
+        require(
+            t.driver == u
+            and t.device == d["device"]
+            and t.assignment == d["assignment"]
+        )
+        check(t.rev == d["rev"], "Ведомость обновлена")
+        t.state["received"] = t.rev
+        t.save(update_fields=["state"])
+        return
+    if op in ("phone-orders", "blocks", "holds"):
+        return reserve(
+            t, u, d, {"holds": "web", "blocks": "block", "phone-orders": "phone"}[op]
+        )
+    if op in ("orders", "manifest-receipts"):
+        return finalize(t, u, d, op == "manifest-receipts")
+    if op in ("cancel", "extend", "attendance", "survey", "return-ticket"):
+        return change(t, u, d, op)
+    return dispatch(t, u, d, op)
+
+
+def resolve(u, d, c=None):
+    case = Case.objects.get(pk=d["id"])
+    require(
+        (u.admin and not c)
+        or case.carrier == c
+        and case.kind not in ("Жалоба на отзыв", "Отказ в посадке")
+    )
+    check(d["reason"].strip())
+    case.detail.update(
+        resolution=d["reason"], by=u.id, confirmed=bool(d.get("confirmed"))
+    )
+    case.closed = True
+    case.save()

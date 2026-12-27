@@ -1,0 +1,340 @@
+from datetime import timedelta
+
+from django.db.models import Q
+from django.utils.timezone import localdate, now
+
+from .booking import allowed, outcome
+from .common import Fault, line, local, member, require
+from .models import (
+    Carrier,
+    Case,
+    Directory,
+    Event,
+    Invite,
+    Invoice,
+    Job,
+    Member,
+    Order,
+    Plan,
+    Review,
+    Seat,
+    Trip,
+)
+from .schedule import live, seats
+
+
+def ratings(c):
+    rs = [
+        dict(
+            id=r.pk,
+            score=r.score,
+            text=r.detail["text"],
+            reply=r.detail.get("reply") if r.detail.get("replyVisible") else "",
+            ratings=r.detail["ratings"],
+        )
+        for r in Review.objects.filter(
+            seat__trip__carrier=c, visible=True, seat__trip__demo=False
+        )
+    ]
+    boarded = Seat.objects.filter(trip__carrier=c, trip__demo=False, state__board=True)
+    answers = boarded.filter(state__has_key="survey")
+    return dict(
+        reviews=rs,
+        boarded=boarded.count(),
+        answers=answers.count(),
+        same=answers.filter(state__survey="same").count(),
+        denied=Case.objects.filter(
+            carrier=c,
+            trip__demo=False,
+            kind="Отказ в посадке",
+            closed=True,
+            detail__confirmed=True,
+        ).count(),
+    )
+
+
+def overview(t):
+    return dict(
+        id=t.pk,
+        day=t.day,
+        driver=t.driver.name,
+        driverId=t.driver_id,
+        vehicleId=t.vehicle_id,
+        carrier=t.carrier.name,
+        company=t.carrier_id,
+        rev=t.rev,
+        phase=t.state.get("phase"),
+        delay=t.state.get("delay", 0),
+        updated=t.state.get("updated"),
+        payment=t.carrier.config.get("payments", "Наличные или карта"),
+        contact=t.carrier.config.get("contact", "Учебный диспетчер"),
+        demo=t.demo,
+        **t.spec,
+    )
+
+
+def search(d, pk):
+    result = []
+    nearest = set()
+    qs = Trip.objects.select_related("driver", "carrier").prefetch_related(
+        "seat_set__order"
+    )
+    if d.get("driver"):
+        qs = qs.filter(driver_id=d["driver"])
+    if pk:
+        qs = qs.filter(pk=pk)
+    else:
+        qs = qs.filter(
+            end__gte=now() - timedelta(days=1), day__lte=d.get("date") or localdate()
+        )
+    for t in qs.order_by("start"):
+        if t.state.get("cancel") or not live(t.carrier):
+            continue
+        for pair, price in t.spec["fares"].items():
+            a, b = map(int, pair.split("-"))
+            if pk and d.get("pair") and pair != d["pair"]:
+                continue
+            start, end = [t.spec["stops"][i] for i in [a, b]]
+            if not pk and (
+                start["city"] != d.get("from", "Астрахань")
+                or end["city"] != d.get("to", "Кизляр")
+            ):
+                continue
+            when = local(start, t.state.get("delay", 0))
+            if not pk and str(when.date()) != d.get("date", str(localdate())):
+                continue
+            error = ""
+            try:
+                allowed(t, a)
+            except Fault as exc:
+                error = exc.body["error"]
+            if error and not pk:
+                continue
+            bus = t.spec["bus"]
+            taken = {n: "offline" for n in seats(bus) if n not in bus["quota"]}
+            for s in t.seat_set.all():
+                if (
+                    s.active
+                    and s.span.lower < b
+                    and a < s.span.upper
+                    and (not s.order.expires or s.order.expires > now())
+                ):
+                    taken[s.seat] = (
+                        "hold" if s.order.status in ["hold", "waiting"] else "taken"
+                    )
+            free = len(seats(bus)) - len(taken)
+            if not pk and free < int(d.get("count", 1)):
+                continue
+            result.append(
+                dict(
+                    **overview(t),
+                    a=a,
+                    b=b,
+                    price=price,
+                    error=error,
+                    taken=taken,
+                    free=free,
+                )
+            )
+    stats = {
+        c: (
+            ratings(c)
+            if any(not x["demo"] and x["company"] == c for x in result)
+            else dict(reviews=[], boarded=0, answers=0, same=0, denied=0)
+        )
+        for c in {x["company"] for x in result}
+    }
+    for r in result:
+        r.update(stats[r["company"]])
+    if not result and not pk:
+        for t in (
+            Trip.objects.filter(day__gte=d.get("date") or localdate())
+            .order_by("start")
+            .select_related("carrier")[:80]
+        ):
+            for pair in t.spec["fares"]:
+                a, b = map(int, pair.split("-"))
+                if t.spec["stops"][a]["city"] == d.get("from") and t.spec["stops"][b][
+                    "city"
+                ] == d.get("to"):
+                    try:
+                        allowed(t, a)
+                    except Fault:
+                        continue
+                    nearest.add(str(local(t.spec["stops"][a]).date()))
+    result.sort(key=lambda t: local(t["stops"][t["a"]], t["delay"]))
+    return dict(items=result, nearest=sorted(nearest)[:4])
+
+
+def card(o, u):
+    t = o.trip
+    owner = o.buyer == u
+    people = []
+    for s in o.seat_set.all():
+        if not owner and s.person != u:
+            continue
+        p = line(s)
+        p.update(
+            mine=s.person == u,
+            unclaimed=not s.person_id,
+            active=s.active,
+            reviewed=hasattr(s, "review"),
+        )
+        if not o.code:
+            p["code"] = ""
+        project = t.state.get("replacement")
+        if project:
+            p["offer"] = next((z for z in project["offers"] if z["id"] == s.id), None)
+        people.append(p)
+    history = [
+        dict(kind=e.kind, at=e.at)
+        for e in t.event_set.filter(
+            kind__in=["delay", "assign", "point", "replacement", "arrive", "depart"]
+        ).order_by("-id")[:10]
+    ]
+    history.extend(
+        dict(kind=j.payload.get("action"), at=j.created, text=j.payload.get("text"))
+        for j in Job.objects.filter(
+            trip=t, kind="sms", payload__order=o.pk, payload__user=u.pk, state="done"
+        )
+    )
+    return dict(
+        **{**outcome(o), "total": sum(s["fare"] for s in people if s["active"])},
+        people=people,
+        trip=overview(t),
+        a=o.detail["a"],
+        b=o.detail["b"],
+        history=sorted(history, key=lambda event: event["at"], reverse=True),
+        owner=owner,
+        created=o.created,
+    )
+
+
+def query(path, d, u):
+    if path == "orders" or path.startswith("orders/"):
+        qs = (
+            Order.objects.filter(
+                Q(buyer=u, source__in=["web", "extension"]) | Q(seat__person=u)
+            )
+            .select_related("trip__carrier", "trip__driver")
+            .distinct()
+            .order_by("-created")
+        )
+        if path != "orders":
+            return card(qs.get(pk=path.split("/")[1]), u)
+        return [card(o, u) for o in qs.exclude(status="expired")[:40]]
+    if path == "personal":
+        return dict(
+            cases=list(u.case_set.values("id", "kind", "detail", "closed")),
+            grants=[
+                dict(token=i.id, ready=bool(i.used))
+                for i in Invite.objects.filter(
+                    role="companion", detail__owner=u.id, until__gt=now()
+                )
+            ],
+        )
+    if path == "driver":
+        trips = (
+            Trip.objects.filter(
+                driver=u,
+                carrier__member__user=u,
+                carrier__member__active=True,
+                carrier__member__role="driver",
+            )
+            .select_related("driver", "carrier")
+            .order_by("start")
+        )
+        return [
+            overview(t)
+            for t in trips
+            if not t.state.get("cancel") and t.state.get("phase") != "done"
+        ][:60]
+    plan = Plan.objects.latest("id")
+    out = dict(price=plan.price, days=plan.days, stops=list(Directory.objects.values()))
+    if path == "platform":
+        require(u.admin)
+        out.update(
+            carriers=list(
+                Carrier.objects.values("id", "name", "state", "slots", "until")
+            )
+        )
+        scope = {}
+    elif path == "company":
+        c = Carrier.objects.get(pk=d["id"])
+        manager = member(u, c, "owner", "dispatch")
+        require(
+            manager
+            or Member.objects.filter(
+                carrier=c, user=u, editor=True, active=True
+            ).exists()
+        )
+        trips = c.trip_set.select_related("carrier", "driver").order_by("start")
+        out.update(
+            vehicles=list(c.vehicle_set.values()),
+            members=list(
+                c.member_set.filter(active=True).values(
+                    "id", "role", "user_id", "user__name", "editor"
+                )
+            ),
+            trips=[overview(t) for t in trips if not t.state.get("cancel")],
+            patterns=list(c.pattern_set.values()),
+        )
+        if not manager:
+            return out
+        scope = {"carrier": c}
+        out.update(
+            state=c.state,
+            slots=c.slots,
+            until=c.until,
+            config={
+                k: v for k, v in c.config.items() if k not in ["application", "owner"]
+            },
+            stats=ratings(c),
+            orders=c.trip_set.filter(order__status="confirmed").values("order").count(),
+            web=Order.objects.filter(
+                trip__carrier=c, source="web", status="confirmed"
+            ).count(),
+            missed=Seat.objects.filter(trip__carrier=c, state__absent=True).count(),
+        )
+    else:
+        raise Fault()
+    out.update(
+        invoices=list(Invoice.objects.filter(**scope).values()),
+        cases=list(Case.objects.filter(**scope).order_by("-id").values()[:100]),
+        events=list(
+            Event.objects.filter(**scope)
+            .order_by("-id")
+            .values("id", "actor_id", "kind", "info", "at", "trip_id")[:80]
+        ),
+        reviews=list(
+            Review.objects.filter(
+                **({"seat__trip__carrier": c} if scope else {})
+            ).values()
+        ),
+        sms=Job.objects.filter(kind="sms", **scope).count(),
+        smsUsed=Job.objects.filter(kind="sms", state="done", **scope).count(),
+        errors=Job.objects.filter(kind="sms", state="failed", **scope).count(),
+        failures=Job.objects.filter(state="failed", **scope).count(),
+        receipts=list(
+            Job.objects.filter(**scope, state__in=["done", "backup"])
+            .order_by("-id")
+            .values("id", "kind", "state", "attempts", "receipt", "trip_id")[:20]
+        ),
+        jobs=list(
+            Job.objects.filter(**scope)
+            .exclude(state__in=["done", "backup", "obsolete"])
+            .order_by("-state", "due")
+            .values(
+                "id",
+                "kind",
+                "state",
+                "due",
+                "deadline",
+                "attempts",
+                "trip_id",
+                "created",
+                "receipt",
+            )[:80]
+        ),
+    )
+    return out

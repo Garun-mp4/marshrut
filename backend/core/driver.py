@@ -1,0 +1,155 @@
+from .common import (
+    Fault,
+    bump,
+    check,
+    issue,
+    line,
+    member,
+    message,
+    now,
+    require,
+    rows,
+    staff,
+)
+
+
+def manifest(t, u, device):
+    from .booking import expire
+
+    staff(u, t)
+    expire(t)
+    if device:
+        require(u.id == t.driver_id and member(u, t.carrier, "driver"))
+        check(
+            not t.device or t.device == device,
+            "Ведомость на другом устройстве. Попросите диспетчера передать смену.",
+        )
+        t.device = device
+        t.seen = now()
+        t.save(update_fields=["device", "seen"])
+    return dict(
+        id=t.id,
+        rev=t.rev,
+        assignment=t.assignment,
+        driver=t.driver_id,
+        device=device,
+        stops=t.spec["stops"],
+        bus=t.spec["bus"],
+        fares=t.spec["fares"],
+        state=t.state,
+        people=[
+            dict(
+                **line(s),
+                source=s.order.source,
+                reason=s.order.detail.get("reason", "")
+                if s.order.source == "block"
+                else "",
+            )
+            for s in rows(t)
+        ],
+        saved=int(now().timestamp() * 1000),
+    )
+
+
+def mark(t, u, d, e):
+    staff(u, t)
+    if d.get("device"):
+        require(
+            t.driver_id == u.id
+            and t.device == d["device"]
+            and t.assignment == d["assignment"]
+        )
+    else:
+        require(member(u, t.carrier, "owner", "dispatch"))
+    if d.get("device"):
+        seq = d["seq"]
+        check(
+            seq > t.state.get("seq", 0),
+            "Действие устарело. Нужна сверка",
+            "VERSION_CONFLICT",
+        )
+        t.state["seq"] = seq
+    k = d["kind"]
+    e.kind = k
+    i = t.state.get("index", 0)
+    check(d["index"] == i, "Остановка изменилась. Нужна сверка.", "VERSION_CONFLICT")
+    e.info = {
+        key: d[key]
+        for key in ["seatId", "seq", "index", "at", "reason", "rev", "assignment"]
+        if key in d
+    }
+    phase = t.state.get("phase", "ready")
+    if k in ["arrive", "close", "depart", "ready"]:
+        from .operations import visit
+
+        visit(t, u, k, phase, i, d)
+    else:
+        s = rows(t).get(pk=d["seatId"])
+        check(s.order.status == "confirmed", "Сначала проверьте бронь")
+        x = s.state
+        check(not x.get(k) or k in ("undo", "dispute"), "Действие уже выполнено")
+        check(phase != "done", "Рейс завершён")
+        if k == "board":
+            check(
+                s.span.lower == i
+                and not x.get("board")
+                and phase in ("arrived", "closed"),
+                "Проверьте остановку и посадку",
+            )
+            check(
+                not any(
+                    p.span.upper == i
+                    and p.seat == s.seat
+                    and p.state.get("board")
+                    and not p.state.get("exit")
+                    for p in rows(t)
+                ),
+                "Сначала отметьте выход",
+            )
+            x["actualDriver"] = t.driver_id
+        elif k == "exit":
+            check(
+                s.span.upper == i and x.get("board") and phase == "arrived",
+                "Проверьте высадку",
+            )
+        elif k == "bag":
+            check(
+                s.span.upper == i and s.units and x.get("board") and phase == "arrived",
+                "Проверьте багаж",
+            )
+        elif k == "absent":
+            check(
+                phase == "closed" and s.span.lower == i and not x.get("board"),
+                "Сначала завершите посадку",
+            )
+            s.active = False
+            from .models import Seat
+
+            if (
+                Seat.objects.filter(person_id=s.person_id, state__absent=True).count()
+                >= 1
+                and s.person_id
+            ):
+                issue(t, u, "Проверить неявки", seat=s.seat)
+        elif k in ("paid", "ticket"):
+            check(s.span.lower <= i and not x.get(k), "Проверьте отметку")
+        elif k == "undo":
+            field = d["field"]
+            check(
+                d["reason"].strip()
+                and field in ["board", "exit", "paid", "bag"]
+                and x.get(field)
+                and not (field == "board" and x.get("exit"))
+            )
+            x.pop(field)
+            e.info["field"] = field
+        elif k == "dispute":
+            issue(t, u, "Сверка", seat=s.seat, reason=d["reason"])
+        else:
+            raise Fault()
+        if k != "undo":
+            x[k] = "Т-" + s.code if k == "ticket" else True
+        s.save()
+        message(t, k, seat=s.pk, order=s.order_id)
+    bump(t)
+    return {"rev": t.rev}

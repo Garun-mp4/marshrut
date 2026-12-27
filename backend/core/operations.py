@@ -1,0 +1,244 @@
+from .booking import capacity, expire, visit_start
+from .common import bump, check, issue, member, message, now, require, rows
+from .models import Member, Vehicle
+from .schedule import resources, seats
+
+
+def visit(t, u, k, phase, i, d):
+    st = t.state
+    if k == "ready":
+        check(
+            phase == "ready" and (t.device or d.get("reason")) and t.rev == d["rev"],
+            "Сверьте ведомость перед выездом",
+        )
+        st["checked"] = True
+    elif k == "arrive":
+        check(phase in ("ready", "road"))
+        city = visit_start(t, i)
+        st.setdefault("visited", []).append(city)
+        st["phase"] = "arrived"
+        st["checked"] = True
+        expire(t, city)
+    elif k == "close":
+        check(phase == "arrived")
+        st["phase"] = "closed"
+    elif k == "depart":
+        check(phase == "closed")
+        for s in rows(t):
+            if s.order.status != "confirmed":
+                continue
+            x = s.state
+            if x.get("dispute"):
+                continue
+            if s.span.lower == i:
+                check(x.get("board"), f"Сверьте посадку № {s.seat}")
+            if s.span.upper == i:
+                check(
+                    x.get("exit") and (not s.units or x.get("bag")),
+                    f"Сверьте выход и багаж № {s.seat}",
+                )
+        if len(t.spec["stops"]) == i + 1:
+            st["phase"] = "done"
+        else:
+            st["phase"] = "road"
+            st["index"] = i + 1
+    st.setdefault("visits", []).append(dict(kind=k, index=i, time=now().isoformat()))
+
+
+def signature(bus, n):
+    for i, row in enumerate(bus["rows"]):
+        if n in row:
+            return i, row.index(n), row, i == len(bus["rows"]) - 1, bus.get("features")
+
+
+def replacement(t, d):
+    st = t.state
+    if d.get("abort"):
+        check(st.get("replacement"))
+        st["freeze"] = st.pop("replacement")["previousFreeze"]
+        return
+    if d.get("apply"):
+        project = st["replacement"]
+        check(
+            not project["short"]
+            and all(z["decision"] == "yes" for z in project["offers"]),
+            "Нужны решения по всем пассажирам",
+        )
+        v = Vehicle.objects.get(pk=project["vehicle"], carrier=t.carrier)
+        current = {s.pk: s for s in rows(t)}
+        check(
+            set(current) == {o["id"] for o in project["offers"]},
+            "Состав изменился. Пересоберите перенос",
+        )
+        t.state.pop("limits", None)
+        check(
+            min(capacity(t, 0, len(t.spec["stops"]) - 1, v.spec)) >= 0,
+            "Повторите проверку багажа",
+        )
+        t.vehicle = v
+        resources(t)
+        t.spec["bus"] = v.spec
+        t.state.pop("limits", None)
+        t.seat_set.update(active=False)
+        for z in project["offers"]:
+            s = current[z["id"]]
+            s.seat = z["new"]
+            s.save()
+        st.pop("replacement")
+        st["freeze"] = True
+        st["handover"] = t.rev + 1
+        message(t, "vehicle")
+        return
+    expire(t, all_holds=True)
+    v = Vehicle.objects.get(pk=d["vehicle"], carrier=t.carrier)
+    bus = v.spec
+    options = []
+    used = []
+    emergency = st.get("phase") != "ready"
+    old = t.spec["bus"]
+    people = list(rows(t))
+
+    def exact(s):
+        return s.seat in bus["quota"] and signature(old, s.seat) == signature(
+            bus, s.seat
+        )
+
+    for s in sorted(people, key=lambda s: not exact(s)):
+        free = [
+            n
+            for n in bus["quota"]
+            if not any(
+                n == num and x.span.lower < s.span.upper and s.span.lower < x.span.upper
+                for x, num in used
+            )
+        ]
+        n = s.seat if s.seat in free else next(iter(free), None)
+        used.append((s, n))
+        options.append(
+            dict(
+                manual=s.order.source in ("phone", "block") or emergency,
+                id=s.id,
+                old=s.seat,
+                new=n,
+                decision="yes" if exact(s) and not emergency else "pending",
+                a=s.span.lower,
+                b=s.span.upper,
+            )
+        )
+    limits = st.pop("limits", None)
+    short = min(capacity(t, 0, len(t.spec["stops"]) - 1, bus)) < 0
+    if limits:
+        st["limits"] = limits
+    st["replacement"] = dict(
+        previousFreeze=st.get("replacement", {}).get(
+            "previousFreeze", st.get("freeze", False)
+        ),
+        vehicle=v.pk,
+        name=bus["name"],
+        offers=options,
+        short=short or any(not o["new"] for o in options),
+        emergency=emergency,
+    )
+    st["freeze"] = True
+    message(t, "offer")
+
+
+def dispatch(t, u, d, op):
+    x = t.state
+    if op == "decision":
+        s = rows(t).get(pk=d["seatId"])
+        require(u == s.person or u == s.order.buyer and not s.person)
+        o = next(z for z in x["replacement"]["offers"] if z["id"] == s.id)
+        check(o["decision"] == "pending" and o["new"] and d["new"] == o["new"])
+        o["decision"] = "yes" if d["accept"] else "no"
+    else:
+        require(member(u, t.carrier, "owner", "dispatch"))
+        check(
+            d["rev"] == t.rev,
+            "Данные обновились. Проверьте ведомость",
+            "VERSION_CONFLICT",
+        )
+        if op == "replacement":
+            replacement(t, d)
+        elif op == "manual-decision":
+            s = rows(t).get(pk=d["seatId"])
+            check(
+                d["reason"].strip()
+                and (
+                    s.order.source in ("phone", "block")
+                    or x["replacement"]["emergency"]
+                ),
+                "Нужно решение пассажира",
+            )
+            offer = next(o for o in x["replacement"]["offers"] if o["id"] == s.id)
+            check(offer["decision"] == "pending" and offer["new"])
+            offer["decision"] = "yes" if d["accept"] else "no"
+        elif op == "delay":
+            check(0 <= d["minutes"] <= 1440)
+            x["delay"] = d["minutes"]
+        elif op == "point":
+            stop = t.spec["stops"][d["index"]]
+            check(d["address"].strip())
+            stop.update(
+                address=d["address"], landmark=d["landmark"], coords=d["coords"]
+            )
+        elif op == "assign":
+            x.pop("seq", None)
+            t.driver = Member.objects.get(
+                carrier=t.carrier, user_id=d["driver"], active=True, role="driver"
+            ).user
+            check(d["reason"].strip())
+            issue(t, u, "Передача смены", reason=d["reason"])
+            t.assignment += 1
+            t.seen = None
+            t.device = ""
+            x["freeze"] = True
+            x["handover"] = t.rev + 1
+            expire(t, all_holds=True)
+            resources(t)
+        elif op == "resume":
+            check(
+                not x.get("replacement") and d.get("reason"), "Укажите результат сверки"
+            )
+            check(
+                t.seen and t.device and x.get("received", 0) >= x.get("handover", 0),
+                "Дождитесь загрузки ведомости водителем",
+            )
+            check(min(capacity(t, 0, len(t.spec["stops"]) - 1)) >= 0, "Превышена квота")
+            x["freeze"] = False
+        elif op == "quota":
+            check(set(d["quota"]) <= set(seats(t.spec["bus"])))
+            t.spec["bus"]["quota"] = d["quota"]
+            check(all(0 <= d[k] <= t.spec["bus"][k] for k in ("units", "mass")))
+            x["limits"] = {k: d[k] for k in ("units", "mass")}
+            if min(capacity(t, 0, len(t.spec["stops"]) - 1)) < 0:
+                x["freeze"] = True
+                issue(t, u, "Превышение квоты")
+        elif op == "extra":
+            a, b = d["a"], d["b"]
+            check(0 <= a < b < len(t.spec["stops"]))
+            size, weight = capacity(t, a, b)
+            check(
+                0 <= d["units"] <= size and 0 <= d["mass"] <= weight,
+                "Недостаточно места",
+            )
+            x.setdefault("extra", []).append(
+                dict(a=a, b=b, units=d["units"], mass=d["mass"])
+            )
+        elif op == "flags":
+            for k in ("pause", "offlineSales", "integrationPause"):
+                if k in d:
+                    x[k] = bool(d[k])
+        elif op == "unblock":
+            s = rows(t).get(pk=d["seatId"], order__status="block")
+            s.order.seat_set.update(active=False)
+            s.order.status = "cancelled"
+            s.order.save()
+        elif op == "withdraw":
+            check(not rows(t).exists(), "На рейсе есть обязательства")
+            x["cancel"] = True
+            t.resource_set.all().delete()
+        else:
+            require(False)
+    message(t, op)
+    bump(t)

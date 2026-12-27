@@ -1,0 +1,215 @@
+import secrets
+from datetime import timedelta
+
+from django.core.exceptions import ObjectDoesNotExist
+from django.db import IntegrityError, transaction
+from django.http import JsonResponse
+from django.views.decorators.csrf import csrf_protect, ensure_csrf_cookie
+from rest_framework.decorators import api_view
+
+from .common import Fault, check, digest, issue, logged, phone, require, staff
+from .driver import manifest, mark
+from .models import Account, Challenge, Trip, now
+
+
+@transaction.atomic
+def auth(r, op, d):
+    check(op in ("auth/challenges", "auth/verify", "auth/logout", "auth/change"))
+    if op == "auth/challenges":
+        n = phone(d["phone"])
+        ip = r.META.get("REMOTE_ADDR", "")
+        dev = d["device"]
+        recent = Challenge.objects.filter(created__gt=now() - timedelta(minutes=5))
+        check(
+            recent.filter(phone=n).count() < 8
+            and recent.filter(device=dev).count() < 12
+            and recent.filter(address=ip).count() < 150,
+            "Лимит кодов. Повторите через 5 минут",
+        )
+        code = str(secrets.randbelow(900000) + 100000)
+        c = Challenge(phone=n, address=ip, device=dev)
+        c.digest = digest([c.id, code])
+        c.save()
+        return dict(id=c.id, demo=code)
+    if op == "auth/logout":
+        r.session.flush()
+        return {}
+    c = Challenge.objects.select_for_update().get(pk=d["id"], device=d["device"])
+    check(
+        not c.used and c.attempts < 5 and c.created > now() - timedelta(minutes=3),
+        "Запросите новый код",
+    )
+    c.attempts += 1
+    u = Account.objects.filter(phone=c.phone).first()
+    if c.digest != digest([c.id, d["code"]]) or (
+        u
+        and (u.admin or u.member_set.filter(active=True).exists())
+        and d.get("pin") != "2718"
+    ):
+        c.save()
+        return {"error": "Неверный код или PIN"}
+    c.used = True
+    c.save()
+    if op == "auth/change":
+        check(not u, "Номер уже используется")
+        u = Account.objects.select_for_update().get(
+            pk=r.session["uid"], epoch=r.session["epoch"]
+        )
+        old = Challenge.objects.select_for_update().get(
+            pk=d["old"], device=d["device"], phone=u.phone
+        )
+        check(
+            not old.used
+            and old.attempts < 5
+            and old.created > now() - timedelta(minutes=3),
+            "Запросите новые коды",
+        )
+        old.attempts += 1
+        if old.digest != digest([old.id, d["oldCode"]]):
+            old.save()
+            return {"error": "Неверный код прежнего номера. Запросите новые коды"}
+        old.used = True
+        old.save()
+        u.phone = c.phone
+        u.epoch += 1
+        u.save()
+        from .models import Event
+
+        Event.objects.create(actor=u, kind="phone-change")
+    if not u:
+        u = Account.objects.create(phone=c.phone, name="Пассажир")
+    r.session.flush()
+    r.session.update(dict(uid=u.pk, epoch=u.epoch))
+    return dict(id=u.pk)
+
+
+def me(u):
+    if not u:
+        return {}
+    from .common import read
+
+    return dict(
+        id=u.id,
+        phone=u.phone,
+        name=u.name,
+        admin=u.admin,
+        profile=read(u.profile),
+        prefs=u.prefs,
+        roles=list(
+            u.member_set.filter(active=True).values(
+                "role", "carrier_id", "carrier__name", "editor"
+            )
+        ),
+    )
+
+
+def execute(r, path):
+    post = r.method == "POST"
+    d = r.data if post else r.GET.dict()
+    u = Account.objects.filter(
+        pk=r.session.get("uid"), epoch=r.session.get("epoch", 0)
+    ).first()
+    if path.startswith("auth/") and post:
+        return auth(r, path, d)
+    if path == "me":
+        return me(u)
+    parts = path.split("/")
+    if path == "cities":
+        from .models import Directory
+
+        return sorted(set(Directory.objects.values_list("detail__city", flat=True)))
+    if path == "trips" or parts[-1] == "availability":
+        from .public import search
+
+        return search(d, int(parts[1]) if len(parts) > 1 else None)
+    require(u)
+    if not post:
+        if parts[-1] == "manifest":
+            with transaction.atomic():
+                return manifest(
+                    Trip.objects.select_for_update().get(pk=parts[1]),
+                    u,
+                    d.get("device", ""),
+                )
+        from .public import query
+
+        return query(path, d, u)
+
+    def call(e):
+        if path in ("sync", "stop-events"):
+            t = Trip.objects.select_for_update().get(pk=d["trip"])
+            e.trip = t
+            e.carrier = t.carrier
+            return mark(t, u, d, e)
+        from .commands import command
+
+        return command(path, u, d, e)
+
+    try:
+        result = logged(u, r.headers.get("Idempotency-Key"), path, d, call)
+        if path == "contact":
+            from .common import read
+            from .models import Seat
+
+            s = Seat.objects.select_related("order", "trip").get(pk=result["seat"])
+            staff(u, s.trip)
+            contact = read(s.order.detail.get("contact"))
+            return dict(
+                name=contact.get("name") or read(s.identity).get("name", ""),
+                phone=contact.get("phone") or s.order.buyer.phone,
+            )
+        if path == "admin/inspect":
+            from .common import read
+            from .models import Carrier
+
+            require(u.admin)
+            return {
+                "details": read(
+                    Carrier.objects.get(pk=result["inspected"]).config.get(
+                        "application"
+                    )
+                )
+            }
+        return result
+    except Fault as ex:
+        if path == "sync":
+            t = Trip.objects.get(pk=d["trip"])
+            if t.driver == u or u.member_set.filter(carrier=t.carrier).exists():
+                issue(
+                    t, u, "Спорная отметка", reason=ex.body["error"], seq=d.get("seq")
+                )
+        raise
+
+
+@api_view(["GET", "POST"])
+@ensure_csrf_cookie
+@csrf_protect
+def api(request, path):
+    try:
+        response = JsonResponse(execute(request, path), safe=False)
+    except Fault as ex:
+        response = JsonResponse(
+            {
+                **ex.body,
+                "actions": ["refresh", "retry"] if ex.status == 409 else ["login"],
+            },
+            status=ex.status,
+        )
+    except IntegrityError:
+        response = JsonResponse(
+            dict(error="Место или ресурс уже заняты. Обновите список", code="CONFLICT"),
+            status=409,
+        )
+    except (
+        ObjectDoesNotExist,
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+    ):
+        response = JsonResponse(
+            dict(error="Проверьте данные и доступ", code="INVALID"), status=400
+        )
+    response["Cache-Control"] = "no-store"
+    return response

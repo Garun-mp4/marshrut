@@ -1,0 +1,60 @@
+import os
+import secrets
+from pathlib import Path
+
+BASE = Path(__file__).resolve().parent.parent
+LOCAL = BASE / ".local"
+LOCAL.mkdir(exist_ok=True)
+
+
+def secret(name):
+    path = LOCAL / name
+    if not path.exists():
+        path.write_text(secrets.token_urlsafe(32))
+    return path.read_text().strip()
+
+
+SECRET_KEY = secret("django")
+ALLOWED_HOSTS = ["localhost", "127.0.0.1", "testserver"]
+ROOT_URLCONF = "urls"
+INSTALLED_APPS = [
+    "django.contrib.contenttypes",
+    "django.contrib.sessions",
+    "django.contrib.postgres",
+    "rest_framework",
+    "drf_spectacular",
+    "core",
+]
+MIDDLEWARE = [
+    "django.middleware.security.SecurityMiddleware",
+    "django.contrib.sessions.middleware.SessionMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
+]
+SESSION_COOKIE_NAME = "marshrut"
+CSRF_COOKIE_NAME = "mr_csrf"
+SESSION_COOKIE_SAMESITE = "Strict"
+SESSION_COOKIE_AGE = 43200
+SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = os.getenv("HTTPS") == "1"
+REST_FRAMEWORK = {
+    "DEFAULT_AUTHENTICATION_CLASSES": [],
+    "UNAUTHENTICATED_USER": None,
+    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
+}
+DATABASES = {
+    "default": dict(
+        ENGINE="django.db.backends.postgresql",
+        HOST="127.0.0.1",
+        PORT="55437",
+        NAME=os.getenv("MR_DB", "marshrut_demo"),
+        USER="postgres",
+        PASSWORD=os.getenv("PGPASSWORD", "local-demo-only"),
+    )
+}
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+USE_TZ = True
+TIME_ZONE = "Europe/Astrakhan"
+LANGUAGE_CODE = "ru"
+CSRF_TRUSTED_ORIGINS = ["http://localhost:5173", "http://127.0.0.1:5173"]
+DOC_KEY = secret("documents")
