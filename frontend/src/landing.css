@@ -82,12 +82,16 @@
   margin: 0 6px;
 }
 .landing h1 {
-  font: 600 clamp(48px, 6.1vw, 80px)/1.05 var(--display);
-  letter-spacing: -0.015em;
-  margin: 12px auto;
+  font: 650 clamp(36px, 4.55vw, 48px)/1.1 var(--display);
+  letter-spacing: -0.035em;
+  max-width: 92%;
+  margin: clamp(20px, 3vh, 30px) auto;
 }
 .hero p {
   font-size: clamp(17px, 1.8vw, 21px);
+  max-width: 92%;
+  margin-inline: auto;
+  text-wrap: balance;
 }
 .product {
   position: relative;
@@ -385,14 +389,12 @@ footer .row {
     font-size: 18px;
   }
   .landing h1 {
-    font-size: clamp(44px, 12vw, 60px);
-    max-width: 8.5em;
+    font-size: clamp(30px, 8.8vw, 38px);
     margin-block: 16px;
   }
   .hero p {
     max-width: 83%;
     margin: 16px auto;
-    text-wrap: balance;
   }
   .product {
     width: 96%;

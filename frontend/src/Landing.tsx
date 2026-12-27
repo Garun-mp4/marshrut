@@ -217,8 +217,8 @@ export default function Landing() {
             <div className="kicker">
               Астрахань <ArrowLeftRight size={20} /> Кизляр
             </div>
-            <h1>Ваше место у окна.</h1>
-            <p>Выберите рейс и кресло. Без звонков.</p>
+            <h1>Бронируйте места у водителей онлайн</h1>
+            <p>Выберите междугородний рейс и место в салоне. Без звонков.</p>
           </div>
           <div className="product">
             <Photo
