@@ -66,7 +66,8 @@ def overview(t):
         phase=t.state.get("phase"),
         delay=t.state.get("delay", 0),
         updated=t.state.get("updated"),
-        payment=t.carrier.config.get("payments", "Наличные или карта"),
+        payment=t.spec["bus"].get("payments")
+        or t.carrier.config.get("payments", "Наличные или карта"),
         contact=t.carrier.config.get("contact", "Учебный диспетчер"),
         demo=t.demo,
         **t.spec,
@@ -123,7 +124,7 @@ def search(d, pk):
                         "hold" if s.order.status in ["hold", "waiting"] else "taken"
                     )
             free = len(seats(bus)) - len(taken)
-            if not pk and free < int(d.get("count", 1)):
+            if not pk and min(free, bus.get("limit", 16)) < int(d.get("count", 1)):
                 continue
             result.append(
                 dict(

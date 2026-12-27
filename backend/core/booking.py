@@ -59,6 +59,13 @@ def allowed(t, a, web=True):
         "CITY_ARRIVED",
     )
     if web:
+        cutoff = t.spec["bus"].get("cutoff", 0)
+        if cutoff:
+            check(
+                local(t.spec["stops"][a], x.get("delay", 0))
+                > now() + timedelta(minutes=cutoff),
+                "Онлайн-бронирование закрыто",
+            )
         check(
             visit_start(t, a) not in x.get("visited", []),
             "Автобус уже в городе",
@@ -121,6 +128,8 @@ def reserve(t, u, d, source):
     bus = t.spec["bus"]
     selected = d["items"]
     check(1 <= len(selected) <= 16)
+    if web:
+        check(len(selected) <= bus.get("limit", 16), "Превышено число мест на заказ")
     available = set(bus["quota"] if web else seats(bus))
     for s in rows(t):
         if s.span.lower < b and s.span.upper > a:
@@ -315,6 +324,13 @@ def change(t, u, d, op):
             "Обратитесь к диспетчеру",
         )
         if op in ("cancel", "return-ticket"):
+            cutoff = t.spec["bus"].get("cancelMinutes", 0)
+            if cutoff and op == "cancel" and o.source == "web":
+                check(
+                    local(t.spec["stops"][s.span.lower], t.state.get("delay", 0))
+                    > now() + timedelta(minutes=cutoff),
+                    "Время самостоятельной отмены истекло. Свяжитесь с диспетчером",
+                )
             check(
                 not s.state.get("board") and d["reason"].strip(),
                 "Уточните отмену у диспетчера",

@@ -1,4 +1,5 @@
 import secrets
+from django.contrib.auth.hashers import check_password
 from datetime import timedelta
 
 from django.core.exceptions import ObjectDoesNotExist
@@ -44,7 +45,11 @@ def auth(r, op, d):
     if c.digest != digest([c.id, d["code"]]) or (
         u
         and (u.admin or u.member_set.filter(active=True).exists())
-        and d.get("pin") != "2718"
+        and not (
+            check_password(str(d.get("pin", "")), u.pin_hash)
+            if u.pin_hash
+            else d.get("pin") == "2718"
+        )
     ):
         c.save()
         return {"error": "Неверный код или PIN"}
@@ -79,7 +84,14 @@ def auth(r, op, d):
     if not u:
         u = Account.objects.create(phone=c.phone, name="Пассажир")
     r.session.flush()
-    r.session.update(dict(uid=u.pk, epoch=u.epoch))
+    r.session.update(
+        dict(
+            uid=u.pk,
+            epoch=u.epoch,
+            agent=r.META.get("HTTP_USER_AGENT", "")[:160],
+            since=now().isoformat(),
+        )
+    )
     return dict(id=u.pk)
 
 
@@ -111,6 +123,15 @@ def execute(r, path):
     ).first()
     if path.startswith("auth/") and post:
         return auth(r, path, d)
+    if path == "work":
+        from .workspace import workspace
+
+        require(u)
+        return workspace(r, u, d)
+    if path == "driver-card" and not post:
+        from .workspace import public_card
+
+        return public_card(Trip.objects.get(pk=d["trip"]))
     if path == "me":
         return me(u)
     parts = path.split("/")

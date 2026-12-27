@@ -24,6 +24,7 @@ class Account(m.Model):
     profile = m.TextField(default="")
     admin = m.BooleanField(default=False)
     prefs = data()
+    pin_hash = m.CharField(default="")
     epoch = m.PositiveIntegerField(default=1)
 
 
@@ -53,6 +54,7 @@ class Member(m.Model):
     role = m.CharField()
     active = m.BooleanField(default=True)
     editor = m.BooleanField(default=False)
+    workspace = data()
 
     class Meta:
         unique_together = [("carrier", "user", "role")]
@@ -66,6 +68,12 @@ class Invite(m.Model):
     until = m.DateTimeField()
     used = fk(Account, null=True)
     detail = data()
+
+
+class DriverPhoto(m.Model):
+    id = m.CharField(primary_key=True, default=uid)
+    member = fk(Member)
+    jpeg = m.TextField()
 
 
 class Vehicle(m.Model):

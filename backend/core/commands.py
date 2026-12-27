@@ -216,6 +216,15 @@ def command(path, u, d, e):
                 user=u, active=True, carrier=c, editor=True
             ).exists()
         )
+        if not manager:
+            if op in ("publish", "revise"):
+                require(d["spec"].get("driver") == u.pk)
+            if op in ("revise", "pause"):
+                require(
+                    Pattern.objects.filter(
+                        pk=d["id"], carrier=c, spec__driver=u.pk
+                    ).exists()
+                )
         if op == "vehicle":
             return {"id": vehicle(c, d["spec"]).id}
         if op == "publish":
@@ -274,7 +283,14 @@ def command(path, u, d, e):
                 bump(t)
         else:
             require(owner)
-            if op == "revoke":
+            if op == "editor":
+                m = Member.objects.select_for_update().get(
+                    pk=d["id"], carrier=c, active=True, role="driver"
+                )
+                check(type(d["editor"]) is bool)
+                m.editor = d["editor"]
+                m.save(update_fields=["editor"])
+            elif op == "revoke":
                 m = Member.objects.get(pk=d["id"], carrier=c)
                 check(m.user != u)
                 m.active = False

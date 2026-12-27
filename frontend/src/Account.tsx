@@ -37,7 +37,7 @@ export function Account({ mode }: any) {
             key={r.role + r.carrier_id}
             to={
               r.role === "driver"
-                ? "/app/driver"
+                ? "/app/driver/cab/profile?carrier=" + r.carrier_id
                 : "/app/company/" + r.carrier_id
             }
           >
@@ -178,7 +178,7 @@ export function Account({ mode }: any) {
     </div>
   );
 }
-function NewPhone() {
+export function NewPhone() {
   const u = useContext(Session),
     a = useAction(),
     [phone, P] = useState(""),

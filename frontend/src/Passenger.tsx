@@ -15,6 +15,7 @@ import {
   BriefcaseBusiness,
   Check,
 } from "lucide-react";
+import { PassengerDriver } from "./DriverCard";
 import { type Data, db } from "./net";
 import {
   useAction,
@@ -646,6 +647,10 @@ export function Trip() {
                 <BadgeCheck size={16} /> {t.carrier} · проверен в демо
               </p>
             </details>
+            <details>
+              <summary>Профиль водителя</summary>
+              <PassengerDriver trip={t.id} />
+            </details>
             <Reviews t={t} />
           </div>
           <div id="bags" className="panel stack">
@@ -687,8 +692,15 @@ export function Trip() {
               <h2>{rub(total)}</h2>
             </div>
             <small>
-              {t.payment}. До посадки можно отменить поездку. При выданном
-              билете потребуется подтверждение перевозчика.
+              {t.payment}.{" "}
+              {bus.cancelMinutes
+                ? "Самостоятельная отмена не позднее чем за " +
+                  bus.cancelMinutes +
+                  " мин до посадки."
+                : "До посадки можно отменить поездку."}{" "}
+              {bus.limit && <>До {bus.limit} мест в заказе. </>}
+              {!!bus.cutoff && <>Бронь закрывается за {bus.cutoff} мин. </>}При
+              выданном билете потребуется подтверждение перевозчика.
             </small>
             {step === 0 && (
               <>
@@ -805,6 +817,10 @@ function Card({ o }: any) {
       <b>
         {t.bus.name} · {t.driver}
       </b>
+      <details>
+        <summary>Профиль водителя</summary>
+        <PassengerDriver trip={t.id} />
+      </details>
       <p>
         {t.carrier} · диспетчер{" "}
         <a href={"tel:" + t.contact.replace(/[^+0-9]/g, "")}>{t.contact}</a>

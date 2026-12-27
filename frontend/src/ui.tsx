@@ -138,7 +138,9 @@ export function Header() {
           : r.role === "driver"
             ? "Расписание"
             : "Диспетчерская",
-        "/app/company/" + r.carrier_id,
+        r.role === "driver"
+          ? "/app/driver/cab/schedule?carrier=" + r.carrier_id
+          : "/app/company/" + r.carrier_id,
       ]),
     ...(u.admin ? [["Платформа", "/app/admin"]] : []),
   ];
@@ -153,7 +155,14 @@ export function Header() {
             </Link>
           ))}
         </nav>
-        <Link className="account" to="/app/profile">
+        <Link
+          className="account"
+          to={
+            u.roles?.some((r: Data) => r.role === "driver")
+              ? "/app/driver/cab/profile"
+              : "/app/profile"
+          }
+        >
           {u.name || (!navigator.onLine ? "Офлайн" : "Войти")}
         </Link>
         <button
@@ -307,8 +316,34 @@ export function Cabin({
   selected = [],
   on,
   list = false,
+  edit,
 }: any) {
   function chair(n: number, i: number, row: number[]) {
+    if (edit) {
+      const label =
+        n > 0
+          ? "Место " + n + (bus.quota.includes(n) ? "" : " · резерв")
+          : n === -1
+            ? "Проход"
+            : n === -2
+              ? "Дверь"
+              : "Пусто";
+      return (
+        <button
+          key={i}
+          type="button"
+          aria-label={label + ", ряд " + (bus.rows.indexOf(row) + 1)}
+          className={
+            "chair " +
+            (n <= 0 ? "empty-cell" : bus.quota.includes(n) ? "free" : "offline")
+          }
+          onClick={() => edit(bus.rows.indexOf(row), i)}
+        >
+          {n > 0 ? n : n === -2 ? "Дверь" : n === -1 ? "↕" : "+"}
+          {n > 0 && !bus.quota.includes(n) && <Ban size={12} />}
+        </button>
+      );
+    }
     if (n <= 0)
       return (
         <span key={i} className="gap">
@@ -361,23 +396,31 @@ export function Cabin({
           <span>Дверь ↗</span>
         </div>
         {bus.rows.map((r: number[], i: number) => (
-          <div className="seatrow" key={i}>
+          <div className="seatrow" key={i} data-columns={r.length}>
             {r.map((n, j) => chair(n, j, r))}
           </div>
         ))}
         <small>
           Задний ряд · {bus.rows.at(-1).filter((n: number) => n > 0).length}{" "}
-          места
+          {
+            ["мест", "место", "места", "места", "места", "мест", "мест"][
+              bus.rows.at(-1).filter((n: number) => n > 0).length
+            ]
+          }
         </small>
       </div>
-      <div className="legend">
-        {Object.entries(types).map(([k, [text, I]]) => (
-          <span key={k}>
-            <i className={k}>{I ? <I size={13} /> : <Armchair size={14} />}</i>
-            {text}
-          </span>
-        ))}
-      </div>
+      {!edit && (
+        <div className="legend">
+          {Object.entries(types).map(([k, [text, I]]) => (
+            <span key={k}>
+              <i className={k}>
+                {I ? <I size={13} /> : <Armchair size={14} />}
+              </i>
+              {text}
+            </span>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -443,7 +486,7 @@ export function Login() {
             on={setCode}
           />
           <Field
-            label="PIN сотрудника · демо 2718"
+            label="PIN сотрудника · изначально 2718"
             type="password"
             inputMode="numeric"
             value={pin}

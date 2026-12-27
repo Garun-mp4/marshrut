@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Gate, Session, Header, useData, Wait } from "./ui";
+import { Workspace } from "./Workspace";
 import { Driver } from "./Driver";
 import { Company } from "./Company";
 import { Search, Trip, Orders } from "./Passenger";
@@ -45,6 +46,22 @@ function App() {
             Учебные рейсы · используйте только вымышленные данные
           </div>
           <Routes>
+            <Route
+              path="/app/driver/cab/:section"
+              element={
+                <Gate>
+                  <Workspace />
+                </Gate>
+              }
+            />
+            <Route
+              path="/app/driver"
+              element={
+                <Gate>
+                  <Workspace />
+                </Gate>
+              }
+            />
             <Route path="/app" element={<Search />} />
             <Route path="/app/trip/:id" element={<Trip />} />
             <Route
@@ -60,7 +77,7 @@ function App() {
               }
             />
             <Route
-              path="/app/driver/:id?"
+              path="/app/driver/:id"
               element={
                 !q.data ? (
                   <Driver />

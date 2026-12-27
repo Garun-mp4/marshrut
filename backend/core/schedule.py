@@ -13,6 +13,9 @@ def seats(bus):
 
 
 def vehicle(c, d):
+    from .workspace import validate_options
+
+    validate_options(d, c)
     ns = seats(d)
     check(
         len(ns) == len(set(ns)) == d["count"] and 0 < len(ns) <= 80 and max(ns) <= 999,
@@ -40,10 +43,29 @@ def live(c):
     )
 
 
+def vehicle_key(v):
+    plate = v.spec.get("plate") or v.spec.get("name", "").partition(" · ")[2]
+    return "".join(plate.upper().split())
+
+
 def resources(t):
     period = (t.start, t.end + timedelta(minutes=30))
     t.resource_set.all().delete()
-    for key in ["driver:" + str(t.driver_id), "vehicle:" + str(t.vehicle_id)]:
+    # Versions of the same vehicle share its first resource key, including old trips.
+    plate = vehicle_key(t.vehicle)
+    identity = t.vehicle_id
+    if plate:
+        versions = [
+            v.id for v in t.carrier.vehicle_set.all() if vehicle_key(v) == plate
+        ]
+        identity = min(versions)
+        check(
+            not Resource.objects.filter(
+                key__in=["vehicle:" + str(i) for i in versions], period__overlap=period
+            ).exists(),
+            "Автобус с этим номером уже на линии",
+        )
+    for key in ["driver:" + str(t.driver_id), "vehicle:" + str(identity)]:
         check(
             not Resource.objects.filter(key=key, period__overlap=period).exists(),
             "Водитель или автобус уже на линии. Учтите 30 минут на оборот",

@@ -26,7 +26,13 @@ import {
   useAction,
 } from "./ui";
 
-export function Driver() {
+export function Driver({
+  carrier,
+  details,
+}: {
+  carrier?: number;
+  details?: boolean;
+}) {
   const { id } = useParams(),
     q = useData(id ? "" : "driver", 10000);
   if (id)
@@ -41,24 +47,32 @@ export function Driver() {
       <Title small="Водитель">Мои рейсы</Title>
       {!q.data ? (
         <Wait q={q} />
-      ) : q.data.length ? (
-        q.data.map((t: Data) => (
-          <Link
-            key={t.id}
-            className="panel stack ticket"
-            to={"/app/driver/" + t.id}
-          >
-            <small>
-              {date(t.day)} · {time(t.stops[0], t.delay)} · {phase[t.phase]}
-            </small>
-            <h2>
-              <TripName t={t} />
-            </h2>
-            <span>
-              {t.bus.name} <ArrowRight />
-            </span>
-          </Link>
-        ))
+      ) : q.data.some((t: Data) => !carrier || t.company === carrier) ? (
+        q.data
+          .filter((t: Data) => !carrier || t.company === carrier)
+          .map((t: Data) => (
+            <Link
+              key={t.id}
+              className="panel stack ticket"
+              to={"/app/driver/" + t.id}
+            >
+              <small>
+                {date(t.day)} · {time(t.stops[0], t.delay)} · {phase[t.phase]}
+              </small>
+              <h2>
+                <TripName t={t} />
+              </h2>
+              <span>
+                {t.bus.name} <ArrowRight />
+              </span>
+              {details && (
+                <small>
+                  {t.stops.map((x: Data) => x.city).join(" → ")} · от{" "}
+                  {rub(Math.min(...(Object.values(t.fares) as number[])))}
+                </small>
+              )}
+            </Link>
+          ))
       ) : (
         <p>Нет назначенных рейсов</p>
       )}
