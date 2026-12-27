@@ -6,6 +6,8 @@ import {
   type ReactNode,
 } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import blackLogo from "./assets/logo-black-no-bg.svg";
+import whiteLogo from "./assets/logo-white-no-bg.svg";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Check,
@@ -111,15 +113,10 @@ export function Wait({ q }: { q: any }) {
 export function Brand() {
   return (
     <Link className="brand" to="/">
-      <svg width="32" height="27" viewBox="0 0 36 28" fill="none" aria-hidden>
-        <path
-          d="M3 23L10 6Q12 2 14 6L18 16L22 6Q24 2 26 6L33 23"
-          stroke="currentColor"
-          strokeWidth="5"
-          strokeLinecap="round"
-        />
-        <circle cx="18" cy="23" r="2.6" fill="#0071e3" />
-      </svg>
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcSet={whiteLogo} />
+        <img src={blackLogo} width="42" height="20" alt="" />
+      </picture>
       MARSHRUT
     </Link>
   );

@@ -9,6 +9,7 @@
 }
 .global {
   position: relative;
+  background: var(--paper);
   z-index: 6;
 }
 .global .row {
@@ -26,7 +27,7 @@
   letter-spacing: -0.12px;
 }
 .global nav a {
-  color: rgba(0, 0, 0, 0.8);
+  color: var(--ink);
 }
 .localnav {
   position: sticky;
@@ -341,8 +342,8 @@ footer .row {
     top: 100%;
     right: 0;
     left: 0;
-    background: #fafafcf7;
-    border-bottom: 1px solid #e6e6e8;
+    background: var(--frost);
+    border-bottom: 1px solid var(--line);
     backdrop-filter: blur(20px);
   }
   .global nav a {

@@ -272,8 +272,22 @@ details[open] summary {
 }
 .appbar {
   position: relative;
-  background: white;
+  background: var(--paper);
   z-index: 5;
+}
+@media (prefers-color-scheme: dark) {
+  .appbar,
+  .landing .global,
+  .landing footer {
+    --paper: #161617;
+    --mist: #1d1d1f;
+    --frost: #242426;
+    --line: #424245;
+    --gray: #b6b6bb;
+    --ink: #f5f5f7;
+    --blue: #70b7ff;
+    color: var(--ink);
+  }
 }
 .appbar .wrap {
   height: 68px;
@@ -292,11 +306,15 @@ details[open] summary {
 .appbar .brand {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 4px;
   font: 650 18px var(--display);
   letter-spacing: -0.035em;
   color: var(--ink);
   text-decoration: none;
+}
+.brand img {
+  display: block;
+  object-fit: cover;
 }
 .appbar .account {
   color: var(--blue);
