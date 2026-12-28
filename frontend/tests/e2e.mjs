@@ -158,6 +158,15 @@ try {
     confirmation.code,
   );
   const code = await p.locator(".inset .row b").first().innerText();
+  const [pdf] = await Promise.all([
+    p.waitForEvent("download"),
+    p.getByRole("button", { name: "Скачать PDF" }).click(),
+  ]);
+  assert.equal(
+    pdf.suggestedFilename(),
+    "MARSHRUT-" + confirmation.code + ".pdf",
+  );
+  assert.equal(await pdf.failure(), null);
   await shot(p, "ticket", 844);
   console.log("order OK");
   const driver = await page("/app/driver/" + tripId);

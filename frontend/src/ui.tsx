@@ -22,7 +22,6 @@ import {
   LockKeyhole,
   Clock3,
   Ban,
-  MapPin,
 } from "lucide-react";
 import { api, db, device, purgeCopies, type Data } from "./net";
 export const Session = createContext<Data>({});
@@ -385,7 +384,7 @@ export const time = (s: Data, delay = 0) =>
     minute: "2-digit",
     timeZone: s.zone,
   });
-export const stamp = (s: string) =>
+export const stamp = (s: string | number) =>
   new Date(s).toLocaleString("ru", {
     month: "short",
     day: "numeric",
@@ -407,25 +406,7 @@ export function TripName({ t }: any) {
     </>
   );
 }
-export function Point({ stop: s }: any) {
-  return (
-    <a
-      className="point"
-      target="_blank"
-      rel="noreferrer"
-      href={"https://yandex.ru/maps/?text=" + encodeURIComponent(s.coords)}
-    >
-      <img alt="Учебный ориентир" src="/media/stop320.webp" />
-      <div>
-        <b>{s.address}</b>
-        <p>{s.landmark}</p>
-        <span className="action-text">
-          <MapPin size={16} /> На карте · {s.coords}
-        </span>
-      </div>
-    </a>
-  );
-}
+
 const types: Data = {
   free: ["Свободно", null],
   selected: ["Выбрано", Check],

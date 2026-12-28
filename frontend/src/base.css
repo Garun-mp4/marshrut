@@ -364,8 +364,7 @@ details[open] summary {
   background: #fff0e7;
 }
 .note,
-.connection,
-.success {
+.connection {
   color: #086345;
 }
 .note {
@@ -899,7 +898,7 @@ details[open] summary {
   outline: 1px solid var(--blue);
   text-decoration: none;
 }
-.all-trips,
+
 .current-trip span {
   display: inline-flex;
   align-items: center;
@@ -907,9 +906,7 @@ details[open] summary {
   color: var(--blue);
   font-weight: 600;
 }
-.all-trips {
-  min-height: 44px;
-}
+
 .current-trip.ticket {
   margin-bottom: 0;
   gap: 10px;
@@ -923,22 +920,7 @@ details[open] summary {
   flex-wrap: wrap;
   font-size: 15px;
 }
-.success {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-weight: 600;
-}
-.code {
-  text-align: center;
-  border-block: 1px dashed var(--line);
-  padding: 16px;
-}
-.code strong {
-  font: 600 36px var(--display);
-  letter-spacing: 5px;
-  color: var(--blue);
-}
+
 .workspace {
   grid-template-columns: 230px minmax(0, 1fr) minmax(280px, 0.65fr);
 }

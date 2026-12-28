@@ -23,10 +23,11 @@ import {
   Armchair,
   MapPin,
   BriefcaseBusiness,
-  Check,
 } from "lucide-react";
 import { Baggage, Sheet, TripDetails, CheckoutTrip } from "./TripDetails";
 import { PassengerForm } from "./PassengerForm";
+import { Ticket } from "./Ticket";
+import { states, ticketData } from "./ticketData";
 import { initialisePeople } from "./traveller";
 import { PassengerDriver } from "./DriverCard";
 import { type Data, db } from "./net";
@@ -40,7 +41,6 @@ import {
   Field,
   Tick,
   Cabin,
-  Point,
   time,
   localDate,
   rub,
@@ -949,14 +949,6 @@ function Booking({ items }: { items: Data[] }) {
   );
 }
 
-const states: Data = {
-  hold: "Удержание",
-  waiting: "Проверяем бронь",
-  confirmed: "Бронь подтверждена",
-  expired: "Срок истёк",
-  cancelled: "Отменено",
-  absent: "Неявка",
-};
 export function Orders() {
   const { id } = useParams(),
     q = useData("orders" + (id ? "/" + id : ""), 5000),
@@ -990,144 +982,109 @@ export function Orders() {
   return (
     <div className="narrow">
       {id ? (
-        <div className="heading">
-          <Link className="all-trips" to="/app/orders">
-            <ChevronLeft size={17} /> Все поездки
-          </Link>
-          <h1>Мои поездки</h1>
-        </div>
+        <Card key={x.id} o={x} cachedAt={q.data ? undefined : copy.at} />
       ) : (
-        <Title back="/app">Мои поездки</Title>
-      )}
-      {!q.data && copy && <p>Копия · {stamp(copy.at)}</p>}
-      {id ? (
-        <Card key={x.id} o={x} />
-      ) : x.length ? (
-        x.map((o: Data) => (
-          <Link
-            className="panel stack ticket"
-            key={o.id}
-            to={"/app/orders/" + o.id}
-          >
-            <small>
-              {localDate(o.trip.stops[o.a], o.trip.delay)} · {states[o.status]}
-            </small>
-            <h2>
-              <TripName t={{ ...o.trip, a: o.a, b: o.b }} />
-            </h2>
-            <b>
-              {o.code} · {rub(o.total)} <ChevronRight />
-            </b>
-          </Link>
-        ))
-      ) : (
-        <Link className="panel stack ticket" to="/app">
-          <h2>Здесь появятся ваши брони</h2>
-          <span className="action-text">
-            Найти рейс <ChevronRight size={17} />
-          </span>
-        </Link>
+        <>
+          <Title back="/app">Мои поездки</Title>
+          {!q.data && copy && <p>Копия · {stamp(copy.at)}</p>}
+          {x.length ? (
+            x.map((o: Data) => (
+              <Link
+                className="panel stack ticket"
+                key={o.id}
+                to={"/app/orders/" + o.id}
+              >
+                <small>
+                  {localDate(o.trip.stops[o.a], o.trip.delay)} ·{" "}
+                  {states[o.status]}
+                </small>
+                <h2>
+                  <TripName t={{ ...o.trip, a: o.a, b: o.b }} />
+                </h2>
+                <b>
+                  {o.code} · {rub(o.total)} <ChevronRight />
+                </b>
+              </Link>
+            ))
+          ) : (
+            <Link className="panel stack ticket" to="/app">
+              <h2>Здесь появятся ваши брони</h2>
+              <span className="action-text">
+                Найти рейс <ChevronRight size={17} />
+              </span>
+            </Link>
+          )}
+        </>
       )}
     </div>
   );
 }
-function Card({ o }: any) {
+function Card({ o, cachedAt }: { o: Data; cachedAt?: number }) {
   const a = useAction(),
-    t = { ...o.trip, a: o.a, b: o.b },
-    s = t.stops[o.a],
-    due = o.people.reduce(
-      (sum: number, p: Data) => sum + (p.active && !p.paid ? p.fare : 0),
-      0,
-    );
+    t = { ...o.trip, a: o.a, b: o.b };
   return (
-    <div className="panel stack" role="region" aria-label="Детали поездки">
-      <div className="success">
-        <Check /> {states[o.status]}
-      </div>
-      <h2>
-        <TripName t={t} />
-      </h2>
-      <b>
-        {localDate(s, t.delay)} ·{" "}
-        {t.delay ? "Задержка " + t.delay + " мин" : phase[t.phase]}
-      </b>
-      <Times t={t} />
-      {o.code && (
-        <div className="code">
-          <small>Код брони</small>
-          <strong>{o.code}</strong>
-        </div>
-      )}
-      {o.people.map((p: Data) => (
-        <Participant key={p.id} p={p} o={o} />
-      ))}
-      <div className="row">
-        <b>{o.status === "confirmed" ? "К оплате при посадке" : "Стоимость"}</b>
-        <h2>{rub(due)}</h2>
-      </div>
-      {due !== o.total && <small>Стоимость поездки · {rub(o.total)}</small>}
-      <Point stop={s} />
-      <b>
-        {t.bus.name} · {t.driver}
-      </b>
-      <details>
-        <summary>Профиль водителя</summary>
-        <PassengerDriver trip={t.id} />
-      </details>
-      <p>
-        {t.carrier} · диспетчер{" "}
-        <a href={"tel:" + t.contact.replace(/[^+0-9]/g, "")}>{t.contact}</a>
-      </p>
-      <small>
-        Код брони не заменяет билет. Время указано по месту посадки.
-      </small>
-      <details>
-        <summary>История изменений</summary>
-        <p>{stamp(o.created)} · Создание</p>
-        {o.history.map((h: Data, i: number) => (
-          <p key={i}>
-            {stamp(h.at)} ·{" "}
-            {h.text ||
-              (
-                {
-                  before: "Через час отправление",
-                  exitSoon: "До выхода около 15 минут",
-                  confirmed: "СМС о подтверждении",
-                  cancel: "СМС об отмене",
-                  vehicle: "Смена автобуса",
-                  extend: "Продление",
-                  exit: "Оцените поездку",
-                  offer: "Новое предложение",
-                  expired: "Срок истёк",
-                  delay: "Задержка",
-                  assign: "Водитель",
-                  point: "Посадка",
-                  replacement: "Замена",
-                  arrive: "Прибытие",
-                  depart: "Выезд",
-                } as Data
-              )[h.kind]}
-          </p>
+    <div className="ticket-page">
+      <Ticket data={ticketData(o, cachedAt)}>
+        <Times t={t} />
+      </Ticket>
+      <div className="ticket-actions stack">
+        {o.people.map((p: Data) => (
+          <Participant key={p.id} p={p} o={o} />
         ))}
-      </details>
-      {o.code && (
-        <Link to={"/app?linked=" + o.id}>
-          Добавить поездку на другом участке
-        </Link>
-      )}
-      {o.status === "hold" && (
-        <button
-          onClick={() =>
-            a.run("orders/" + o.id + "/cancel", {
-              seatId: o.people[0].id,
-              reason: "Отмена",
-            })
-          }
-        >
-          Снять удержание
-        </button>
-      )}
-      {a.feedback}
+        <div className="panel ticket-extras">
+          <details>
+            <summary>Профиль водителя</summary>
+            <PassengerDriver trip={t.id} />
+          </details>
+          <details>
+            <summary>История изменений</summary>
+            <p>{stamp(o.created)} · Создание</p>
+            {o.history.map((h: Data, i: number) => (
+              <p key={i}>
+                {stamp(h.at)} ·{" "}
+                {h.text ||
+                  (
+                    {
+                      before: "Через час отправление",
+                      exitSoon: "До выхода около 15 минут",
+                      confirmed: "СМС о подтверждении",
+                      cancel: "СМС об отмене",
+                      vehicle: "Смена автобуса",
+                      extend: "Продление",
+                      exit: "Оцените поездку",
+                      offer: "Новое предложение",
+                      expired: "Срок истёк",
+                      delay: "Задержка",
+                      assign: "Водитель",
+                      point: "Посадка",
+                      replacement: "Замена",
+                      arrive: "Прибытие",
+                      depart: "Выезд",
+                    } as Data
+                  )[h.kind]}
+              </p>
+            ))}
+          </details>
+          {o.code && (
+            <Link to={"/app?linked=" + o.id}>
+              Добавить поездку на другом участке
+            </Link>
+          )}
+          {o.status === "hold" && (
+            <button
+              onClick={() =>
+                a.run("orders/" + o.id + "/cancel", {
+                  seatId: o.people[0].id,
+                  reason: "Отмена",
+                })
+              }
+            >
+              Снять удержание
+            </button>
+          )}
+          {a.feedback}
+        </div>
+      </div>
     </div>
   );
 }
@@ -1140,41 +1097,8 @@ function Participant({ o, p }: any) {
     a.run("orders/" + o.id + "/" + op, { seatId: p.id, ...x });
   }
   return (
-    <div className="inset stack">
-      <div className="row">
-        <h3>
-          <Armchair size={21} /> Место № {p.seat}
-        </h3>
-        <b title="Код пассажира">{p.code}</b>
-      </div>
-      {p.ticket && (
-        <b>
-          Билет перевозчика · {p.ticket}
-          {p.cancelled ? " · возвращён" : ""}
-        </b>
-      )}
-      <small>
-        {p.units
-          ? "Багаж · " + p.bags + " обычных, " + p.large + " больших"
-          : "Без чемодана"}
-        {p.hand ? " · ручная кладь" : ""} · {rub(p.fare)}
-      </small>
-      <b>
-        {p.cancelled
-          ? "Отменено"
-          : p.returning
-            ? "Ожидает возврата"
-            : p.absent
-              ? "Неявка"
-              : p.exit
-                ? "Поездка завершена"
-                : p.board
-                  ? "В салоне"
-                  : p.coming
-                    ? "Поеду"
-                    : ""}{" "}
-        {p.paid ? " · Оплачено" : ""}
-      </b>
+    <div className="panel stack seat-actions">
+      {o.people.length > 1 && <h3>Место № {p.seat}</h3>}
       {o.status === "confirmed" && p.active && !p.board && !p.returning && (
         <div className="row">
           <button disabled={p.coming} onClick={() => run("attendance")}>
@@ -1304,7 +1228,7 @@ function Participant({ o, p }: any) {
         </>
       )}
       {p.reviewed && <small>Спасибо за отзыв</small>}
-      {o.code && !p.exit && (
+      {o.code && !p.exit && !p.cancelled && (
         <button
           className="plain"
           onClick={() => {
