@@ -361,15 +361,6 @@ html:has(.trip-sheet[open]) {
   .booking-title:has(~ .picking) .heading {
     margin-bottom: 8px;
   }
-  .picking .cabin {
-    --row-space: 20px;
-  }
-  .picking .cockpit {
-    padding-bottom: 10px;
-  }
-  .picking .cabin > small {
-    padding-top: 6px;
-  }
   .desktop-payment {
     display: none;
   }

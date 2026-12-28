@@ -79,11 +79,19 @@ for (const engine of [chromium, webkit, firefox]) {
     await button("Закрыть").click();
     const seat = (n) =>
       p.getByRole("button", { name: new RegExp("^Место " + n + ",") });
+    const cabin = p.locator(".cabin");
+    const trunk = button("Багажник");
+    await cabin.locator(".bus-cap").evaluateAll(async (images) => {
+      await Promise.all(images.map((img) => img.decode()));
+    });
+    assert.equal(await cabin.locator(".seatrow").count(), trip.bus.rows.length);
+    assert.equal(await cabin.locator(".chair").count(), trip.bus.count);
+    assert(await seat(16).isDisabled());
     await seat(7).click();
     assert(await button("Продолжить").isDisabled());
     await seat(8).click();
     await price(2900);
-    await p.locator(".dock-bags").tap();
+    await trunk.tap();
     const plus = button("Добавить чемодан · место 7");
     for (let i = 0; i < 4; i++) await plus.click();
     assert(await plus.isDisabled());
@@ -96,6 +104,7 @@ for (const engine of [chromium, webkit, firefox]) {
       .getByText(/3\s350/)
       .waitFor();
     await button("Готово").click();
+    assert(await trunk.evaluate((el) => el === document.activeElement));
     await price(3350);
     for (const [width, height] of [
       [320, 568],
@@ -109,6 +118,14 @@ for (const engine of [chromium, webkit, firefox]) {
       [1440, 900],
     ]) {
       await p.setViewportSize({ width, height });
+      assert(
+        await cabin.locator(".chair").evaluateAll((buttons) =>
+          buttons.every((el) => {
+            const { width, height } = el.getBoundingClientRect();
+            return width >= 44 && height >= 44;
+          }),
+        ),
+      );
       for (const y of [0, 360, 4000]) {
         await p.evaluate((y) => scrollTo(0, y), y);
         await visible();
@@ -128,8 +145,12 @@ for (const engine of [chromium, webkit, firefox]) {
     await button("Готово").click();
     await price(3350);
     await button("Списком").click();
+    assert.equal(await trunk.count(), 0);
     await seat(8).click();
     await price(1600);
+    await button("Схема").click();
+    assert.equal(await seat(7).getAttribute("aria-pressed"), "true");
+    assert.equal(await seat(8).getAttribute("aria-pressed"), "false");
     assert(await button("Продолжить").isDisabled());
     console.log(engine.name(), "route, score, dialogs, group, bags, dock OK");
   } finally {

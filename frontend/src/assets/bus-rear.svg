@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="126 1544 632 209" fill="none">
+  <path d="M141 1544l3 87c4 83 36 114 112 116q185 3 370 0c76-2 110-33 113-116l2-87" fill="#f8f8fb" stroke="#b3b7c3" stroke-width="5.5"/>
+  <path d="M168 1547h547" stroke="#b3b7c3" stroke-width="8"/>
+  <path d="M168 1544l1 98q0 46 32 52c39 10 77 9 241 9s201 1 240-9q32-6 32-52l1-98" stroke="#b8bdca" stroke-width="3"/>
+  <path d="M237 1744q5-11 20-11h370q15 0 21 11-206 5-411 0Z" fill="#dedfe5" stroke="#adb2be" stroke-width="4"/>
+  <path d="M195 1711q12 4 29 7m465-7q-12 4-29 7" stroke="#e44142" stroke-linecap="round" stroke-width="11"/>
+  <g stroke="#676b75" stroke-width="4" stroke-linecap="round">
+    <rect x="319" y="1600" width="69" height="49" rx="8"/>
+    <path d="M339 1600v-5q0-7 7-7h14q7 0 7 7v5m-30 13v23m32-23v23"/>
+  </g>
+  <text x="414" y="1630" font-family="Arial, sans-serif" font-size="35" fill="#09090b">Багажник</text>
+</svg>

@@ -701,104 +701,103 @@ details[open] summary {
   flex: none;
 }
 .cabin {
-  --row-space: 38px;
-  width: min(250px, 100% - 20px);
+  width: min(100%, 316px);
   margin: auto;
-  background: #f8f8fa;
-  border: 2px solid #c7cbd4;
-  border-radius: 40% 40% 30px 30px / 56px 56px 30px 30px;
-  padding: 42px 10px 32px;
-  position: relative;
+  container-type: inline-size;
 }
-.cabin::before {
-  content: "";
-  position: absolute;
-  inset: 6px 8% auto;
-  height: 36px;
-  border-radius: 50%;
-  border-top: 4px solid #9bccfa;
+.bus-cap {
+  display: block;
+  width: 100%;
+  height: auto;
 }
-.cabin .cockpit::before,
-.cabin .cockpit::after {
-  content: "";
-  position: absolute;
-  top: 37px;
-  width: 10px;
-  height: 14px;
-  border: 2px solid #b2b7c3;
-  background: #eef0f5;
-  border-radius: 6px;
+.bus-trunk,
+.bus-trunk:hover {
+  display: block;
+  padding: 0;
+  width: 100%;
+  background: transparent;
+  border-radius: 0 0 16cqw 16cqw;
+  scroll-margin-bottom: 120px;
 }
-.cabin .cockpit::before {
-  left: -11px;
-}
-.cabin .cockpit::after {
-  right: -11px;
-}
-.cabin > small {
-  padding-top: 16px;
-  font-size: 12px;
-}
-.cabin > small::before,
-.cabin > small::after {
-  content: "";
-  position: absolute;
-  bottom: 12px;
-  width: 14px;
-  height: 4px;
-  border-radius: 4px;
-  background: #ff524d;
-}
-.cabin > small::before {
-  left: 12px;
-  transform: rotate(18deg);
-}
-.cabin > small::after {
-  right: 12px;
-  transform: rotate(-18deg);
-}
-.cockpit {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  color: #515159;
-  font-size: 13px;
-  border-bottom: 1px solid var(--line);
-  padding: 0 6px 16px;
+.bus-trunk:hover,
+.bus-trunk:focus-visible {
+  filter: brightness(0.97) saturate(1.6);
 }
 .seatrow {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin: var(--row-space) 0;
-  position: relative;
 }
-.cabin .seatrow:before,
-.cabin .seatrow:after {
-  content: "";
-  position: absolute;
-  left: -13px;
-  height: 110%;
-  border-radius: 3px;
-  width: 5px;
-  background: #93c6f4;
+/* Positions follow the 632-unit width shared by the front, rows and rear. */
+.cabin .seatrow {
+  background: url("./assets/bus-row.svg") center / 100% 100% no-repeat;
+  padding: 6.8% 9.5% 6.8% 8.7%;
+  gap: 2.2cqw;
+  justify-content: space-between;
 }
-.cabin .seatrow:after {
-  left: auto;
-  right: -13px;
+.cabin .seatrow:first-of-type {
+  padding-top: 9.1%;
+}
+.cabin .seatrow:last-of-type {
+  padding-bottom: 11.6%;
+}
+.cabin .seatrow[data-columns="1"] {
+  justify-content: center;
+}
+.cabin .chair,
+.cabin .gap {
+  max-width: 20cqw;
+  min-height: max(44px, 20.25cqw);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: clamp(11px, 4.5cqw, 14px);
 }
 .cabin .chair {
-  min-height: 56px;
-  padding: 4px 0 0;
-  border-radius: 11px;
+  padding: 0;
+  border-radius: 3.8cqw;
+  border-width: 1px;
+  border-bottom-width: max(3px, 1.4cqw);
+  font-size: max(17px, 7.3cqw);
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  line-height: 1;
+  scroll-margin-block: 74px 120px;
+}
+.cabin .chair.free,
+.cabin .chair.taken,
+.cabin .chair.offline {
+  color: #08080a;
+  border-color: #aeb3c0;
+}
+.cabin .chair.taken {
+  color: #252529;
+  background: linear-gradient(115deg, #dedfe5, #d6d7de);
+}
+.cabin .chair.offline {
+  color: #29292d;
+  border-color: #9da3b2;
+  background: #fafafd;
 }
 .cabin .chair svg {
-  width: 12px;
+  width: max(11px, 4.35cqw);
+  height: auto;
+  top: 0.9cqw;
+  right: 1.15cqw;
+  stroke-width: 2.3;
+}
+.cabin .seatrow:is([data-columns="5"], [data-columns="6"]) {
+  gap: 1cqw;
+}
+.cabin
+  .seatrow:is([data-columns="5"], [data-columns="6"])
+  .chair:not(.empty-cell) {
+  font-size: max(14px, 5.5cqw);
+  border-radius: 3cqw;
+}
+.cabin .seatrow:is([data-columns="5"], [data-columns="6"]) .chair svg {
   top: 1px;
   right: 2px;
-}
-.cabin .gap {
-  font-size: 12px;
+  width: 11px;
 }
 .chair,
 .gap {
@@ -1113,12 +1112,7 @@ details[open] summary {
     grid-template-columns: 1fr;
   }
   .cabin {
-    --row-space: 32px;
-    max-width: 230px;
-    padding-block: 36px 26px;
-  }
-  .cabin .chair {
-    min-height: 50px;
+    max-width: 284px;
   }
   .chair {
     font-size: 17px;

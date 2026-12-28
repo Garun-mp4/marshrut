@@ -271,21 +271,12 @@
   border-radius: 2px;
   background: #3783d6;
 }
-.builder .cabin {
-  --row-space: 14px;
-  width: min(310px, 100% - 20px);
-  max-width: 310px;
-  padding-inline: 8px;
-}
-.builder .cabin .chair {
-  min-height: 46px;
-  font-size: 16px;
-}
-.builder .seatrow {
+.builder .cabin.editable .seatrow {
+  padding-block: 7px;
   gap: 4px;
 }
 .builder .chair.empty-cell {
-  font-size: 12px;
+  font-size: clamp(9px, 3.6cqw, 12px);
   color: var(--blue);
   background: #edf4fc;
   border: 1px dashed #9abddd;
@@ -307,14 +298,6 @@
 }
 body:has(.cell-sheet[open]) {
   overflow: hidden;
-}
-.cabin .seatrow[data-columns="5"],
-.cabin .seatrow[data-columns="6"] {
-  gap: 3px;
-}
-.cabin .seatrow[data-columns="5"] .chair,
-.cabin .seatrow[data-columns="6"] .chair {
-  font-size: 15px;
 }
 @media (max-width: 700px) {
   .work {

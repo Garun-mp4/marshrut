@@ -7,6 +7,8 @@ import {
   type ReactNode,
 } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import busFront from "./assets/bus-front.svg";
+import busRear from "./assets/bus-rear.svg";
 import blackLogo from "./assets/logo-black-no-bg.svg";
 import whiteLogo from "./assets/logo-white-no-bg.svg";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -20,7 +22,6 @@ import {
   LockKeyhole,
   Clock3,
   Ban,
-  MoveUp,
   MapPin,
 } from "lucide-react";
 import { api, db, device, purgeCopies, type Data } from "./net";
@@ -436,6 +437,7 @@ export function Cabin({
   taken = {},
   selected = [],
   on,
+  onBaggage,
   list = false,
   edit,
 }: any) {
@@ -494,41 +496,53 @@ export function Cabin({
       </button>
     );
   }
+  const trunk = (
+    <img
+      className="bus-cap"
+      src={busRear}
+      width="632"
+      height="209"
+      alt="Багажник"
+    />
+  );
   return (
     <div className="center">
-      <div className={list ? "seatlist" : "cabin"}>
-        <div className="cockpit">
-          <svg
-            width="20"
-            height="20"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            aria-hidden="true"
-          >
-            <circle cx="12" cy="12" r="10" />
-            <circle cx="12" cy="12" r="2" />
-            <path d="M2 10h4l4 2m4 0 4-2h4M12 14v8" />
-          </svg>
-          <span>
-            <MoveUp size={16} /> Вперёд
-          </span>{" "}
-          <span>Дверь ↗</span>
-        </div>
+      <div className={list ? "seatlist" : edit ? "cabin editable" : "cabin"}>
+        {!list && (
+          <img
+            className="bus-cap"
+            src={busFront}
+            width="632"
+            height="418"
+            alt="Вперёд · Дверь справа"
+          />
+        )}
         {bus.rows.map((r: number[], i: number) => (
           <div className="seatrow" key={i} data-columns={r.length}>
             {r.map((n, j) => chair(n, j, r))}
           </div>
         ))}
-        <small>
-          Задний ряд · {bus.rows.at(-1).filter((n: number) => n > 0).length}{" "}
-          {
-            ["мест", "место", "места", "места", "места", "мест", "мест"][
-              bus.rows.at(-1).filter((n: number) => n > 0).length
-            ]
-          }
-        </small>
+        {list ? (
+          <small>
+            Задний ряд · {bus.rows.at(-1).filter((n: number) => n > 0).length}{" "}
+            {
+              ["мест", "место", "места", "места", "места", "мест", "мест"][
+                bus.rows.at(-1).filter((n: number) => n > 0).length
+              ]
+            }
+          </small>
+        ) : onBaggage ? (
+          <button
+            type="button"
+            className="bus-trunk"
+            aria-haspopup="dialog"
+            onClick={onBaggage}
+          >
+            {trunk}
+          </button>
+        ) : (
+          trunk
+        )}
       </div>
       {!edit && (
         <div className="legend">

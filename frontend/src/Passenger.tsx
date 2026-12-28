@@ -501,6 +501,10 @@ export function Trip() {
   const conflicts = chosen.filter((s) => t.taken[s.seat]);
   const invalid = conflicts.length > 0 || chosen.length > (bus.limit || 16);
   const bags = chosen.reduce((v, s) => v + (s.bags || 0) + (s.large || 0), 0);
+  function openBaggage(e: React.MouseEvent<HTMLButtonElement>) {
+    e.currentTarget.focus({ preventScroll: true });
+    showBags(true);
+  }
   const terms = (
     <small className="trip-terms">
       {t.payment}.{" "}
@@ -670,6 +674,7 @@ export function Trip() {
               )}
               <Cabin
                 bus={bus}
+                onBaggage={openBaggage}
                 taken={Object.fromEntries(
                   Object.entries(t.taken).filter(
                     ([n]) => !chosen.some((s) => s.seat === +n),
@@ -832,10 +837,7 @@ export function Trip() {
               <button
                 className="soft dock-bags"
                 aria-haspopup="dialog"
-                onClick={(e) => {
-                  e.currentTarget.focus({ preventScroll: true });
-                  showBags(true);
-                }}
+                onClick={openBaggage}
               >
                 <BriefcaseBusiness size={19} /> Багаж
                 {bags > 0
