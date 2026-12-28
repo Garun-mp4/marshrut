@@ -223,7 +223,14 @@ try {
   await p.getByText("PIN изменён").waitFor();
   console.log("workspace OK");
 } catch (e) {
-  console.error((await p.locator("body").innerText()).slice(-800));
+  console.error(
+    (
+      await p
+        .locator("body")
+        .innerText()
+        .catch(() => "Страница недоступна")
+    ).slice(-800),
+  );
   throw e;
 } finally {
   await b.close();

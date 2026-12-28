@@ -1,0 +1,191 @@
+.fleet-heading,
+.fleet-summary,
+.fleet-meta,
+.fleet-tools {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.fleet-heading,
+.fleet-meta,
+.fleet-tools {
+  justify-content: space-between;
+}
+.fleet-heading h2 {
+  font-size: 22px;
+}
+.fleet-heading small {
+  margin-top: 4px;
+}
+.fleet-heading button {
+  font-size: 14px;
+  padding-inline: 16px;
+}
+.plan-find.fleet-find {
+  background: white;
+  border: 1px solid #e4e5ea;
+}
+.fleet-home .fleet-card {
+  padding-block: 16px 8px;
+}
+.fleet-summary {
+  background: none;
+  color: var(--ink);
+  border-radius: 12px;
+  line-height: 1.3;
+  width: 100%;
+  text-align: left;
+  padding: 0 0 10px;
+  font-size: 18px;
+}
+.fleet-summary:hover {
+  background: none;
+  color: var(--blue);
+}
+.fleet-summary > span:first-child,
+.fleet-summary > img {
+  width: 96px;
+  height: 78px;
+  border-radius: 18px;
+  background: #eef5ff;
+  color: var(--blue);
+  display: grid;
+  place-items: center;
+  object-fit: cover;
+  flex: none;
+}
+.fleet-summary > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+}
+.fleet-summary > svg {
+  color: var(--gray);
+}
+.fleet-summary small {
+  margin-top: 5px;
+  font-weight: 400;
+}
+.fleet-meta {
+  min-height: 44px;
+  border-top: 1px solid #e8e8ed;
+  flex-wrap: wrap;
+  gap: 0 8px;
+}
+.fleet-meta .plain,
+.fleet-meta a {
+  font-size: 14px;
+  display: inline-flex;
+  gap: 3px;
+  align-items: center;
+  min-height: 44px;
+  padding: 0;
+}
+.fleet-tools {
+  border-top: 1px solid #e8e8ed;
+  padding-block: 8px;
+  gap: 6px;
+}
+.fleet-tools .plain,
+.fleet-tools .soft {
+  font-size: 14px;
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  min-height: 44px;
+}
+.fleet-tools .soft {
+  padding-inline: 16px;
+  color: var(--blue);
+}
+.fleet-progress {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 6px;
+}
+.fleet-progress span {
+  height: 5px;
+  background: var(--mist);
+  border-radius: 8px;
+}
+.fleet-progress span.on {
+  background: var(--blue);
+}
+.fleet-edit .tick {
+  border: 1px solid #e4e4ea;
+  border-radius: 16px;
+  min-height: 48px;
+  padding: 10px 12px;
+  line-height: 1.25;
+  font-size: 15px;
+}
+.fleet-edit .tick:has(:checked) {
+  background: #eff6ff;
+  color: var(--blue);
+  border-color: #acd3ff;
+}
+.fleet-edit .tick input {
+  flex: none;
+}
+.fleet-edit .work-link {
+  border: 1px solid #e4e4ea;
+}
+.fleet-edit .work-link:hover {
+  border-color: #b8dbff;
+}
+.fleet-edit .work-next button {
+  flex: 1;
+}
+.fleet-edit .work-next button:last-child {
+  flex-grow: 2;
+}
+.fleet-luggage {
+  display: grid;
+  gap: 14px;
+}
+.fleet-edit .fleet-luggage {
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  align-items: end;
+}
+.fleet-resume {
+  border: 1px solid #bedaee;
+  background: #f1f7ff;
+}
+@media (max-width: 560px) {
+  .fleet-heading {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .fleet-summary {
+    font-size: 16px;
+    gap: 10px;
+  }
+  .fleet-summary > span:first-child,
+  .fleet-summary > img {
+    width: 66px;
+    height: 66px;
+    border-radius: 16px;
+  }
+  .fleet-summary small,
+  .fleet-meta a,
+  .fleet-meta .plain,
+  .fleet-meta small {
+    font-size: 13px;
+  }
+  .fleet-heading button,
+  .fleet-tools .soft {
+    padding-inline: 12px;
+  }
+  .fleet-heading h2 {
+    font-size: 20px;
+  }
+  .fleet-edit .tick {
+    padding: 8px;
+  }
+  .fleet-heading button {
+    font-size: 13px;
+    gap: 5px;
+  }
+  .fleet-home .fleet-card {
+    padding-bottom: 6px;
+  }
+}

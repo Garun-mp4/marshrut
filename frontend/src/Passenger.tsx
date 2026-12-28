@@ -35,7 +35,7 @@ import { leavesAfter, returnTime } from "./itinerary";
 import { Times } from "./Times";
 import { NoTrips, SearchTools, type TripFilters } from "./SearchTools";
 import { initialisePeople } from "./traveller";
-import { PassengerDriver } from "./DriverCard";
+import { TicketDetails } from "./TicketDetails";
 import { type Data, db } from "./net";
 import {
   useAction,
@@ -1196,60 +1196,21 @@ function Card({ o, cachedAt }: { o: Data; cachedAt?: number }) {
           o.people.map((p: Data) => <Participant key={p.id} p={p} o={o} />)
         )}
         {!cachedAt && <TripPlans order={o} />}
-        <div className="panel ticket-extras">
-          <details>
-            <summary>Профиль водителя</summary>
-            <PassengerDriver trip={t.id} />
-          </details>
-          <details>
-            <summary>История изменений</summary>
-            <p>{stamp(o.created)} · Создание</p>
-            {o.history.map((h: Data, i: number) => (
-              <p key={i}>
-                {stamp(h.at)} ·{" "}
-                {h.text ||
-                  (
-                    {
-                      before: "Через час отправление",
-                      exitSoon: "До выхода около 15 минут",
-                      confirmed: "СМС о подтверждении",
-                      cancel: "СМС об отмене",
-                      vehicle: "Смена автобуса",
-                      extend: "Продление",
-                      exit: "Оцените поездку",
-                      offer: "Новое предложение",
-                      expired: "Срок истёк",
-                      delay: "Задержка",
-                      assign: "Водитель",
-                      point: "Посадка",
-                      replacement: "Замена",
-                      arrive: "Прибытие",
-                      depart: "Выезд",
-                    } as Data
-                  )[h.kind]}
-              </p>
-            ))}
-          </details>
-          {o.code && o.owner && !cachedAt && (
-            <Link to={"/app?linked=" + o.id}>
-              Добавить поездку на другом участке
-            </Link>
-          )}
-          {o.status === "hold" && !cachedAt && (
-            <button
-              onClick={() =>
-                a.run("orders/" + o.id + "/cancel", {
-                  seatId: o.people[0].id,
-                  reason: "Отмена",
-                  holdOnly: true,
-                })
-              }
-            >
-              Снять удержание
-            </button>
-          )}
-          {a.feedback}
-        </div>
+        <TicketDetails order={o} cached={!!cachedAt} />
+        {o.status === "hold" && !cachedAt && (
+          <button
+            onClick={() =>
+              a.run("orders/" + o.id + "/cancel", {
+                seatId: o.people[0].id,
+                reason: "Отмена",
+                holdOnly: true,
+              })
+            }
+          >
+            Снять удержание
+          </button>
+        )}
+        {a.feedback}
       </div>
     </div>
   );

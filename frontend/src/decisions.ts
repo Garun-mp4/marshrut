@@ -12,6 +12,7 @@ export type Decision = {
   choices?: string[];
 };
 export type ActionContext = {
+  patternPaused?: boolean;
   seat?: number;
   trip?: string;
   ticket?: boolean;
@@ -350,9 +351,23 @@ export function decisionFor(
         op === "publish" ? "Опубликовать" : "Обновить",
         "Проверьте даты, маршрут и тарифы в расписании.",
         false,
-        [d.spec.from, d.spec.to].filter(Boolean).join(" — "),
+        context.label ||
+          (d.spec.days?.length
+            ? [d.spec.from, d.spec.to].join(" — ")
+            : d.spec.from),
       );
     case "pause":
+      if (context.patternPaused !== undefined) {
+        return ask(
+          context.patternPaused
+            ? "Возобновить выезды?"
+            : "Приостановить повторы?",
+          context.patternPaused ? "Возобновить" : "Приостановить",
+          context.patternPaused
+            ? "Новые рейсы снова будут создаваться по графику."
+            : "Новые выезды по шаблону не появятся. Уже опубликованные рейсы сохранятся.",
+        );
+      }
       return ask(
         "Изменить расписание?",
         "Подтвердить",

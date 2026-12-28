@@ -2,6 +2,7 @@ import { useState } from "react";
 import { yearsLabel, phoneLabel, plural, criteria } from "./profileTools";
 import {
   Camera,
+  ChevronRight,
   UserRound,
   Star,
   MessageSquareText,
@@ -11,6 +12,7 @@ import {
 } from "lucide-react";
 import { type Data, api } from "./net";
 import { useData, Wait } from "./ui";
+import { Sheet } from "./Sheet";
 export const jpeg = (s: string) => "data:image/jpeg;base64," + s;
 export function PhotoInput({ image, on, carrier, label, uploading }: any) {
   const [state, S] = useState("");
@@ -203,19 +205,84 @@ export function DriverCard({ data }: any) {
     </section>
   );
 }
-export function PassengerDriver({ trip }: any) {
-  const q = useData("driver-card?trip=" + trip);
-  if (!q.data) return <Wait q={q} />;
+export function useTripDriver(t: Data) {
+  return useData(
+    "driver-card?trip=" +
+      t.id +
+      "&driver=" +
+      t.driverId +
+      "&vehicle=" +
+      t.vehicleId,
+  );
+}
+export function DriverButton({
+  query: q,
+  name,
+  showBus = false,
+}: {
+  query: ReturnType<typeof useTripDriver>;
+  name: string;
+  showBus?: boolean;
+}) {
+  const [visible, open] = useState(false);
+  const d = q.data;
+  const score = d && driverScore(d.reviews ?? []);
   return (
-    <div className="stack">
-      {q.data.vehiclePhoto && (
-        <img
-          src={jpeg(q.data.vehiclePhoto)}
-          alt="Автобус рейса"
-          className="full"
-        />
+    <>
+      <button
+        className="detail-link"
+        title="Профиль водителя"
+        aria-haspopup="dialog"
+        onClick={(e) => {
+          e.currentTarget.focus({ preventScroll: true });
+          open(true);
+        }}
+      >
+        <span className="driver-icon">
+          {d?.avatar ? (
+            <img alt="" src={jpeg(d.avatar)} />
+          ) : (
+            <UserRound size={25} />
+          )}
+        </span>
+        <span>
+          <small>
+            Водитель
+            {d?.years != null && " · стаж " + yearsLabel(d.years)}
+          </small>
+          <b>{d?.name || name}</b>
+        </span>
+        <span className="driver-score">
+          <Star size={15} fill={score ? "currentColor" : "none"} />
+          {score
+            ? formatScore(score)
+            : d
+              ? "Нет оценок"
+              : q.isError || q.isPaused
+                ? "Нет данных"
+                : "…"}
+        </span>
+        <ChevronRight size={18} />
+      </button>
+
+      {visible && (
+        <Sheet title="Профиль водителя" close={() => open(false)}>
+          {d ? (
+            <>
+              <DriverCard data={d} />
+              {showBus && d.vehiclePhoto && (
+                <img
+                  src={jpeg(d.vehiclePhoto)}
+                  alt="Автобус рейса"
+                  className="bus-photo"
+                />
+              )}
+            </>
+          ) : (
+            <Wait q={q} />
+          )}
+        </Sheet>
       )}
-      <DriverCard data={q.data} />
-    </div>
+    </>
   );
 }

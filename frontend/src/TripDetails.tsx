@@ -10,22 +10,10 @@ import {
   MapPin,
   Minus,
   Plus,
-  Star,
-  UserRound,
 } from "lucide-react";
 import { type Data } from "./net";
-import { DriverCard, jpeg, driverScore, formatScore } from "./DriverCard";
-import {
-  TripName,
-  time,
-  localDate,
-  rub,
-  stamp,
-  Tick,
-  useData,
-  Wait,
-} from "./ui";
-import { yearsLabel } from "./profileTools";
+import { DriverButton, jpeg, useTripDriver } from "./DriverCard";
+import { TripName, time, localDate, rub, stamp, Tick } from "./ui";
 import "./trip.css";
 
 import { Sheet } from "./Sheet";
@@ -39,22 +27,13 @@ export function TripDetails({
   children: ReactNode;
   carrierReviews: ReactNode;
 }) {
-  const [sheet, open] = useState<"driver" | "bus" | "carrier">();
+  const [sheet, open] = useState<"bus" | "carrier">();
   const start = t.stops[t.a],
     bus = t.bus;
-  const q = useData(
-    "driver-card?trip=" +
-      t.id +
-      "&driver=" +
-      t.driverId +
-      "&vehicle=" +
-      t.vehicleId,
-  );
+  const q = useTripDriver(t);
   const d = q.data;
-  const score = d && driverScore(d.reviews);
   const image = d?.vehiclePhoto ? jpeg(d.vehiclePhoto) : "/media/bus480.webp";
   const titles = {
-    driver: "Профиль водителя",
     bus: "Автобус",
     carrier: "Перевозчик",
   };
@@ -91,37 +70,7 @@ export function TripDetails({
             ?.focus({ preventScroll: true });
         }}
       >
-        <button
-          className="detail-link"
-          aria-haspopup="dialog"
-          onClick={() => open("driver")}
-        >
-          <span className="driver-icon">
-            {d?.avatar ? (
-              <img alt="" src={jpeg(d.avatar)} />
-            ) : (
-              <UserRound size={25} />
-            )}
-          </span>
-          <span>
-            <small>
-              Водитель
-              {d?.years != null && " · стаж " + yearsLabel(d.years)}
-            </small>
-            <b>{d?.name || t.driver}</b>
-          </span>
-          <span className="driver-score">
-            <Star size={15} fill={score ? "currentColor" : "none"} />
-            {score
-              ? formatScore(score)
-              : d
-                ? "Нет оценок"
-                : q.isError
-                  ? "Нет данных"
-                  : "…"}
-          </span>
-          <ChevronRight size={18} />
-        </button>
+        <DriverButton query={q} name={t.driver} />
         <button
           className="detail-link"
           aria-haspopup="dialog"
@@ -147,13 +96,7 @@ export function TripDetails({
       </div>
       {sheet && (
         <Sheet title={titles[sheet]} close={() => open(undefined)}>
-          {sheet === "driver" ? (
-            d ? (
-              <DriverCard data={d} />
-            ) : (
-              <Wait q={q} />
-            )
-          ) : sheet === "bus" ? (
+          {sheet === "bus" ? (
             <>
               <img
                 src={image}

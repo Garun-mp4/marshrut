@@ -51,8 +51,15 @@ const booking = {
   total: 160000,
   a: 0,
   b: 1,
-  history: [],
-  created: trip.stops[0].at,
+  history: [
+    { kind: "ticket", at: "2031-01-02T06:00:00Z", text: "Проверьте поездку." },
+    {
+      kind: "delay",
+      at: "2031-01-02T07:00:00Z",
+      text: "Отправление перенесли на 10:10.",
+    },
+  ],
+  created: "2031-01-02T05:50:00Z",
 };
 for (const engine of [chromium, webkit, firefox]) {
   const b = await engine.launch();
@@ -70,7 +77,14 @@ for (const engine of [chromium, webkit, firefox]) {
           ? { id: 123, name: "Руслан" }
           : r.request().url().endsWith("/orders/test")
             ? order
-            : { name: "Артём", reviews: [] },
+            : {
+                name: "Артём",
+                years: 15,
+                reviews: [5, 5, 5, 5, 4].map((score) => ({
+                  score,
+                  ratings: [],
+                })),
+              },
       }),
     );
     await p.addInitScript(() => {
@@ -117,6 +131,36 @@ for (const engine of [chromium, webkit, firefox]) {
     await dialog.getByRole("button", { name: "Закрыть" }).click();
     await dialog.waitFor({ state: "hidden" });
     assert(await qr.evaluate((el) => document.activeElement === el));
+    const extras = p.locator(".ticket-extras");
+    for (const width of [320, 390, 1280]) {
+      await p.setViewportSize({ width, height: 760 });
+      const driver = extras.getByRole("button", { name: /Водитель/ });
+      await driver.getByText("4,8", { exact: true }).waitFor();
+      assert.equal(
+        await extras.locator(".add-leg").getAttribute("href"),
+        "/app?linked=test",
+      );
+      assert(
+        await extras.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+      );
+      if (output && engine === chromium)
+        await extras.screenshot({
+          path: output + "/ticket-extra-" + width + ".png",
+        });
+      await driver.tap();
+      await dialog.getByText("Артём", { exact: true }).waitFor();
+      await p.touchscreen.tap(4, 4);
+      await dialog.waitFor({ state: "hidden" });
+      assert(await driver.evaluate((el) => el === document.activeElement));
+      const history = extras.getByRole("button", { name: /История изменений/ });
+      await history.press("Enter");
+      await dialog.getByText("Бронь создана").waitFor();
+      assert.match(await dialog.locator("li").first().innerText(), /10:10/);
+      if (output && engine === chromium && width === 390)
+        await p.screenshot({ path: output + "/ticket-events.png" });
+      await p.keyboard.press("Escape");
+      assert(await history.evaluate((el) => el === document.activeElement));
+    }
     await save("single");
     const [file] = await Promise.all([
       p.waitForEvent("download"),
@@ -192,6 +236,7 @@ for (const engine of [chromium, webkit, firefox]) {
     await p.getByRole("button", { name: "Поеду" }).waitFor();
     await p.context().setOffline(true);
     await p.getByText(/Вы смотрите сохранённые данные/).waitFor();
+    assert(await extras.locator(".add-leg").isHidden());
     assert(await p.getByRole("button", { name: "Поеду" }).isHidden());
     assert(
       await p.getByRole("button", { name: "Отменить", exact: true }).isHidden(),

@@ -333,6 +333,7 @@ def main():
                 "navigation",
                 "resilience",
                 "profile",
+                "planning",
                 "searchTools",
                 "decisions",
                 "orders",
@@ -363,7 +364,17 @@ def main():
         if failed:
             raise RuntimeError(failed)
     finally:
-        run("docker", "compose", "down")
+        try:
+            run("docker", "compose", "down")
+        finally:
+            # Each run installs its own dependencies. Keep evidence and database
+            # backups, but don't leave a full browser build behind after exit.
+            for folder in (WEB / "node_modules", WEB / "dist"):
+                if folder.is_dir() and folder.resolve() == folder:
+                    try:
+                        shutil.rmtree(folder)
+                    except OSError as exc:
+                        print(f"Could not clean {folder}: {exc}", file=sys.stderr)
 
 
 if __name__ == "__main__":

@@ -261,12 +261,16 @@ async function check(browser, width) {
   await back.click();
   await vehicle.waitFor();
   await p.locator(".work-tabs").getByText("График").click();
+  await p.locator(".plan-month").waitFor();
+  await click("Новый выезд");
   await click("К тарифам");
   await click("К датам");
   await back.click();
   await p.getByText("К датам").waitFor();
   await back.click();
   await p.getByText("К тарифам").waitFor();
+  await back.click();
+  await p.locator(".plan-month").waitFor();
   await back.click();
   await p.waitForURL(root + "booking");
   await p.close();

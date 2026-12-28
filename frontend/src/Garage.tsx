@@ -1,3 +1,4 @@
+import { FleetList } from "./FleetList";
 import { useDecision } from "./Decision";
 import { useEffect, useRef, useState, useImperativeHandle } from "react";
 import { Link } from "react-router-dom";
@@ -100,7 +101,23 @@ function Editor({ s, change }: any) {
           Добавить ряд
         </button>
       )}
-      <dialog aria-label="Редактор ряда" className="cell-sheet" ref={modal}>
+      <dialog
+        aria-label="Редактор ряда"
+        className="cell-sheet"
+        ref={modal}
+        onClick={(e) => {
+          if (e.target === e.currentTarget) {
+            const rect = e.currentTarget.getBoundingClientRect();
+            if (
+              e.clientX < rect.left ||
+              e.clientX > rect.right ||
+              e.clientY < rect.top ||
+              e.clientY > rect.bottom
+            )
+              e.currentTarget.close();
+          }
+        }}
+      >
         <div className="stack">
           <div className="row">
             <h3>
@@ -245,7 +262,9 @@ function Catalog({ pick }: any) {
         Object.entries(models)
           .filter(([model]) =>
             query
-              ? (make + " " + model).toLowerCase().includes(query.toLowerCase())
+              ? (make + " " + model)
+                  .toLowerCase()
+                  .includes(query.trim().toLowerCase())
               : brand === make,
           )
           .map(([model, count]) => (
@@ -275,6 +294,14 @@ function Catalog({ pick }: any) {
             </button>
           )),
       )}
+      {query &&
+        !Object.entries(makes).some(([key, items]) =>
+          Object.keys(items).some((model) =>
+            (key + " " + model)
+              .toLowerCase()
+              .includes(query.trim().toLowerCase()),
+          ),
+        ) && <p role="status">Модель не найдена. Можно создать свою схему.</p>}
       <button className="soft" onClick={() => pick("", 7)}>
         Создать свою схему
       </button>
@@ -420,7 +447,16 @@ export function Garage({
   ];
   const features = (s.features || "").split(" · ").filter(Boolean);
   return (
-    <div className="panel stack" ref={top}>
+    <div
+      className={
+        driver && step < 0
+          ? "stack fleet-home"
+          : driver
+            ? "panel stack fleet-edit"
+            : "panel stack"
+      }
+      ref={top}
+    >
       {warning && (
         <p role="alert">
           Не удалось сохранить черновик. Завершите настройку до закрытия
@@ -429,9 +465,9 @@ export function Garage({
       )}
       {step < 0 ? (
         <>
-          <h2>{editable ? "Автопарк" : "Назначенные машины"}</h2>
+          {!driver && <h2>Автопарк</h2>}
           {draft && editable && (
-            <div className="inset stack">
+            <div className="inset stack fleet-resume">
               <strong>Черновик · {draft.s.model}</strong>
               <small>{steps[draft.step]}</small>
               <button
@@ -468,7 +504,9 @@ export function Garage({
               <Link
                 className="note saved-vehicle"
                 state={{ fromCab: true }}
-                to={"/app/driver/cab/schedule?vehicle=" + saved}
+                to={
+                  "/app/driver/cab/schedule?carrier=" + c + "&vehicle=" + saved
+                }
               >
                 Версия № {saved} сохранена.{" "}
                 <span className="action-text">Назначить на выезд →</span>
@@ -476,47 +514,57 @@ export function Garage({
             ) : (
               <div className="note">Версия № {saved} сохранена.</div>
             ))}
-          {editable ? (
-            <>
-              <small>
-                Выберите основу для новой версии. Уже опубликованные рейсы
-                останутся без изменений.
-              </small>
-              <button onClick={() => setPath([0])}>
-                <Plus />
-                Добавить автобус
-              </button>
-            </>
+          {driver ? (
+            <FleetList
+              {...{ d, c, editable, open }}
+              assign={start === 1}
+              add={() => setPath([0])}
+            />
           ) : (
-            <small>
-              Парк и условия меняет диспетчер. Для редактирования нужен доступ
-              от владельца.
-            </small>
-          )}
-          {[...d.vehicles]
-            .sort((a, b) => b.id - a.id)
-            .map((v: Data) => (
-              <button
-                className="work-link"
-                key={v.id}
-                onClick={() => open(v.spec)}
-              >
-                {d.photos?.[v.spec.photo] ? (
-                  <img src={jpeg(d.photos[v.spec.photo])} alt="" />
-                ) : (
-                  <BusFront />
-                )}
-                <span className="grow">
-                  {v.spec.name}
+            <>
+              {editable ? (
+                <>
                   <small>
-                    Версия {v.id} · {v.spec.count} мест · {v.spec.quota.length}{" "}
-                    онлайн
+                    Выберите основу для новой версии. Уже опубликованные рейсы
+                    останутся без изменений.
                   </small>
-                </span>
-                <ChevronRight />
-              </button>
-            ))}
-          {!d.vehicles.length && <p>Пока нет машин</p>}
+                  <button onClick={() => setPath([0])}>
+                    <Plus />
+                    Добавить автобус
+                  </button>
+                </>
+              ) : (
+                <small>
+                  Парк и условия меняет диспетчер. Для редактирования нужен
+                  доступ от владельца.
+                </small>
+              )}
+              {[...d.vehicles]
+                .sort((a, b) => b.id - a.id)
+                .map((v: Data) => (
+                  <button
+                    className="work-link"
+                    key={v.id}
+                    onClick={() => open(v.spec)}
+                  >
+                    {d.photos?.[v.spec.photo] ? (
+                      <img src={jpeg(d.photos[v.spec.photo])} alt="" />
+                    ) : (
+                      <BusFront />
+                    )}
+                    <span className="grow">
+                      {v.spec.name}
+                      <small>
+                        Версия {v.id} · {v.spec.count} мест ·{" "}
+                        {v.spec.quota.length} онлайн
+                      </small>
+                    </span>
+                    <ChevronRight />
+                  </button>
+                ))}
+              {!d.vehicles.length && <p>Пока нет машин</p>}
+            </>
+          )}
         </>
       ) : (
         <>
@@ -532,7 +580,12 @@ export function Garage({
                 <ArrowLeft size={22} aria-hidden />
               </button>
             )}
-            <small>{step === 0 ? "Каталог" : s.model}</small>
+            <small>
+              {step === 0
+                ? "Каталог"
+                : (driver && editable ? "Шаг " + step + " из 6 · " : "") +
+                  s.model}
+            </small>
             <button
               className="plain"
               disabled={uploading || action.busy}
@@ -588,7 +641,18 @@ export function Garage({
             </>
           ) : (
             <>
-              <progress max={6} value={step} />
+              {driver ? (
+                <div
+                  className="fleet-progress"
+                  aria-label={"Шаг " + step + " из 6"}
+                >
+                  {steps.slice(1).map((name, i) => (
+                    <span key={name} className={step > i ? "on" : ""} />
+                  ))}
+                </div>
+              ) : (
+                <progress max={6} value={step} />
+              )}
               <h2>{steps[step]}</h2>
               {step === 1 && (
                 <>
@@ -646,27 +710,31 @@ export function Garage({
               {step === 2 && <Editor s={s} change={edit} />}
               {step === 3 && (
                 <>
-                  <Field
-                    label="Мест для багажа"
-                    type="number"
-                    min={0}
-                    value={s.units}
-                    on={(units: number) => edit({ units })}
-                  />
-                  <Field
-                    label="Общая масса, кг"
-                    type="number"
-                    min={0}
-                    value={s.mass / 1000}
-                    on={(n: number) => edit({ mass: Math.round(n * 1000) })}
-                  />
-                  <Field
-                    label="За единицу багажа, ₽"
-                    type="number"
-                    min={0}
-                    value={s.bagPrice / 100}
-                    on={(n: number) => edit({ bagPrice: Math.round(n * 100) })}
-                  />
+                  <div className="fleet-luggage">
+                    <Field
+                      label="Мест для багажа"
+                      type="number"
+                      min={0}
+                      value={s.units}
+                      on={(units: number) => edit({ units })}
+                    />
+                    <Field
+                      label="Общая масса, кг"
+                      type="number"
+                      min={0}
+                      value={s.mass / 1000}
+                      on={(n: number) => edit({ mass: Math.round(n * 1000) })}
+                    />
+                    <Field
+                      label="За единицу багажа, ₽"
+                      type="number"
+                      min={0}
+                      value={s.bagPrice / 100}
+                      on={(n: number) =>
+                        edit({ bagPrice: Math.round(n * 100) })
+                      }
+                    />
+                  </div>
                   <small>
                     Большой чемодан занимает две единицы. Проезд по участкам
                     задаётся в расписании.
@@ -726,6 +794,13 @@ export function Garage({
                 ))}
               {step === 6 && (
                 <>
+                  {image && (
+                    <img
+                      src={jpeg(image)}
+                      className="work-photo"
+                      alt="Фотография автобуса"
+                    />
+                  )}
                   <h3>
                     {s.model} · {s.plate}
                   </h3>

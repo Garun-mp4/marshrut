@@ -1,6 +1,6 @@
 import { Shifts } from "./Shifts";
 import { useDecision } from "./Decision";
-import { useContext, useState, useImperativeHandle } from "react";
+import { useContext, useState } from "react";
 import { useParams } from "react-router-dom";
 import { Garage } from "./Garage";
 import { type Data } from "./net";
@@ -354,50 +354,22 @@ const drivers = (d: Data) =>
   d.members
     .filter((m: Data) => m.role === "driver")
     .map((m: Data) => [m.user_id, m.user__name]);
-export function Schedule({ d, c, user, vehicle, backRef }: any) {
+function Schedule({ d, c }: any) {
   const decide = useDecision();
-  const [stage, G] = useState(0);
-  const go = (v: number) => {
-    G(v);
-    window.scrollTo(0, 0);
-  };
   const a = useAction(),
     [s, S] = useState<Data>({
       from: today(1),
       to: today(7),
       days: [],
-      driver: user || drivers(d)[0]?.[0],
-      vehicle: vehicle || d.vehicles.at(-1)?.id,
+      driver: drivers(d)[0]?.[0],
+      vehicle: d.vehicles.at(-1)?.id,
       stops: [
         { id: d.stops[0].id, time: "09:30", offset: 0 },
         { id: d.stops[1].id, time: "13:20", offset: 0 },
       ],
       fares: { "0-1": 145000 },
     });
-  useImperativeHandle(backRef, () =>
-    stage > 0
-      ? () => {
-          if (!a.busy) go(stage - 1);
-        }
-      : null,
-  );
   const change = (x: Data) => S({ ...s, ...x });
-  const routes = new Map<string, Data>();
-  if (user)
-    for (const t of d.trips)
-      if (t.driverId === user)
-        routes.set(t.stops.map((p: Data) => p.id).join("/"), t);
-  function copyRoute(t: Data) {
-    change({
-      edit: undefined,
-      stops: t.stops.map((p: Data) => ({
-        id: p.id,
-        time: p.at.slice(11, 16),
-        offset: (Date.parse(p.at.slice(0, 10)) - Date.parse(t.day)) / 86400000,
-      })),
-      fares: t.fares,
-    });
-  }
   function stop(i: number, x: Data) {
     change({
       stops: s.stops.map((p: Data, j: number) =>
@@ -409,355 +381,238 @@ export function Schedule({ d, c, user, vehicle, backRef }: any) {
     <>
       <div className="panel stack">
         <h2>{s.edit ? "Изменить будущие выпуски" : "Новый выезд"}</h2>
-        {user && (
-          <>
-            <small>
-              Шаг {stage + 1} из 3 ·{" "}
-              {["Маршрут", "Тарифы", "Даты и повторение"][stage]}
-            </small>
-            <progress max={3} value={stage + 1} />
-          </>
-        )}
-        {(!user || stage === 0) && (
-          <>
-            {user && routes.size > 0 && (
-              <details>
-                <summary>Взять маршрут из моих рейсов</summary>
-                {[...routes].map(([key, t]) => (
-                  <button
-                    key={key}
-                    className="work-link"
-                    onClick={() => copyRoute(t)}
-                  >
-                    <span>
-                      {t.stops.map((p: Data) => p.city).join(" → ")}
-                      <small>
-                        {t.stops[0].at.slice(11, 16)} · со временем и тарифами
-                      </small>
-                    </span>
-                  </button>
-                ))}
-              </details>
+        <div className="duo">
+          <Field
+            label="Водитель"
+            value={s.driver}
+            options={drivers(d)}
+            on={(v: string) => change({ driver: +v })}
+          />
+          <Field
+            label="Автобус"
+            value={s.vehicle}
+            options={d.vehicles.map((v: Data) => [
+              v.id,
+              v.spec.name + " · v" + v.id,
+            ])}
+            on={(v: string) => change({ vehicle: +v })}
+          />
+        </div>
+        {s.stops.map((p: Data, i: number) => (
+          <div key={i} className="formgrid inset">
+            {i >= 2 && (
+              <button
+                className="plain"
+                onClick={async () =>
+                  (await decide({
+                    title: "Убрать остановку?",
+                    message: "Дополнительные тарифы будут сброшены.",
+                    accept: "Убрать",
+                    danger: true,
+                  })) &&
+                  change({
+                    stops: s.stops.filter((_: any, j: number) => i !== j),
+                    fares: { "0-1": s.fares["0-1"] || 0 },
+                  })
+                }
+              >
+                Убрать остановку и сбросить дополнительные тарифы
+              </button>
             )}
-            <div className="duo">
-              {!user && (
-                <Field
-                  label="Водитель"
-                  value={s.driver}
-                  options={drivers(d)}
-                  on={(v: string) => change({ driver: +v })}
-                />
-              )}
-              <Field
-                label="Автобус"
-                value={s.vehicle}
-                options={d.vehicles.map((v: Data) => [
-                  v.id,
-                  v.spec.name + " · v" + v.id,
-                ])}
-                on={(v: string) => change({ vehicle: +v })}
-              />
-            </div>
-            {user && (
-              <>
-                <small>
-                  {d.vehicles.find((v: Data) => v.id === s.vehicle)?.spec.name}{" "}
-                  · версия {s.vehicle}
-                </small>
-                {s.stops.length === 2 && (
-                  <button
-                    className="soft"
-                    onClick={() =>
-                      change({
-                        stops: s.stops.map((p: Data, i: number) => ({
-                          ...p,
-                          id: s.stops[1 - i].id,
-                        })),
-                      })
+            <Field
+              label={"Остановка " + (i + 1)}
+              value={p.id}
+              options={d.stops.map((x: Data) => [
+                x.id,
+                x.detail.city + " · " + x.detail.address,
+              ])}
+              on={(v: string) => stop(i, { id: +v })}
+            />
+            <Field
+              type="time"
+              label="Местное время"
+              value={p.time}
+              on={(time: string) => stop(i, { time })}
+            />
+            <Field
+              label="День поездки"
+              options={[
+                [0, "В день выезда"],
+                [1, "На следующий день"],
+                [2, "Через два дня"],
+              ]}
+              value={p.offset}
+              on={(offset: string) => stop(i, { offset: +offset })}
+            />
+          </div>
+        ))}
+        <button
+          className="soft"
+          onClick={() =>
+            change({
+              stops: [
+                ...s.stops,
+                { id: d.stops[0].id, time: "19:00", offset: 0 },
+              ],
+            })
+          }
+        >
+          Добавить остановку
+        </button>
+        <div className="duo">
+          {s.stops.flatMap((_: any, i: number) =>
+            s.stops.map((__: any, j: number) => {
+              const k = i + "-" + j;
+              return (
+                j > i && (
+                  <Field
+                    key={k}
+                    label={
+                      "Тариф " +
+                      (i + 1) +
+                      " → " +
+                      (j + 1) +
+                      " · " +
+                      [i, j]
+                        .map(
+                          (n) =>
+                            d.stops.find((x: Data) => x.id === s.stops[n].id)
+                              ?.detail.city,
+                        )
+                        .join(" → ") +
+                      ", ₽"
                     }
-                  >
-                    Поменять направление
-                  </button>
-                )}
-              </>
-            )}
-            {s.stops.map((p: Data, i: number) => (
-              <div key={i} className="formgrid inset">
-                {i >= 2 && (
-                  <button
-                    className="plain"
-                    onClick={async () =>
-                      (await decide({
-                        title: "Убрать остановку?",
-                        message: "Дополнительные тарифы будут сброшены.",
-                        accept: "Убрать",
-                        danger: true,
-                      })) &&
-                      change({
-                        stops: s.stops.filter((_: any, j: number) => i !== j),
-                        fares: { "0-1": s.fares["0-1"] || 0 },
-                      })
-                    }
-                  >
-                    Убрать остановку и сбросить дополнительные тарифы
-                  </button>
-                )}
-                <Field
-                  label={"Остановка " + (i + 1)}
-                  value={p.id}
-                  options={d.stops.map((x: Data) => [
-                    x.id,
-                    x.detail.city + " · " + x.detail.address,
-                  ])}
-                  on={(v: string) => stop(i, { id: +v })}
-                />
-                {user && (
-                  <small>
-                    {d.stops.find((x: Data) => x.id === p.id)?.detail.address}
-                  </small>
-                )}
-                <Field
-                  type="time"
-                  label="Местное время"
-                  value={p.time}
-                  on={(time: string) => stop(i, { time })}
-                />
-                <Field
-                  label="День поездки"
-                  options={[
-                    [0, "В день выезда"],
-                    [1, "На следующий день"],
-                    [2, "Через два дня"],
-                  ]}
-                  value={p.offset}
-                  on={(offset: string) => stop(i, { offset: +offset })}
-                />
-              </div>
-            ))}
+                    value={(s.fares[k] || 0) / 100}
+                    type="number"
+                    on={(v: number) => {
+                      const fares = { ...s.fares };
+                      if (v) fares[k] = Math.round(v * 100);
+                      else delete fares[k];
+                      change({ fares });
+                    }}
+                  />
+                )
+              );
+            }),
+          )}
+        </div>
+        <small>
+          Нулевой тариф закрывает участок. Для обратного рейса создайте
+          отдельный выезд.
+        </small>
+        <Field
+          label="Дата"
+          min={s.edit ? undefined : today()}
+          value={s.from}
+          type="date"
+          on={(from: string) => change({ from })}
+        />
+        <h3>Повторять по дням</h3>
+        <small>
+          {s.days.length
+            ? "Выберите дни выезда. Выходные можно пропустить."
+            : "Без повторений · один выезд"}
+        </small>
+        <div className="actions">
+          {["По будням", "Ежедневно", "Один раз"].map((x, i) => (
             <button
+              key={x}
               className="soft"
               onClick={() =>
                 change({
-                  stops: [
-                    ...s.stops,
-                    { id: d.stops[0].id, time: "19:00", offset: 0 },
-                  ],
+                  days:
+                    i === 2
+                      ? []
+                      : Array.from({ length: i ? 7 : 5 }, (_, k) => k),
                 })
               }
             >
-              Добавить остановку
+              {x}
             </button>
-            {user && (
-              <button
-                disabled={!s.vehicle || s.stops.some((p: Data) => !p.time)}
-                onClick={() => go(1)}
-              >
-                К тарифам
-              </button>
-            )}
-          </>
-        )}
-        {(!user || stage === 1) && (
-          <>
-            <div className="duo">
-              {s.stops.flatMap((_: any, i: number) =>
-                s.stops.map((__: any, j: number) => {
-                  const k = i + "-" + j;
-                  return (
-                    j > i && (
-                      <Field
-                        key={k}
-                        label={
-                          "Тариф " +
-                          (i + 1) +
-                          " → " +
-                          (j + 1) +
-                          " · " +
-                          [i, j]
-                            .map(
-                              (n) =>
-                                d.stops.find(
-                                  (x: Data) => x.id === s.stops[n].id,
-                                )?.detail.city,
-                            )
-                            .join(" → ") +
-                          ", ₽"
-                        }
-                        value={(s.fares[k] || 0) / 100}
-                        type="number"
-                        on={(v: number) => {
-                          const fares = { ...s.fares };
-                          if (v) fares[k] = Math.round(v * 100);
-                          else delete fares[k];
-                          change({ fares });
-                        }}
-                      />
-                    )
-                  );
-                }),
-              )}
-            </div>
-            <small>
-              Нулевой тариф закрывает участок. Для обратного рейса создайте
-              отдельный выезд.
-            </small>
-            {user && (
-              <div className="actions">
-                <button className="soft" onClick={() => go(0)}>
-                  Назад
-                </button>
-                <button
-                  disabled={!Object.values(s.fares).some((n) => Number(n) > 0)}
-                  onClick={() => go(2)}
-                >
-                  К датам
-                </button>
-              </div>
-            )}
-          </>
-        )}
-        {(!user || stage === 2) && (
-          <>
-            <Field
-              label="Дата"
-              min={s.edit ? undefined : today()}
-              value={s.from}
-              type="date"
-              on={(from: string) => change({ from })}
-            />
-            <h3>Повторять по дням</h3>
-            <small>
-              {s.days.length
-                ? "Выберите дни выезда. Выходные можно пропустить."
-                : "Без повторений · один выезд"}
-            </small>
-            <div className="actions">
-              {["По будням", "Ежедневно", "Один раз"].map((x, i) => (
-                <button
-                  key={x}
-                  className="soft"
-                  onClick={() =>
-                    change({
-                      days:
-                        i === 2
-                          ? []
-                          : Array.from({ length: i ? 7 : 5 }, (_, k) => k),
-                    })
-                  }
-                >
-                  {x}
-                </button>
-              ))}
-            </div>
-            <div className="actions">
-              {["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"].map((k, i) => (
-                <button
-                  key={k}
-                  aria-pressed={s.days.includes(i)}
-                  className={s.days.includes(i) ? "dark" : "soft"}
-                  onClick={() =>
-                    change({
-                      days: s.days.includes(i)
-                        ? s.days.filter((n: number) => n !== i)
-                        : [...s.days, i],
-                    })
-                  }
-                >
-                  {k}
-                </button>
-              ))}
-            </div>
-            {!!s.days.length && (
-              <>
-                <Field
-                  label="До"
-                  value={s.to}
-                  type="date"
-                  on={(to: string) => change({ to })}
-                />
-                <Field
-                  label="Пропустить дату"
-                  type="date"
-                  min={s.from}
-                  max={s.to}
-                  value=""
-                  on={(v: string) =>
-                    v &&
-                    change({ except: [...new Set([...(s.except || []), v])] })
-                  }
-                />
-                <div className="actions">
-                  {s.except?.map((day: string) => (
-                    <button
-                      className="soft"
-                      key={day}
-                      onClick={() =>
-                        change({
-                          except: s.except.filter((v: string) => v !== day),
-                        })
-                      }
-                    >
-                      {day} ×
-                    </button>
-                  ))}
-                </div>
-              </>
-            )}
-            {user && (
-              <div className="inset stack">
-                <b>
-                  {d.vehicles.find((v: Data) => v.id === s.vehicle)?.spec.name}
-                </b>
-                {s.stops.map((p: Data, i: number) => (
-                  <small key={i}>
-                    {p.time} ·{" "}
-                    {d.stops.find((x: Data) => x.id === p.id)?.detail.city}
-                  </small>
-                ))}
-                <small>
-                  Тарифы ·{" "}
-                  {Object.values(s.fares)
-                    .map((v: any) => rub(v))
-                    .join(", ")}
-                </small>
-              </div>
-            )}
+          ))}
+        </div>
+        <div className="actions">
+          {["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"].map((k, i) => (
             <button
-              disabled={
-                a.busy ||
-                !s.driver ||
-                !s.vehicle ||
-                !s.from ||
-                (!!s.days.length && (!s.to || s.to < s.from))
-              }
+              key={k}
+              aria-pressed={s.days.includes(i)}
+              className={s.days.includes(i) ? "dark" : "soft"}
               onClick={() =>
-                a.run(
-                  s.edit ? "company/revise" : "company/publish",
-                  {
-                    carrier: c,
-                    spec: s,
-                    id: s.edit,
-                  },
-                  undefined,
-                  s.edit ? "Шаблон обновлён" : "Сохранено в учебном расписании",
-                )
+                change({
+                  days: s.days.includes(i)
+                    ? s.days.filter((n: number) => n !== i)
+                    : [...s.days, i],
+                })
               }
             >
-              {s.edit ? "Обновить шаблон" : "Опубликовать в демо"}
+              {k}
             </button>
-            {s.edit && (
-              <button className="plain" onClick={() => change({ edit: null })}>
-                Сделать копию
-              </button>
-            )}
-            {user && (
-              <button className="soft" onClick={() => go(1)}>
-                Назад
-              </button>
-            )}
-            {a.feedback}
+          ))}
+        </div>
+        {!!s.days.length && (
+          <>
+            <Field
+              label="До"
+              value={s.to}
+              type="date"
+              on={(to: string) => change({ to })}
+            />
+            <Field
+              label="Пропустить дату"
+              type="date"
+              min={s.from}
+              max={s.to}
+              value=""
+              on={(v: string) =>
+                v && change({ except: [...new Set([...(s.except || []), v])] })
+              }
+            />
+            <div className="actions">
+              {s.except?.map((day: string) => (
+                <button
+                  className="soft"
+                  key={day}
+                  onClick={() =>
+                    change({
+                      except: s.except.filter((v: string) => v !== day),
+                    })
+                  }
+                >
+                  {day} ×
+                </button>
+              ))}
+            </div>
           </>
         )}
+        <button
+          disabled={
+            a.busy ||
+            !s.driver ||
+            !s.vehicle ||
+            !s.from ||
+            (!!s.days.length && (!s.to || s.to < s.from))
+          }
+          onClick={() =>
+            a.run(
+              s.edit ? "company/revise" : "company/publish",
+              {
+                carrier: c,
+                spec: s,
+                id: s.edit,
+              },
+              undefined,
+              s.edit ? "Шаблон обновлён" : "Сохранено в учебном расписании",
+            )
+          }
+        >
+          {s.edit ? "Обновить шаблон" : "Опубликовать в демо"}
+        </button>
+        {s.edit && (
+          <button className="plain" onClick={() => change({ edit: null })}>
+            Сделать копию
+          </button>
+        )}
+        {a.feedback}
       </div>
       {d.patterns.map((p: Data) => (
         <div className="panel row" key={p.id}>
@@ -765,7 +620,6 @@ export function Schedule({ d, c, user, vehicle, backRef }: any) {
           <button
             className="plain"
             onClick={() => {
-              G(0);
               S({ ...p.spec, edit: p.id });
               window.scrollTo(0, 0);
             }}

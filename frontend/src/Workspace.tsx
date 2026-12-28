@@ -46,7 +46,7 @@ import { PhoneChange } from "./AccountDialogs";
 import { Driver } from "./Driver";
 import { type Data } from "./net";
 import { Garage } from "./Garage";
-import { Schedule } from "./Company";
+import { DriverSchedule, ViewSchedule } from "./DriverSchedule";
 import { AvatarEditor } from "./AvatarEditor";
 import { Contacts, Notifications, Experience } from "./ProfileControls";
 import { validName } from "./profileTools";
@@ -421,20 +421,13 @@ function Alerts({ items }: any) {
     </div>
   );
 }
-function Planner({ c, u, vehicle, backRef }: any) {
-  const q = useData("company?id=" + c);
+function Planner({ c, u, vehicle, backRef, section }: any) {
+  const q = useData("company?id=" + c, 30000);
   if (!q.data) return <Wait q={q} />;
   const d = q.data;
-  if (!d.vehicles.length)
-    return (
-      <Link className="btn" to={url("garage")} state={{ fromCab: true }}>
-        Сначала добавьте автобус
-      </Link>
-    );
-  if (d.stops.length < 2)
-    return <p>Попросите администратора добавить остановки.</p>;
   return (
-    <Schedule
+    <DriverSchedule
+      section={section}
       backRef={backRef}
       user={u.id}
       c={c}
@@ -642,6 +635,7 @@ export function Workspace() {
               </>
             )}
             <Planner
+              section={section}
               backRef={scheduleBack}
               c={c}
               u={u}
@@ -649,13 +643,7 @@ export function Workspace() {
             />
           </>
         ) : (
-          <>
-            <div className="panel">
-              Выезды и тарифы задаёт диспетчер. Для изменений попросите
-              владельца дать доступ к парку и расписанию.
-            </div>
-            <Driver carrier={c} details />
-          </>
+          <ViewSchedule carrier={c} />
         ))}
       {["setup", "personal", "contacts", "alerts"].includes(section) && (
         <Settings backRef={panelBack} d={d} c={c} section={section} />

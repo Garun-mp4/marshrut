@@ -202,7 +202,7 @@
   color: var(--ink);
 }
 .work .tick,
-.work .plain {
+.work button.plain {
   min-height: 44px;
 }
 .tick input[type="radio"] {
