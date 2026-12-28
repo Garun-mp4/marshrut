@@ -4,7 +4,7 @@ import pytest
 from django.contrib.auth.hashers import make_password
 from django.db import IntegrityError, transaction
 
-from .models import Account, Carrier, Member
+from .models import Account, Carrier, Case, Event, Member
 from .test_acceptance import act
 from .test_acceptance import env as setup
 from .test_workspace import login
@@ -99,3 +99,48 @@ def test_history_and_company_filter(env):
     assert not client.get(url).json()
     assert client.get(url + "&history=1").json()[0]["id"] == trip.id
     assert not client.get("/api/v1/driver?carrier=0&history=1").json()
+
+
+def test_platform_case_and_journal(env):
+    trip, _, _, _, _, admin = env
+    admin.admin = True
+    admin.pin_hash = make_password("87314129")
+    admin.save()
+    client, _ = login(admin, "87314129")
+    case = Case.objects.create(
+        carrier=trip.carrier, trip=trip, author=admin, kind="Спорная отметка"
+    )
+    Event.objects.bulk_create([Event(kind="expired") for _ in range(85)])
+    url = "/api/v1/platform"
+    data = client.get(url).json()
+    assert len(data["events"]) == 80
+    assert data["openCaseCount"] == 1
+
+    def post(path, **body):
+        return client.post(
+            "/api/v1/admin/" + path,
+            body,
+            content_type="application/json",
+            HTTP_IDEMPOTENCY_KEY=str(uuid4()),
+        )
+
+    assert post("resolve", id=case.pk, reason="  ").status_code == 409
+    assert post("resolve", id=case.pk, reason="Проверено").status_code == 200
+    assert post("resolve", id=case.pk, reason="Повторно").status_code == 409
+    data = client.get(url + "?limit=160").json()
+    assert data["openCaseCount"] == 0
+    assert data["cases"][0]["detail"]["resolution"] == "Проверено"
+    assert len(data["events"]) == data["eventCount"] > 80
+    event = data["events"][0]
+    assert event["actor__name"] == admin.name
+    assert event["info"]["record"] == case.pk
+    assert event["info"]["reason"] == "Проверено"
+
+    assert post("plan", price=0, days=14).status_code == 409
+    assert post("plan", price=150050, days=0).status_code == 200
+    stop = dict(city="Кизляр", address="Площадь", landmark="", zone="Europe/Moscow")
+    assert post("stop", **stop, coords="91,45").status_code == 409
+    assert post("stop", **stop, coords="43.845,46.714").status_code == 200
+    data = client.get(url).json()
+    assert data["price"] == 150050 and data["days"] == 0
+    assert any(x["detail"]["address"] == "Площадь" for x in data["stops"])

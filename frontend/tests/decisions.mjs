@@ -70,12 +70,22 @@ for (const engine of [chromium, webkit, firefox]) {
     const posts = [],
       errors = [];
     let expires;
+    let unclaimed = false;
     p.on("pageerror", (err) => errors.push(err.message));
     await p.route("**/api/v1/**", (r) => {
       const req = r.request(),
         path = new URL(req.url()).pathname.slice(8);
       if (req.method() === "POST")
         posts.push({ path, data: req.postDataJSON() });
+      if (path === "traveler-link")
+        return r.fulfill({ json: { token: "test-invite" } });
+      if (path === "orders/8" && unclaimed)
+        return r.fulfill({
+          json: {
+            ...ticket,
+            people: [{ ...ticket.people[0], mine: false, unclaimed: true }],
+          },
+        });
       return r.fulfill({
         json:
           path === "me"
@@ -186,6 +196,23 @@ for (const engine of [chromium, webkit, firefox]) {
       );
       assert.equal(posts.at(-1).data.seatId, 1);
     }
+    unclaimed = true;
+    await p.reload();
+    await click("Дать доступ попутчику");
+    const phone = dialog.getByLabel("Телефон попутчика");
+    await phone.fill("+7 900");
+    assert(await question.isDisabled());
+    await phone.fill("+7 900 000-00-01");
+    await acceptDecision(p);
+    assert.equal(
+      await dialog.getByLabel("Ссылка на поездку").inputValue(),
+      base + "/app/invite#test-invite",
+    );
+    assert.deepEqual(posts.at(-1), {
+      path: "traveler-link",
+      data: { seatId: 1, phone: "+7 900 000-00-01" },
+    });
+    await click("Закрыть");
     await p.goto(base + "/app/profile");
     await click("Выйти");
     await shot("logout");
@@ -201,7 +228,7 @@ for (const engine of [chromium, webkit, firefox]) {
     assert.deepEqual(errors, []);
     console.log(
       engine.name(),
-      "review, correction, expiry, attendance, complaint, cancel, logout OK",
+      "review, correction, expiry, attendance, complaint, cancel, invitation, logout OK",
     );
   } finally {
     await b.close();

@@ -1162,7 +1162,19 @@
     },
     "/platform": {
       "get": {
-        "parameters": [],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 80,
+              "maximum": 1000,
+              "default": 80
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Успех",

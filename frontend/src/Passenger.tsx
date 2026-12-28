@@ -1216,6 +1216,8 @@ function Card({ o, cachedAt }: { o: Data; cachedAt?: number }) {
   );
 }
 function Participant({ o, p }: any) {
+  const [invite, setInvite] = useState("");
+  const [copied, copy] = useState("");
   const start = o.trip.stops[o.a];
   const a = useAction({
       seat: p.seat,
@@ -1318,23 +1320,45 @@ function Participant({ o, p }: any) {
       {p.unclaimed && o.owner && p.active && o.status === "confirmed" && (
         <button
           className="plain"
-          onClick={() => {
-            const phone = prompt("Номер попутчика для проверки");
-            if (phone)
-              a.run(
-                "traveler-link",
-                { seatId: p.id, phone },
-                (x) =>
-                  prompt(
-                    "Ссылка на личную поездку на сутки",
-                    location.origin + "/app/invite#" + x.token,
-                  ),
-                "",
-              );
-          }}
+          onClick={() =>
+            a.run(
+              "traveler-link",
+              { seatId: p.id },
+              (x) => {
+                copy("");
+                setInvite(location.origin + "/app/invite#" + x.token);
+              },
+              "",
+            )
+          }
         >
           Дать доступ попутчику
         </button>
+      )}
+      {invite && (
+        <Sheet title="Приглашение попутчика" close={() => setInvite("")}>
+          <p>
+            Передайте ссылку попутчику. Она действует сутки и привязана к
+            указанному телефону.
+          </p>
+          <label>
+            Ссылка на поездку
+            <input value={invite} readOnly onFocus={(e) => e.target.select()} />
+          </label>
+          <button
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(invite);
+                copy("Ссылка скопирована");
+              } catch {
+                copy("Выделите ссылку и скопируйте вручную");
+              }
+            }}
+          >
+            Скопировать ссылку
+          </button>
+          {copied && <small role="status">{copied}</small>}
+        </Sheet>
       )}
       {p.mine && p.board && !p.survey && (
         <Field

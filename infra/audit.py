@@ -187,6 +187,11 @@ def main():
         action="store_true",
         help="Check registration, role switching, access, offline boarding and shifts",
     )
+    mode.add_argument(
+        "--admin",
+        action="store_true",
+        help="Check admin layouts, decisions, moderation, billing and applications",
+    )
     mode.add_argument("--demo", nargs="?", const="127.0.0.1", metavar="LAN_IP")
     parser.add_argument(
         "--smoke", action="store_true", help="Exit after verifying the demo"
@@ -331,6 +336,7 @@ def main():
                 raise RuntimeError("Could not verify local API target")
             cases = (
                 "onboarding",
+                "admin",
                 "brand",
                 "cards",
                 "trip",
@@ -356,6 +362,8 @@ def main():
                 "management history",
                 "features",
             )
+            if options.admin:
+                cases = ("admin", "decisions", "e2e landing", "operations", "management history")
             if options.roles:
                 cases = (
                     "onboarding",

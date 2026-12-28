@@ -1,3 +1,5 @@
+import { eventName as statusName } from "./adminEvents";
+import { EditSheet } from "./EditSheet";
 import { Shifts } from "./Shifts";
 import { useDecision } from "./Decision";
 import { useContext, useState } from "react";
@@ -21,9 +23,9 @@ import {
 } from "./ui";
 import { Manifest, CommandButton } from "./Driver";
 
-export function Company({ platform = false }: any) {
+export function Company() {
   const { id } = useParams(),
-    q = useData(platform ? "platform" : "company?id=" + id, 5000),
+    q = useData("company?id=" + id, 5000),
     [tab, T] = useState(""),
     [trip, I] = useState(0),
     [day, D] = useState(today());
@@ -34,43 +36,27 @@ export function Company({ platform = false }: any) {
   if (!q.data) return <Wait q={q} />;
   const d = q.data,
     c = Number(id),
-    editor = !platform && !d.config;
-  const tabs = platform
-    ? [
-        "Перевозчики",
-        "Справочник",
-        "Подписка",
+    editor = !d.config;
+  const tabs = editor
+    ? ["Расписание", "Автопарк"]
+    : [
+        "Рейсы",
+        "Смены",
+        "Расписание",
+        "Автопарк",
+        ...(owner ? ["Сотрудники", "Подписка", "Показатели"] : []),
         "Отзывы",
         "Обращения",
         "Доставка",
         "Журнал",
-      ]
-    : editor
-      ? ["Расписание", "Автопарк"]
-      : [
-          "Рейсы",
-          "Смены",
-          "Расписание",
-          "Автопарк",
-          ...(owner ? ["Сотрудники", "Подписка", "Показатели"] : []),
-          "Отзывы",
-          "Обращения",
-          "Доставка",
-          "Журнал",
-        ];
+      ];
   const name = tabs.includes(tab) ? tab : tabs[0],
     items = d.trips?.filter((t: Data) => t.day === day) || [],
     t = items.find((x: Data) => x.id === trip) || items[0];
   return (
     <>
-      <Title
-        small={
-          platform
-            ? "Управление сервисом"
-            : roles.find((r: Data) => r.carrier_id === c)?.carrier__name
-        }
-      >
-        {platform ? "Платформа" : owner ? "Управление" : "Диспетчерская"}
+      <Title small={roles.find((r: Data) => r.carrier_id === c)?.carrier__name}>
+        {owner ? "Управление" : "Диспетчерская"}
       </Title>
       <div className="tabs row">
         {tabs.map((x) => (
@@ -122,14 +108,7 @@ export function Company({ platform = false }: any) {
           ) : name === "Расписание" ? (
             <Schedule d={d} c={c} />
           ) : (
-            <Manage
-              key={name}
-              name={name}
-              d={d}
-              c={c}
-              owner={owner}
-              platform={platform}
-            />
+            <Manage key={name} name={name} d={d} c={c} owner={owner} />
           )}
         </div>
       )}
@@ -142,6 +121,7 @@ function Control({ t, d }: any) {
     [driver, D] = useState(t.driverId),
     [vehicle, V] = useState(t.vehicleId),
     [delay, L] = useState(t.delay);
+  const [edit, show] = useState<"quota" | "extra" | "point">();
   const m = q.data;
   if (!m) return <Wait q={q} />;
   const x = m.state,
@@ -149,10 +129,7 @@ function Control({ t, d }: any) {
   function run(op: string, data: Data = {}) {
     a.run("trips/" + t.id + "/" + op, { ...data, trip: t.id, rev: m!.rev });
   }
-  const reason = (op: string, data: Data = {}) => {
-    const reason = prompt("Основание и ответственный");
-    if (reason) run(op, { ...data, reason });
-  };
+  const stop = t.stops[x.index];
   return (
     <div className="stack controls">
       <div className="panel stack">
@@ -187,7 +164,7 @@ function Control({ t, d }: any) {
           options={drivers(d)}
           on={(v: string) => D(+v)}
         />
-        <button className="soft" onClick={() => reason("assign", { driver })}>
+        <button className="soft" onClick={() => run("assign", { driver })}>
           Передать смену
         </button>
         <Field
@@ -231,7 +208,7 @@ function Control({ t, d }: any) {
                         disabled={a.busy}
                         className="plain"
                         onClick={() =>
-                          reason("manual-decision", { seatId: o.id, accept })
+                          run("manual-decision", { seatId: o.id, accept })
                         }
                       >
                         {accept ? "Записать согласие" : "Записать отказ"}
@@ -258,7 +235,7 @@ function Control({ t, d }: any) {
           </>
         )}
         {x.freeze && !r && (
-          <button onClick={() => reason("resume")}>
+          <button onClick={() => run("resume")}>
             Сверили · открыть продажи
           </button>
         )}
@@ -274,62 +251,93 @@ function Control({ t, d }: any) {
             {["Пауза продаж", "Закрыть в пути", "Пауза интеграций"][i]}
           </Tick>
         ))}
-        <button
-          className="plain"
-          onClick={() => {
-            const quota = prompt("Номера через запятую", t.bus.quota.join(","));
-            if (!quota) return;
-            const units = prompt("Объём", t.bus.units);
-            if (units === null) return;
-            const mass = prompt("Граммы", t.bus.mass);
-            if (mass === null) return;
-            run("quota", {
-              quota: quota.split(",").map(Number),
-              units: Number(units),
-              mass: Number(mass),
-            });
-          }}
-        >
+        <button className="plain" onClick={() => show("quota")}>
           Квота мест и багажа
         </button>
-        <button
-          className="plain"
-          onClick={() => {
-            const units = Number(
-              prompt("Дополнительный груз на весь путь, ед."),
-            );
-            if (units)
-              run("extra", {
-                a: 0,
-                b: t.stops.length - 1,
-                units,
-                mass: units * 10000,
-              });
-          }}
-        >
+        <button className="plain" onClick={() => show("extra")}>
           Учесть груз
         </button>
-        <button
-          className="plain"
-          onClick={() => {
-            const index = x.index,
-              s = t.stops[index],
-              address = prompt("Новый адрес", s.address);
-            if (!address) return;
-            const coords = prompt("Координаты", s.coords);
-            if (coords === null) return;
-            const landmark = prompt("Ориентир", s.landmark);
-            if (landmark === null) return;
-            run("point", {
-              index,
-              address,
-              coords: coords || s.coords,
-              landmark: landmark || s.landmark,
-            });
-          }}
-        >
+        <button className="plain" onClick={() => show("point")}>
           Изменить точку
         </button>
+        {edit && (
+          <EditSheet
+            key={edit}
+            close={() => show(undefined)}
+            path={"trips/" + t.id + "/" + edit}
+            title={
+              {
+                quota: "Квота мест и багажа",
+                extra: "Дополнительный груз",
+                point: "Изменить остановку",
+              }[edit]
+            }
+            fields={
+              edit === "quota"
+                ? [
+                    {
+                      key: "quota",
+                      label: "Места для продажи через запятую",
+                      value: t.bus.quota.join(", "),
+                      pattern: "[0-9]+( *, *[0-9]+)*",
+                    },
+                    {
+                      key: "units",
+                      label: "Объём, ед.",
+                      value: x.limits?.units ?? t.bus.units,
+                      max: t.bus.units,
+                    },
+                    {
+                      key: "mass",
+                      label: "Масса, г",
+                      value: x.limits?.mass ?? t.bus.mass,
+                      max: t.bus.mass,
+                    },
+                  ]
+                : edit === "extra"
+                  ? [
+                      {
+                        key: "units",
+                        label: "Груз на весь путь, ед. по 10 кг",
+                        min: 1,
+                        max: t.bus.units,
+                      },
+                    ]
+                  : [
+                      { key: "address", label: "Адрес", value: stop.address },
+                      {
+                        key: "coords",
+                        label: "Координаты",
+                        value: stop.coords,
+                      },
+                      {
+                        key: "landmark",
+                        label: "Ориентир",
+                        value: stop.landmark,
+                        optional: true,
+                      },
+                    ]
+            }
+            payload={(v) => ({
+              trip: t.id,
+              rev: m.rev,
+              ...(edit === "quota"
+                ? {
+                    quota: [...new Set(v.quota.split(",").map(Number))],
+                    units: +v.units,
+                    mass: +v.mass,
+                  }
+                : edit === "extra"
+                  ? {
+                      a: 0,
+                      b: t.stops.length - 1,
+                      units: +v.units,
+                      mass: +v.units * 10000,
+                    }
+                  : { index: x.index, ...v }),
+            })}
+          />
+        )}
         <button className="plain" onClick={() => run("withdraw")}>
           Снять пустой рейс
         </button>
@@ -649,61 +657,7 @@ function Schedule({ d, c }: any) {
     </>
   );
 }
-function statusName(v: string) {
-  return (
-    (
-      {
-        driver: "Водитель",
-        owner: "Владелец",
-        dispatch: "Диспетчер",
-        active: "Подтверждён",
-        suspended: "Продажи приостановлены",
-        pending: "На проверке",
-        rejected: "Отклонён",
-        waiting: "Ждём квитанцию",
-        failed: "Сбой",
-        queued: "В очереди",
-        paid: "Оплата",
-        board: "Посадка",
-        exit: "Выход",
-        arrive: "Прибытие",
-        close: "Закрытие посадки",
-        depart: "Выезд",
-        delay: "Задержка",
-        holds: "Удержание",
-        orders: "Бронь",
-        cancel: "Отмена",
-        ticket: "Билет",
-        replacement: "Замена автобуса",
-        ack: "Сверка",
-        bag: "Багаж",
-        assign: "Назначение",
-        absent: "Неявка",
-        invite: "Приглашение",
-        accept: "Принято приглашение",
-        contact: "Контакт",
-        inspect: "Проверка",
-        vehicle: "Машина",
-        publish: "Публикация",
-        resolve: "Решение",
-        apply: "Заявка",
-        expired: "Срок истёк",
-        blocks: "Блокировка",
-        "phone-orders": "Звонок",
-        "manifest-receipts": "Квитанция",
-        undo: "Исправление",
-        revoke: "Отзыв доступа",
-        quota: "Квота",
-        extend: "Продление",
-        settings: "Настройки",
-        invoice: "Счёт",
-        reviews: "Отзыв",
-        profile: "Профиль",
-      } as Data
-    )[v] || v
-  );
-}
-function Manage({ name, d, c, platform, owner }: any) {
+function Manage({ name, d, c, owner }: any) {
   const a = useAction(),
     [out, O] = useState(""),
     [slots, S] = useState(d.slots || 1),
@@ -718,11 +672,9 @@ function Manage({ name, d, c, platform, owner }: any) {
     />
   );
   const op = (path: string, body: Data = {}) =>
-    a.run((platform ? "admin/" : "company/") + path, { carrier: c, ...body });
-  const reason = (path: string, id: number, extra: Data = {}) => {
-    const reason = prompt("Решение и основание");
-    if (reason) op(path, { id, reason, ...extra });
-  };
+    a.run("company/" + path, { carrier: c, ...body });
+  const reason = (path: string, id: number, extra: Data = {}) =>
+    op(path, { id, ...extra });
   function list(items: Data[], fn: any) {
     return items.length ? (
       items.map((x) => (
@@ -739,52 +691,6 @@ function Manage({ name, d, c, platform, owner }: any) {
       <h2>{name}</h2>
       {a.feedback}
       {out && <p className="note">{out}</p>}
-      {name === "Перевозчики" &&
-        list(d.carriers, (x: Data) => (
-          <>
-            <h3>
-              {x.name} · {statusName(x.state)}
-            </h3>
-            <p>Слоты · {x.slots}</p>
-            <div className="actions">
-              <button
-                className="soft"
-                onClick={() => {
-                  const reason = prompt("Основание доступа");
-                  if (reason)
-                    a.run("admin/inspect", { id: x.id, reason }, (r) =>
-                      O(r.details || "Учебная организация"),
-                    );
-                }}
-              >
-                Проверить
-              </button>
-              {["active", "suspended", "rejected"].map((state, i) => (
-                <button
-                  key={state}
-                  onClick={() => reason("carrier", x.id, { state })}
-                >
-                  {["Одобрить", "Приостановить", "Отклонить"][i]}
-                </button>
-              ))}
-            </div>
-          </>
-        ))}
-      {name === "Справочник" && (
-        <>
-          {field("city", "Город")}
-          {field("zone", "Часовой пояс", ["Europe/Moscow", "Europe/Astrakhan"])}
-          {field("address", "Адрес")}
-          {field("landmark", "Ориентир")}
-          {field("coords", "Координаты")}
-          <button onClick={() => op("stop", form)}>Добавить точку</button>
-          {list(d.stops, (x: Data) => (
-            <p>
-              {x.detail.city} · {x.detail.address}
-            </p>
-          ))}
-        </>
-      )}
       {name === "Сотрудники" && (
         <>
           {field("phone", "Телефон")}
@@ -837,56 +743,32 @@ function Manage({ name, d, c, platform, owner }: any) {
             {rub(d.price)} за слот в месяц · {d.days} дней бесплатно с первого
             реального выезда
           </p>
-          {platform ? (
-            <>
-              <button
-                onClick={() => {
-                  const price = prompt("Цена за слот, ₽");
-                  if (!price) return;
-                  const days = prompt("Дни пробы");
-                  if (!days) return;
-                  op("plan", {
-                    price: Number(price) * 100,
-                    days: Number(days),
-                  });
-                }}
-              >
-                Новая версия тарифа
-              </button>
-            </>
-          ) : (
-            <>
-              <h3>
-                {d.slots} слотов ·{" "}
-                {d.until ? stamp(d.until) : "пробный период ещё не начался"}
-              </h3>
-              <Field
-                label="Одновременно на линии"
-                type="number"
-                min="1"
-                value={slots}
-                on={S}
-              />
-              <button
-                onClick={() => op("invoice", { slots, total: slots * d.price })}
-              >
-                Согласен · счёт на {rub(slots * d.price)}
-              </button>
-              {field("contact", "Контакт диспетчера")}
-              {field("payments", "Способы оплаты")}
-              <button className="soft" onClick={() => op("settings", form)}>
-                Сохранить условия
-              </button>
-            </>
-          )}
+          <>
+            <h3>
+              {d.slots} слотов ·{" "}
+              {d.until ? stamp(d.until) : "пробный период ещё не начался"}
+            </h3>
+            <Field
+              label="Одновременно на линии"
+              type="number"
+              min="1"
+              value={slots}
+              on={S}
+            />
+            <button
+              onClick={() => op("invoice", { slots, total: slots * d.price })}
+            >
+              Согласен · счёт на {rub(slots * d.price)}
+            </button>
+            {field("contact", "Контакт диспетчера")}
+            {field("payments", "Способы оплаты")}
+            <button className="soft" onClick={() => op("settings", form)}>
+              Сохранить условия
+            </button>
+          </>
           {list(d.invoices, (x: Data) => (
             <div className="row">
               № {x.id} · {rub(x.price)} · {x.paid ? "Оплачен" : "Ожидает"}
-              {platform && !x.paid && (
-                <button onClick={() => op("pay", { id: x.id })}>
-                  Платёж получен
-                </button>
-              )}
             </div>
           ))}
         </>
@@ -917,27 +799,7 @@ function Manage({ name, d, c, platform, owner }: any) {
             </b>
             <p>{x.detail.text}</p>
             <p>{x.detail.reply}</p>
-            {platform ? (
-              <div className="actions">
-                {[true, false].map((v) => (
-                  <button
-                    key={String(v)}
-                    onClick={() => reason("moderate", x.id, { visible: v })}
-                  >
-                    {v ? "Опубликовать" : "Скрыть"}
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <button
-                onClick={() => {
-                  const text = prompt("Ответ");
-                  if (text) op("reply", { id: x.id, text });
-                }}
-              >
-                Ответить
-              </button>
-            )}
+            <button onClick={() => op("reply", { id: x.id })}>Ответить</button>
           </>
         ))}
       {name === "Обращения" &&
@@ -958,29 +820,10 @@ function Manage({ name, d, c, platform, owner }: any) {
             </p>
             {x.closed ? (
               <p>{x.detail.resolution}</p>
-            ) : platform ||
-              !["Отказ в посадке", "Жалоба на отзыв"].includes(x.kind) ? (
-              x.kind === "Отказ в посадке" ? (
-                <div className="actions">
-                  <button
-                    onClick={() => reason("resolve", x.id, { confirmed: true })}
-                  >
-                    Отказ подтверждён
-                  </button>
-                  <button
-                    className="soft"
-                    onClick={() =>
-                      reason("resolve", x.id, { confirmed: false })
-                    }
-                  >
-                    Отказ не подтверждён
-                  </button>
-                </div>
-              ) : (
-                <button onClick={() => reason("resolve", x.id)}>
-                  Зафиксировать решение
-                </button>
-              )
+            ) : !["Отказ в посадке", "Жалоба на отзыв"].includes(x.kind) ? (
+              <button onClick={() => reason("resolve", x.id)}>
+                Зафиксировать решение
+              </button>
             ) : (
               <p>На проверке платформы</p>
             )}
@@ -1034,7 +877,7 @@ function Manage({ name, d, c, platform, owner }: any) {
                   {Date.now() - Date.parse(x.created) > 900000 ? 15 : 5} мин
                 </p>
               )}
-              {!platform && ["failed", "waiting"].includes(x.state) && (
+              {["failed", "waiting"].includes(x.state) && (
                 <button onClick={() => reason("fallback", x.id)}>
                   Резервный канал
                 </button>

@@ -9,6 +9,7 @@ export type Decision = {
   cancel?: string;
   danger?: boolean;
   input?: string;
+  inputKey?: "phone" | "reason" | "text";
   choices?: string[];
 };
 export type ActionContext = {
@@ -37,7 +38,36 @@ const modes: Record<string, string> = {
 // All user-initiated writes through useAction go through this list. Unknown
 // operations still require a decision. Technical requests and existing review
 // screens are the only exceptions.
+const reasons: Record<string, string> = {
+  inspect: "Основание для просмотра заявки",
+  carrier: "Причина изменения статуса",
+  moderate: "Причина решения",
+  resolve: "Решение и основание",
+  fallback: "Причина резервной передачи",
+  blocks: "Причина блокировки",
+  assign: "Основание и ответственный",
+  "manual-decision": "Основание и ответственный",
+  resume: "Результат сверки и ответственный",
+};
+
 export function decisionFor(
+  path: string,
+  d: Data,
+  context: ActionContext = {},
+): Decision | null {
+  const question = describe(path, d, context);
+  if (!question) return null;
+  const op = path.split("/").at(-1)!;
+  if (Object.hasOwn(reasons, op) && !d.reason)
+    return { ...question, input: reasons[op], inputKey: "reason" };
+  if (op === "reply" && !d.text)
+    return { ...question, input: "Ответ на отзыв", inputKey: "text" };
+  if (op === "traveler-link" && !d.phone)
+    return { ...question, input: "Телефон попутчика", inputKey: "phone" };
+  return question;
+}
+
+function describe(
   path: string,
   d: Data,
   context: ActionContext = {},
@@ -260,7 +290,7 @@ export function decisionFor(
           ? "По ссылке попутчик сможет заполнить свои данные в течение суток."
           : "По ссылке попутчик получит доступ к своей поездке.",
         false,
-        phoneLabel(d.phone),
+        phoneLabel(d.phone || ""),
       );
     case "profile":
       return d.identity
@@ -429,7 +459,7 @@ export function decisionFor(
         "Передать",
         "Рейс будет назначен другому водителю.",
         false,
-        "Водитель № " + d.driver + "\n" + d.reason,
+        ["Водитель № " + d.driver, d.reason].filter(Boolean).join("\n"),
       );
     case "replacement":
       return d.apply
@@ -539,7 +569,7 @@ export function decisionFor(
         "Изменить статус перевозчика?",
         (
           {
-            active: "Одобрить",
+            active: d.previous === "suspended" ? "Возобновить" : "Одобрить",
             suspended: "Приостановить",
             rejected: "Отклонить",
           } as Data
@@ -653,8 +683,10 @@ export function decisionFor(
     case "fallback":
       return ask(
         "Использовать резервный канал?",
-        "Передать",
-        "Операция " + record + " будет передана повторно.",
+        "Зафиксировать",
+        "Подтвердите, что передали данные по резервному каналу. Операция " +
+          record +
+          " будет закрыта.",
         false,
         d.reason,
       );

@@ -20,6 +20,10 @@ function Question({ options, finish }: Pending) {
   const [text, edit] = useState("");
   const [method, pick] = useState(options.choices?.[0]);
   const dismiss = () => finish(null);
+  const phone = options.inputKey === "phone";
+  const valid = phone
+    ? /^7[0-9]{10}$/.test(text.replace(/[ ()-]|^\+/g, ""))
+    : !!text.trim();
   return (
     <Sheet
       title={options.title}
@@ -32,7 +36,7 @@ function Question({ options, finish }: Pending) {
           <button
             type="button"
             className={"decision-accept" + (options.danger ? " danger" : "")}
-            disabled={!!options.input && !text.trim()}
+            disabled={!!options.input && !valid}
             onClick={() =>
               finish(options.input ? text.trim() : method || "yes")
             }
@@ -66,11 +70,26 @@ function Question({ options, finish }: Pending) {
         {options.input && (
           <label>
             {options.input}
-            <textarea
-              rows={4}
-              value={text}
-              onChange={(e) => edit(e.target.value)}
-            />
+            {phone ? (
+              <>
+                <input
+                  type="tel"
+                  placeholder="+7 900 000-00-00"
+                  value={text}
+                  onChange={(e) => edit(e.target.value)}
+                />
+                <small>
+                  Введите номер с +7. Попутчик сможет открыть ссылку с этим
+                  номером в течение суток.
+                </small>
+              </>
+            ) : (
+              <textarea
+                rows={4}
+                value={text}
+                onChange={(e) => edit(e.target.value)}
+              />
+            )}
           </label>
         )}
       </div>

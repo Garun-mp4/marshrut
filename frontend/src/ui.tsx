@@ -65,7 +65,8 @@ export function useAction(context?: ActionContext) {
         pending.current = false;
         return;
       }
-      if (question.input) data = { ...data, text: answer };
+      if (question.input)
+        data = { ...data, [question.inputKey || "text"]: answer };
     }
     setBusy(true);
     setError("");

@@ -172,7 +172,7 @@ try {
   await click(admin, "Платёж получен");
   await acceptDecision(admin);
   await admin
-    .getByText(/Оплачен/)
+    .getByText("Оплачен", { exact: true })
     .first()
     .waitFor();
   console.log("owner invoice and administrator reconciliation OK");

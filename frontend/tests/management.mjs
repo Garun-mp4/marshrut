@@ -1,4 +1,4 @@
-import {staffPin} from "./staffPin.mjs";
+import { staffPin } from "./staffPin.mjs";
 import { acceptDecision } from "./decide.mjs";
 // Owner and administrator sweep and a full 80-seat manifest, disposable API only.
 import assert from "node:assert/strict";
@@ -159,14 +159,18 @@ try {
   await acceptDecision(buyer);
   await buyer.getByText("Заявка на проверке").waitFor();
   const admin = await sign(5, "admin");
-  const record = admin.locator(".listitem").filter({ hasText: company });
-  admin.once("dialog", (x) => x.accept("Проверка заявки"));
-  await click(record, "Проверить");
+  const record = admin.locator(".ad-carrier").filter({ hasText: company });
+  await record.click();
+  const card = admin.getByRole("dialog", { name: "Карточка перевозчика" });
+  await click(card, "Проверить заявку");
+  await admin.locator(".decision-body textarea").fill("Проверка заявки");
   await acceptDecision(admin);
-  await admin.getByText("Северное направление", { exact: true }).waitFor();
-  admin.once("dialog", (x) => x.accept("Учебная заявка"));
-  await click(record, "Одобрить");
+  await card.getByText("Северное направление", { exact: true }).waitFor();
+  await click(card, "Одобрить");
+  await admin.locator(".decision-body textarea").fill("Учебная заявка");
   await acceptDecision(admin);
+  await card.getByText(/Подтверждён/).waitFor();
+  await click(card, "Закрыть");
   await record.getByText(/Подтверждён/).waitFor();
   await buyer.reload();
   await buyer
@@ -183,23 +187,40 @@ try {
   assert.equal(await buyer.evaluate(() => localStorage.mrAccount), "");
   await buyer.close();
   const owner = await sign(4, "company/1");
-  for (const p of [owner, admin]) {
-    for (const tab of await p.locator(".tabs button").allTextContents()) {
-      await click(p, tab);
-      assert.equal(
-        await p
-          .getByRole("button", { name: tab, exact: true })
-          .first()
-          .getAttribute("aria-pressed"),
-        "true",
-      );
-      assert(
-        await p.evaluate(
-          () => document.documentElement.scrollWidth <= innerWidth + 1,
-        ),
-        tab,
-      );
-    }
+  for (const tab of [
+    "Справочник",
+    "Подписка",
+    "Отзывы",
+    "Обращения",
+    "Доставка",
+    "Журнал",
+    "Перевозчики",
+  ]) {
+    await click(admin, "Разделы");
+    await click(admin.locator("dialog[open]"), tab);
+    await admin.getByRole("heading", { name: tab, exact: true }).waitFor();
+    assert(
+      await admin.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth + 1,
+      ),
+      tab,
+    );
+  }
+  for (const tab of await owner.locator(".tabs button").allTextContents()) {
+    await click(owner, tab);
+    assert.equal(
+      await owner
+        .getByRole("button", { name: tab, exact: true })
+        .first()
+        .getAttribute("aria-pressed"),
+      "true",
+    );
+    assert(
+      await owner.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth + 1,
+      ),
+      tab,
+    );
   }
   console.log(
     "WebKit profile, application, verification, company and admin tabs OK",

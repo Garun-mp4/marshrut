@@ -393,18 +393,18 @@ try {
     .locator(".listitem")
     .filter({ hasText: "Тестовая поездка с багажом" })
     .first();
-  owner.once("dialog", (dialog) => dialog.accept("Спасибо за поездку"));
   await review.getByRole("button", { name: "Ответить" }).click();
+  await owner.locator(".decision-body textarea").fill("Спасибо за поездку");
   await acceptDecision(owner);
   await review.getByText("Спасибо за поездку").waitFor();
   await click(admin, "Отзывы");
   admin.setDefaultTimeout(12000);
   const moderation = admin
-    .locator(".listitem")
+    .locator(".ad-record")
     .filter({ hasText: "Спасибо за поездку" })
     .first();
-  admin.once("dialog", (dialog) => dialog.accept("Проверено"));
   await moderation.getByRole("button", { name: "Опубликовать" }).click();
+  await admin.locator(".decision-body textarea").fill("Проверено");
   await acceptDecision(admin);
   await moderation.getByText(/Одобрен/).waitFor();
   const stats = (

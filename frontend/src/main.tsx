@@ -7,6 +7,7 @@ import { DriverRegistration } from "./DriverRegistration";
 import { ModeMemory } from "./Modes";
 import { Workspace } from "./Workspace";
 import { Driver } from "./Driver";
+import { Admin } from "./Admin";
 import { Company } from "./Company";
 import { Search, Trip, Orders } from "./Passenger";
 import { Account } from "./Account";
@@ -162,7 +163,7 @@ function App() {
               element={
                 <Gate>
                   {q.data?.admin ? (
-                    <Company platform />
+                    <Admin />
                   ) : (
                     <div className="panel narrow stack">
                       <h1>Нет доступа</h1>

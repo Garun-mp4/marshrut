@@ -52,3 +52,28 @@ it("не дублирует проверку заказа и не прерыва
     expect(decisionFor(path, {})).toBeNull();
   }
 });
+
+it("отправляет введённые данные в нужном поле команды", () => {
+  for (const path of [
+    "admin/resolve",
+    "admin/carrier",
+    "admin/inspect",
+    "admin/moderate",
+    "company/fallback",
+    "company/resolve",
+    "trips/1/assign",
+    "trips/1/manual-decision",
+    "trips/1/resume",
+    "trips/1/blocks",
+  ]) {
+    const options = decisionFor(path, { id: 1, state: "active" });
+    expect(options?.inputKey, path).toBe("reason");
+    expect(options?.input, path).toBeTruthy();
+    expect(
+      decisionFor(path, { id: 1, state: "active", reason: "Указано" })
+        ?.inputKey,
+    ).toBeUndefined();
+  }
+  expect(decisionFor("company/reply", { id: 1 })?.inputKey).toBe("text");
+  expect(decisionFor("traveler-link", { seatId: 1 })?.inputKey).toBe("phone");
+});

@@ -210,18 +210,23 @@ def command(path, u, d, e):
         return
     if parts[0] == "admin":
         require(u.admin)
+        if "id" in d:
+            e.info["record"] = d["id"]
         if op == "plan":
             check(
                 type(d["price"]) is int
                 and type(d["days"]) is int
-                and d["price"] > 0
-                and d["days"] >= 0
+                and 0 < d["price"] <= 2147483647
+                and 0 <= d["days"] <= 36500
             )
             Plan.objects.create(price=d["price"], days=d["days"])
         elif op == "stop":
             from zoneinfo import ZoneInfo
 
             ZoneInfo(d["zone"])
+            check(d["city"].strip() and d["address"].strip(), "Укажите город и адрес")
+            lat, lon = map(float, d["coords"].split(","))
+            check(-90 <= lat <= 90 and -180 <= lon <= 180, "Проверьте координаты")
             Directory.objects.create(
                 detail={
                     k: d[k] for k in ["city", "address", "landmark", "coords", "zone"]
@@ -234,6 +239,11 @@ def command(path, u, d, e):
                 d["state"] in ("active", "suspended", "rejected")
                 and d["reason"].strip()
             )
+            check(
+                d.get("previous", c.state) == c.state,
+                "Статус изменился. Проверьте карточку",
+            )
+            e.info["state"] = d["state"]
             c.state = d["state"]
             if c.state == "active" and c.config.get("owner"):
                 Member.objects.get_or_create(
@@ -261,8 +271,11 @@ def command(path, u, d, e):
             bill.save()
             e.carrier = c
         elif op == "moderate":
-            r = Review.objects.get(pk=d["id"])
+            r = Review.objects.select_for_update().get(pk=d["id"])
             check(d["reason"].strip())
+            check(type(d["visible"]) is bool)
+            r.detail["moderated"] = True
+            e.info["visible"] = d["visible"]
             r.visible = d["visible"]
             r.detail["replyVisible"] = bool(d["visible"] and r.detail.get("reply"))
             r.save()
@@ -330,8 +343,11 @@ def command(path, u, d, e):
                     generate(p)
             return {"paused": p.paused}
         elif op == "reply":
-            r = Review.objects.get(pk=d["id"], seat__trip__carrier=c)
-            r.detail.update(reply=d["text"], replyVisible=False)
+            r = Review.objects.select_for_update(of=("self",)).get(
+                pk=d["id"], seat__trip__carrier=c
+            )
+            check(d["text"].strip())
+            r.detail.update(reply=d["text"], replyVisible=False, moderated=False)
             r.save()
         elif op == "resolve":
             resolve(u, d, c)
@@ -454,12 +470,13 @@ def command(path, u, d, e):
 
 
 def resolve(u, d, c=None):
-    case = Case.objects.get(pk=d["id"])
+    case = Case.objects.select_for_update().get(pk=d["id"])
     require(
         (u.admin and not c)
         or case.carrier == c
         and case.kind not in ("Жалоба на отзыв", "Отказ в посадке")
     )
+    check(not case.closed, "Решение уже зафиксировано")
     check(d["reason"].strip())
     case.detail.update(
         resolution=d["reason"], by=u.id, confirmed=bool(d.get("confirmed"))

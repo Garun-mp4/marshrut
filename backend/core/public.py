@@ -493,18 +493,45 @@ def query(path, d, u):
         )
     else:
         raise Fault()
+    admin = path == "platform"
+    limit = min(1000, max(80, int(d.get("limit", 80)))) if admin else 80
+    events = Event.objects.filter(**scope).order_by("-id")
+    reviews = Review.objects.filter(**({"seat__trip__carrier": c} if scope else {}))
+    if admin:
+        out["caseCount"] = Case.objects.count()
+        out["openCaseCount"] = Case.objects.filter(closed=False).count()
+        out["eventCount"] = events.count()
+        out["jobCount"] = Job.objects.exclude(
+            state__in=["done", "backup", "obsolete"]
+        ).count()
+        out["receiptCount"] = Job.objects.filter(state__in=["done", "backup"]).count()
     out.update(
-        invoices=list(Invoice.objects.filter(**scope).values()),
-        cases=list(Case.objects.filter(**scope).order_by("-id").values()[:100]),
+        invoices=list(Invoice.objects.filter(**scope).order_by("-id").values()),
+        cases=list(
+            Case.objects.filter(**scope)
+            .order_by("closed", "-id")
+            .values()[: limit if admin else 100]
+        ),
         events=list(
-            Event.objects.filter(**scope)
-            .order_by("-id")
-            .values("id", "actor_id", "kind", "info", "at", "trip_id")[:80]
+            events.values(
+                "id",
+                "actor_id",
+                "kind",
+                "info",
+                "at",
+                "trip_id",
+                *(["carrier_id", "actor__name"] if admin else []),
+            )[:limit]
         ),
         reviews=list(
-            Review.objects.filter(
-                **({"seat__trip__carrier": c} if scope else {})
-            ).values()
+            reviews.order_by("-id").values(
+                *(
+                    ["id", "seat_id", "driver_id", "score", "detail", "visible"]
+                    + ["seat__trip_id", "seat__trip__carrier_id", "driver__name"]
+                    if admin
+                    else []
+                )
+            )
         ),
         sms=Job.objects.filter(kind="sms", **scope).count(),
         smsUsed=Job.objects.filter(kind="sms", state="done", **scope).count(),
@@ -513,7 +540,16 @@ def query(path, d, u):
         receipts=list(
             Job.objects.filter(**scope, state__in=["done", "backup"])
             .order_by("-id")
-            .values("id", "kind", "state", "attempts", "receipt", "trip_id")[:20]
+            .values(
+                "id",
+                "kind",
+                "state",
+                "attempts",
+                "receipt",
+                "trip_id",
+                "carrier_id",
+                "created",
+            )[: limit if admin else 20]
         ),
         jobs=list(
             Job.objects.filter(**scope)
@@ -536,7 +572,8 @@ def query(path, d, u):
                 "trip_id",
                 "created",
                 "receipt",
-            )[:80]
+                "carrier_id",
+            )[:limit]
         ),
     )
     return out

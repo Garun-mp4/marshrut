@@ -635,16 +635,9 @@ function PhoneForm({ m, submit, dispatch }: any) {
         <button
           disabled={!seat}
           className="soft"
-          onClick={() => {
-            const reason = prompt("Причина блокировки");
-            if (reason)
-              action.run("blocks", {
-                ...data,
-                trip: m.id,
-                reason,
-                minutes: 30,
-              });
-          }}
+          onClick={() =>
+            action.run("blocks", { ...data, trip: m.id, minutes: 30 })
+          }
         >
           Закрыть на 30 минут
         </button>
