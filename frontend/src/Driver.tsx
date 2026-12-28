@@ -34,17 +34,30 @@ import {
 export function Driver({
   carrier,
   details,
+  overview,
+  editor,
 }: {
+  overview?: boolean;
+  editor?: boolean;
   carrier?: number;
   details?: boolean;
 }) {
   const { id } = useParams(),
-    q = useData(id ? "" : "driver", 10000);
+    [history, showHistory] = useState(false),
+    q = useData(
+      id
+        ? ""
+        : "driver" +
+            (carrier
+              ? "?carrier=" + carrier + (history ? "&history=1" : "")
+              : ""),
+      10000,
+    );
   if (id)
     return (
       <div className="manifest-page">
         <div className="r-nav">
-          <Link to="/app/driver">
+          <Link to="/app/driver/cab/trips">
             <ChevronLeft size={18} />
             Рейсы
           </Link>
@@ -53,12 +66,38 @@ export function Driver({
         <Manifest key={id} id={+id} />
       </div>
     );
-  if (!q.data) return <Wait q={q} />;
   return (
-    <DriverTrips
-      items={q.data.filter((t: Data) => !carrier || t.company === carrier)}
-      details={details}
-    />
+    <>
+      {!overview && (
+        <>
+          <h1>Мои рейсы</h1>
+          <div className="row tabs">
+            {[false, true].map((done) => (
+              <button
+                key={String(done)}
+                aria-pressed={history === done}
+                className={history === done ? "dark" : "white"}
+                onClick={() => showHistory(done)}
+              >
+                {done ? "Завершённые" : "Текущие и будущие"}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      {!q.data ? (
+        <Wait q={q} />
+      ) : (
+        <DriverTrips
+          key={String(history)}
+          items={q.data.filter((t: Data) => !carrier || t.company === carrier)}
+          details={details}
+          overview={overview}
+          editor={editor}
+          history={history}
+        />
+      )}
+    </>
   );
 }
 export function Manifest({ id, dispatch = false }: any) {

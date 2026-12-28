@@ -15,6 +15,7 @@ import {
   useLocation,
 } from "react-router-dom";
 import {
+  House,
   BusFront,
   CalendarDays,
   Route,
@@ -44,6 +45,7 @@ import {
   stamp,
 } from "./ui";
 import { PhoneChange } from "./AccountDialogs";
+import { Shifts } from "./Shifts";
 import { Driver } from "./Driver";
 import { type Data } from "./net";
 import { Garage } from "./Garage";
@@ -56,12 +58,14 @@ import { DriverCard, Reviews } from "./DriverCard";
 import "./workspace.css";
 
 const home = "/app/driver";
-const url = (key: string) => (key === "trips" ? home : home + "/cab/" + key);
+const url = (key: string) => (key === "home" ? home : home + "/cab/" + key);
 const pages: Record<string, [string, typeof BusFront]> = {
+  home: ["Главная", House],
   trips: ["Рейсы", Route],
+  finance: ["Финансы", Wallet],
   garage: ["Машины", BusFront],
   schedule: ["График", CalendarDays],
-  profile: ["Профиль", UserRound],
+  profile: ["Настройки", Settings2],
   personal: ["О себе", UserRound],
   contacts: ["Контакты", Phone],
   seats: ["Схема салона", Armchair],
@@ -116,6 +120,7 @@ function DriverOptions({ d }: { d: Data }) {
   );
 }
 function Security({ c }: { c: number }) {
+  const admin = useContext(Session).admin;
   const q = useData("work?carrier=" + c + "&sessions=1"),
     a = useAction();
   const [changePhone, togglePhone] = useState(false);
@@ -149,7 +154,7 @@ function Security({ c }: { c: number }) {
         on={O}
       />
       <Field
-        label="Новый PIN · 4–8 цифр"
+        label={admin ? "Новый PIN · 8 цифр" : "Новый PIN · 4–8 цифр"}
         type="password"
         inputMode="numeric"
         value={pin}
@@ -164,7 +169,13 @@ function Security({ c }: { c: number }) {
       />
       {repeat && pin !== repeat && <small>PIN не совпадают</small>}
       <button
-        disabled={a.busy || !old || pin !== repeat || !/^\d{4,8}$/.test(pin)}
+        disabled={
+          a.busy ||
+          !old ||
+          (admin && pin.length !== 8) ||
+          pin !== repeat ||
+          !/^\d{4,8}$/.test(pin)
+        }
         onClick={() =>
           a.run(
             "work",
@@ -444,7 +455,7 @@ function Planner({ c, u, vehicle, backRef, section }: any) {
 }
 export function Workspace() {
   const u = useContext(Session),
-    { section = "trips" } = useParams(),
+    { section = "home" } = useParams(),
     [params] = useSearchParams(),
     nav = useNavigate();
   const logout = useLogout();
@@ -483,11 +494,14 @@ export function Workspace() {
   if (!role)
     return (
       <div className="narrow panel stack">
-        <h2>Нужно приглашение</h2>
+        <h1>Стать водителем</h1>
         <p>
-          Попросите владельца прислать ссылку на ваш номер. Если вы вошли в
-          другой аккаунт, смените его.
+          Создайте кабинет для своих рейсов или откройте приглашение от
+          перевозчика.
         </p>
+        <Link className="btn" to="/app/become-driver">
+          Зарегистрироваться
+        </Link>
         <button onClick={logout}>Сменить аккаунт</button>
       </div>
     );
@@ -499,8 +513,8 @@ export function Workspace() {
     ? "garage"
     : plan
       ? "schedule"
-      : section === "trips"
-        ? "trips"
+      : ["home", "trips", "finance"].includes(section)
+        ? section
         : "profile";
   function back() {
     // The fares page can contain both the vehicle editor and the planner.
@@ -521,21 +535,23 @@ export function Workspace() {
       key={section + c}
     >
       <nav aria-label="Кабинет водителя" className="work-tabs">
-        {["trips", "garage", "schedule", "profile"].map((k) => {
-          const [title, Icon] = pages[k];
-          return (
-            <Link
-              key={k}
-              to={url(k)}
-              state={section === k ? location.state : { fromCab: true }}
-              replace={section === k}
-              aria-current={tab === k ? "page" : undefined}
-            >
-              <Icon size={22} />
-              {title}
-            </Link>
-          );
-        })}
+        {["home", "trips", "schedule", "garage", "finance", "profile"].map(
+          (k) => {
+            const [title, Icon] = pages[k];
+            return (
+              <Link
+                key={k}
+                to={url(k)}
+                state={section === k ? location.state : { fromCab: true }}
+                replace={section === k}
+                aria-current={tab === k ? "page" : undefined}
+              >
+                <Icon size={22} />
+                <span>{title}</span>
+              </Link>
+            );
+          },
+        )}
       </nav>
       {roles.length > 1 && (
         <Field
@@ -548,7 +564,7 @@ export function Workspace() {
           }}
         />
       )}
-      {section !== "trips" && section !== "profile" && (
+      {!["home", "trips", "profile", "finance"].includes(section) && (
         <div className="work-heading">
           <button
             type="button"
@@ -564,8 +580,14 @@ export function Workspace() {
           </Title>
         </div>
       )}
-      {section === "trips" && (
+      {section === "finance" && <Shifts driverCarrier={c} />}
+      {section === "trips" && <Driver carrier={c} />}
+      {section === "home" && (
         <>
+          <div className="duty-welcome">
+            <small>{role.carrier__name}</small>
+            <h1>Панель водителя</h1>
+          </div>
           {d && !d.p.ready && (
             <Link
               to={url("setup")}
@@ -573,7 +595,6 @@ export function Workspace() {
               className="work-intro duty-setup"
             >
               <span>
-                <small>{role.carrier__name}</small>
                 <b>Настроить кабинет</b>
                 <small>Профиль и связь · 4 шага</small>
               </span>
@@ -596,7 +617,7 @@ export function Workspace() {
             <span className="grow">Моя смена</span>
             <ChevronRight />
           </Link>
-          <Driver carrier={c} />
+          <Driver carrier={c} overview editor={d.editor} />
         </>
       )}
       {section === "profile" && (

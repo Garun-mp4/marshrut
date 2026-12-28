@@ -37,10 +37,16 @@ const serviceDate = (day: string) =>
   });
 const input = (n: number) => String(n / 100).replace(".", ",");
 
-export function Shifts({ company }: { company?: number }) {
+export function Shifts({
+  company,
+  driverCarrier,
+}: {
+  company?: number;
+  driverCarrier?: number;
+}) {
   const u = useContext(Session),
     [params] = useSearchParams();
-  const carrier = company || Number(params.get("carrier")),
+  const carrier = company || driverCarrier || Number(params.get("carrier")),
     owner = u.id || Number(localStorage.mrAccount);
   const key = "shifts?carrier=" + carrier + (company ? "" : "&mine=1");
   const q = useData(u.id ? key : "", 8000);
@@ -127,15 +133,18 @@ export function Shifts({ company }: { company?: number }) {
   };
   return (
     <div className="narrow stack service">
-      {!company && <Link to="/app/driver">‹ Мои рейсы</Link>}
+      {!company && !driverCarrier && (
+        <Link to={"/app/driver?carrier=" + carrier}>‹ Панель водителя</Link>
+      )}
       <div className="row">
-        <h1>{company ? "Смены" : "Моя смена"}</h1>
+        <h1>{company ? "Смены" : driverCarrier ? "Финансы" : "Моя смена"}</h1>
         {current && (
           <button className="plain" onClick={back}>
             Все смены
           </button>
         )}
       </div>
+      {driverCarrier && !current && <p>Оплаты, возвраты и отчёты по сменам</p>}
       {cacheError && !company && !denied && (
         <small role="alert">
           Не удалось сохранить копию смены на устройстве. Для повторного

@@ -350,3 +350,30 @@ body:has(.cell-sheet[open]) {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.duty-welcome h1 {
+  font-size: clamp(28px, 5vw, 38px);
+  margin-top: 4px;
+}
+.work-tabs a {
+  flex-direction: column;
+  min-width: 0;
+  font-size: 13px;
+  gap: 3px;
+  min-height: 58px;
+  border-radius: 20px;
+}
+.work-tabs a span {
+  white-space: nowrap;
+}
+@media (max-width: 700px) {
+  .work-tabs a {
+    font-size: clamp(9px, 2.75vw, 12px);
+    letter-spacing: -0.035em;
+    min-height: 56px;
+    border-radius: 15px;
+  }
+  .work-tabs a:last-child {
+    flex: 1.18;
+  }
+}

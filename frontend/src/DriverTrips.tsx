@@ -7,7 +7,13 @@ import { localDate, phase, rub, time, today } from "./ui";
 export function DriverTrips({
   items,
   details,
+  overview,
+  editor,
+  history,
 }: {
+  overview?: boolean;
+  editor?: boolean;
+  history?: boolean;
   items: Data[];
   details?: boolean;
 }) {
@@ -39,7 +45,10 @@ export function DriverTrips({
             {phase[t.phase]}
             {t.delay > 0 && " · +" + t.delay + " мин"}
           </span>
-          <small>Рейс № {t.id}</small>
+          <small>
+            Рейс № {t.id}
+            {t.passengers != null && " · " + t.passengers + " пасс."}
+          </small>
         </div>
         <div className="duty-route">
           {[first, last].map((stop, j) => (
@@ -47,7 +56,8 @@ export function DriverTrips({
               <b>{time(stop, t.delay)}</b>
               <strong>{stop.city}</strong>
               <small>{stop.address}</small>
-              {(t.phase !== "ready" ||
+              {(overview ||
+                t.phase !== "ready" ||
                 localDate(stop, t.delay) !== localDate(first)) && (
                 <small>{localDate(stop, t.delay)}</small>
               )}
@@ -74,22 +84,63 @@ export function DriverTrips({
       </Link>
     );
   }
+  if (history)
+    return (
+      <section className="duty-list">
+        {items.length ? (
+          items.map(ride)
+        ) : (
+          <p className="panel">Завершённых рейсов пока нет.</p>
+        )}
+      </section>
+    );
+  const empty = (
+    <div className="panel stack">
+      <CalendarDays />
+      <h2>Нет назначенных рейсов</h2>
+      {editor ? (
+        <>
+          <p>
+            Добавьте автомобиль, затем укажите маршрут и время отправления в
+            графике.
+          </p>
+          <div className="actions">
+            <Link className="btn" to="/app/driver/cab/garage">
+              Мои автомобили
+            </Link>
+            <Link className="btn soft" to="/app/driver/cab/schedule">
+              Открыть график
+            </Link>
+          </div>
+        </>
+      ) : (
+        <small>Здесь появятся рейсы, которые вам назначит диспетчер.</small>
+      )}
+    </div>
+  );
+  if (overview)
+    return (
+      <section className="duty-list">
+        {items.length > 0 && (
+          <div className="row">
+            <h2>Ближайшие рейсы</h2>
+            <Link to="/app/driver/cab/trips">Все рейсы ›</Link>
+          </div>
+        )}
+        {!items.length
+          ? empty
+          : [...current, ...scheduled.slice(0, 2)].map(ride)}
+      </section>
+    );
   return (
     <section className="duty-list">
-      <h1>Мои рейсы</h1>
       {current.length > 0 && (
         <section className="duty-day">
           <h2>В работе</h2>
           {current.map(ride)}
         </section>
       )}
-      {!items.length && (
-        <div className="panel">
-          <CalendarDays />
-          <h2>Нет назначенных рейсов</h2>
-          <small>Здесь появятся рейсы, которые вам назначит диспетчер.</small>
-        </div>
-      )}
+      {!items.length && empty}
       {days.length > 1 && (
         <div role="group" aria-label="Дни выезда" className="duty-days">
           {["", ...days].map((d) => (

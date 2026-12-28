@@ -116,7 +116,11 @@ def local(s, delay=0):
 def logged(u, key, op, d, fn):
     check(key and len(key) <= 100, "Нужен ключ операции")
     key = f"{u.id}:{key}"
-    h = digest([op, d])
+    # Keep the private PIN out of the persisted registration fingerprint.
+    payload = (
+        {k: v for k, v in d.items() if k != "pin"} if op == "driver/register" else d
+    )
+    h = digest([op, payload])
     with transaction.atomic():
         current = Account.objects.select_for_update(no_key=True).get(pk=u.pk)
         require(current.epoch == u.epoch)

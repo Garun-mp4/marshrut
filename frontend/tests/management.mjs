@@ -1,3 +1,4 @@
+import {staffPin} from "./staffPin.mjs";
 import { acceptDecision } from "./decide.mjs";
 // Owner and administrator sweep and a full 80-seat manifest, disposable API only.
 import assert from "node:assert/strict";
@@ -16,7 +17,7 @@ async function sign(role, path) {
   await p
     .getByLabel("Код из СМС")
     .fill((await p.getByText(/Код в симуляторе/).innerText()).slice(-6));
-  if (role) await p.getByLabel(/PIN/).fill("2718");
+  if (role) await p.getByLabel(/PIN/).fill(staffPin(role));
   const done = p.waitForResponse((r) => r.url() === api + "auth/verify");
   await p.locator("form button").first().click();
   await done;

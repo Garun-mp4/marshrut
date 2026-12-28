@@ -1,5 +1,7 @@
+import re
 from datetime import timedelta
 
+from django.contrib.auth.hashers import make_password
 from django.utils.timezone import now
 
 from .booking import change, expire, finalize, identity, reserve
@@ -74,6 +76,39 @@ def command(path, u, d, e):
         ]
         u.save(update_fields=fields)
         return
+    if path == "driver/register":
+        # logged() locks the account, including across different retry keys.
+        check(
+            not u.member_set.filter(role="driver", active=True).exists(),
+            "Панель водителя уже доступна",
+        )
+        name = " ".join(d["name"].split())
+        years = d["years"]
+        check(
+            2 <= len(name) <= 70 and any(c.isalpha() for c in name),
+            "Укажите имя водителя",
+        )
+        check(type(years) is int and 0 <= years <= 80, "Проверьте стаж")
+        if not u.has_staff_pin:
+            check(
+                re.fullmatch(r"[0-9]{4,8}", d.get("pin", "")),
+                "Придумайте PIN из 4–8 цифр",
+            )
+            u.pin_hash = make_password(d["pin"])
+            u.save(update_fields=["pin_hash"])
+        if not u.name or u.name == "Пассажир":
+            u.name = name
+            u.save(update_fields=["name"])
+        c = Carrier.objects.create(name=name, state="active")
+        Member.objects.create(
+            carrier=c,
+            user=u,
+            role="driver",
+            editor=True,
+            workspace={"name": name, "years": years},
+        )
+        e.carrier = c
+        return {"carrier": c.id}
     if path == "apply":
         check(d["name"].strip())
         c = Carrier.objects.create(
@@ -117,6 +152,8 @@ def command(path, u, d, e):
             )
             e.carrier = inv.carrier
         inv.save()
+        if inv.role == "driver":
+            return {"carrier": inv.carrier_id, "role": "driver"}
         return
     if path in ("invite", "companion"):
         c = None

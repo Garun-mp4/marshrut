@@ -1,3 +1,4 @@
+import {staffPin} from "./staffPin.mjs";
 import { acceptDecision } from "./decide.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
@@ -20,7 +21,7 @@ async function login(role, path, width) {
   await click(p, "Получить код");
   const code = (await p.getByText(/Код в симуляторе/).innerText()).slice(-6);
   await p.getByLabel("Код из СМС").fill(code);
-  if (role) await p.getByLabel(/PIN/).fill("2718");
+  if (role) await p.getByLabel(/PIN/).fill(staffPin(role));
   await p.locator("form button").first().click();
   return p;
 }

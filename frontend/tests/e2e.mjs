@@ -1,3 +1,4 @@
+import {staffPin} from "./staffPin.mjs";
 import { acceptDecision } from "./decide.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
@@ -53,7 +54,7 @@ async function login(p, i) {
   await click(p, "Получить код");
   const code = (await p.getByText(/Код в симуляторе/).innerText()).slice(-6);
   await p.getByLabel("Код из СМС").fill(code);
-  if (i) await p.getByLabel(/PIN/).fill("2718");
+  if (i) await p.getByLabel(/PIN/).fill(staffPin(i));
   await p.locator("form button").first().click();
 }
 try {
@@ -194,7 +195,7 @@ try {
     await returning.getByText(code, { exact: true }).waitFor();
     await returning.locator(".appbar .brand").click();
     await returning.locator('#crew a[href="/app/driver"]').click();
-    await returning.getByText("Нужно приглашение", { exact: true }).waitFor();
+    await returning.getByText("Стать водителем", { exact: true }).waitFor();
     await returning.context().close();
   }
   const driver = await page("/app/driver/" + tripId);
@@ -203,6 +204,7 @@ try {
   if (process.argv.includes("landing")) {
     await driver.locator(".appbar .brand").click();
     await driver.locator('#crew a[href="/app/driver"]').click();
+    await driver.locator(".work-tabs").getByText("Рейсы").click();
     await driver.getByRole("heading", { name: "Мои рейсы" }).waitFor();
     await driver.locator(`.duty[href="/app/driver/${tripId}"]`).click();
     await driver.getByText(code, { exact: false }).first().waitFor();

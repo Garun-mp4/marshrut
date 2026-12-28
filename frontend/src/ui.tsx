@@ -1,3 +1,4 @@
+import { ModeBar, modeFor, modesFor } from "./Modes";
 import { useDecision } from "./Decision";
 import { decisionFor, type ActionContext } from "./decisions";
 import {
@@ -252,74 +253,85 @@ export function Navigation({
 }
 export function Header() {
   const u = useContext(Session);
-  const count = useData(u.id ? "notices?badge=1" : "", 10000).data;
+  const loc = useLocation();
+  const active = modeFor(loc.pathname, u);
+  const count = useData(
+    u.id && active === "/app" ? "notices?badge=1" : "",
+    10000,
+  ).data;
   const unread = count?.user === u.id ? count?.unread : 0;
-  const roles: Data[] = u.roles || [];
-  const driver = roles.some((r) => r.role === "driver");
-  const companies = new Set(roles.map((r) => r.carrier_id));
-  const work = new Map<string, string>();
-  for (const r of roles) {
-    if (r.role === "driver" && !r.editor) continue;
-    const url =
-      r.role === "driver"
-        ? "/app/driver/cab/schedule?carrier=" + r.carrier_id
-        : "/app/company/" + r.carrier_id;
-    const title =
-      r.role === "driver"
-        ? "Расписание"
-        : r.role === "owner"
-          ? "Управление"
-          : "Диспетчерская";
-    if (!work.has(url) || r.role === "owner")
-      work.set(
-        url,
-        title + (companies.size > 1 ? " · " + r.carrier__name : ""),
-      );
-  }
+  const modes = modesFor(u);
+  const admin = active === "/app/admin";
+  const work = active !== "/app";
+  const driver = active === "/app/driver";
   const links = [
     ["Поиск", "/app"],
     ["Мои поездки", "/app/orders"],
     ["Перевозчикам", "/app/business"],
-    ...(driver ? [["Водитель", "/app/driver"]] : []),
-    ...Array.from(work, ([url, title]) => [title, url]),
-    ...(u.admin ? [["Платформа", "/app/admin"]] : []),
   ];
-  return (
-    <header
-      className={
-        "appbar" + (companies.size > 1 || links.length > 6 ? " many" : "")
-      }
+  const account = (
+    <Link
+      className="account"
+      to={driver ? "/app/driver/cab/profile" : "/app/profile"}
     >
-      <div className="row wrap">
-        <Brand />
-        <Navigation
-          links={links}
-          account={
+      {u.name || (!navigator.onLine ? "Офлайн" : "Войти")}
+    </Link>
+  );
+  return (
+    <>
+      <header className="appbar">
+        <div className="row wrap">
+          <Brand />
+          {work ? (
             <>
-              {!!u.id && (
-                <Link
-                  to="/app/notices"
-                  className="feed-entry"
-                  aria-label={
-                    "Лента поездок" +
-                    (unread ? ", непрочитанных " + unread : "")
-                  }
-                >
-                  <Bell size={20} />
-                  {!!unread && <small>{unread > 99 ? "99+" : unread}</small>}
+              {admin && (
+                <Link className="leave-admin" to="/app/profile">
+                  Выйти из режима администратора
                 </Link>
               )}
-              <Link
-                className="account"
-                to={driver ? "/app/driver/cab/profile" : "/app/profile"}
-              >
-                {u.name || (!navigator.onLine ? "Офлайн" : "Войти")}
-              </Link>
+              {!admin && (
+                <div className="work-account">
+                  {driver && (
+                    <Link
+                      aria-label="События рейсов"
+                      to="/app/driver/cab/alerts"
+                    >
+                      <Bell size={20} />
+                    </Link>
+                  )}
+                  {account}
+                </div>
+              )}
             </>
-          }
-        />
-      </div>
-    </header>
+          ) : (
+            <Navigation
+              links={links}
+              account={
+                <>
+                  {!!u.id && (
+                    <Link
+                      to="/app/notices"
+                      className="feed-entry"
+                      aria-label={
+                        "Лента поездок" +
+                        (unread ? ", непрочитанных " + unread : "")
+                      }
+                    >
+                      <Bell size={20} />
+                      {!!unread && (
+                        <small>{unread > 99 ? "99+" : unread}</small>
+                      )}
+                    </Link>
+                  )}
+                  {account}
+                </>
+              }
+            />
+          )}
+        </div>
+      </header>
+      {!admin && modes.length > 1 && <ModeBar modes={modes} active={active} />}
+    </>
   );
 }
 export function Title({
@@ -713,7 +725,11 @@ export function Login({ checkout = false }: { checkout?: boolean }) {
           />
           {(showPin || knownStaff) && (
             <Field
-              label="PIN сотрудника · изначально 2718"
+              label={
+                phone.replace(/\D/g, "") === "70000000005"
+                  ? "PIN администратора"
+                  : "PIN сотрудника, если есть"
+              }
               type="password"
               inputMode="numeric"
               value={pin}

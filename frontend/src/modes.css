@@ -1,0 +1,287 @@
+.mode-bar {
+  display: flex;
+  justify-content: center;
+  padding: 0 12px 14px;
+  background: var(--paper);
+}
+.mode-options {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  padding: 4px;
+  background: var(--mist);
+  border-radius: 25px;
+  gap: 2px;
+}
+.mode-options :is(a, span) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 18px;
+  min-height: 44px;
+  border-radius: 22px;
+  font-size: 14px;
+  font-weight: 550;
+  color: var(--gray);
+  overflow-wrap: anywhere;
+}
+.mode-options a:hover {
+  background: #e4ecf8;
+  text-decoration: none;
+}
+.mode-options :is([aria-current], .is-current) {
+  color: white;
+  background: var(--cta);
+  box-shadow: 0 2px 6px #0066cc28;
+}
+.mode-bar select {
+  display: none;
+}
+.work-account {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+.work-account a:not(.account) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.appbar .leave-admin {
+  color: var(--blue);
+  text-align: right;
+}
+.driver-win.panel,
+.signup-driver form {
+  padding: clamp(20px, 4vw, 36px);
+}
+.signup-driver p,
+.driver-win p {
+  color: var(--gray);
+}
+.pin-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.pin-fields label {
+  min-width: 0;
+}
+.driver-win.panel {
+  text-align: center;
+  position: relative;
+  overflow: hidden;
+  align-items: center;
+  background: linear-gradient(180deg, #e9f4ff 0%, white 40%);
+}
+.win-icon {
+  background: var(--cta);
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  width: 64px;
+  height: 64px;
+  color: white;
+  box-shadow: 0 0 0 8px #0071e310;
+}
+.driver-win h1 {
+  font-size: clamp(26px, 4vw, 40px);
+  margin-top: 6px;
+}
+.driver-win p {
+  max-width: 430px;
+}
+.driver-win figure {
+  width: 100%;
+  margin: 4px 0;
+  border-radius: 22px;
+  background: linear-gradient(130deg, #eef6ff, #dbeeff);
+  display: grid;
+  justify-items: center;
+  gap: 20px;
+  padding: 20px 10px 14px;
+}
+.win-preview {
+  width: min(100%, 400px);
+  border-radius: 16px;
+  position: relative;
+  box-shadow: 0 8px 22px #00478c18;
+  background: white;
+  padding: 12px;
+}
+.win-preview .row {
+  font-size: 14px;
+  padding: 0 4px 10px;
+}
+.win-preview img {
+  vertical-align: middle;
+}
+.win-preview .mode-bar {
+  padding: 0;
+}
+.win-preview .mode-options {
+  flex-wrap: nowrap;
+}
+.win-preview .mode-options span {
+  font-size: 13px;
+  padding: 0 12px;
+  min-height: 36px;
+}
+.win-pointer {
+  position: absolute;
+  bottom: -6px;
+  right: 24%;
+  filter: drop-shadow(0 3px 4px #003d9633);
+}
+.driver-win figcaption {
+  font-size: 14px;
+  color: #235180;
+}
+.driver-win .btn {
+  min-height: 52px;
+  width: min(100%, 390px);
+}
+.return-app {
+  font-size: 15px;
+  line-height: 40px;
+}
+.blue-shower {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.blue-shower i {
+  position: absolute;
+  top: -18px;
+  width: 7px;
+  height: 13px;
+  border-radius: 2px;
+  background: #087bf4;
+}
+.blue-shower i:nth-child(3n) {
+  background: #66c6ff;
+  border-radius: 50%;
+  height: 7px;
+}
+.blue-shower i:nth-child(3n + 1) {
+  background: #224cc4;
+  width: 5px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .blue-shower i {
+    animation: shower 1.9s ease-in forwards;
+  }
+  .driver-win .win-icon {
+    animation: win 0.55s cubic-bezier(0.25, 1.6, 0.5, 1);
+  }
+  .win-pointer {
+    animation: point 0.8s ease-in-out 0.5s 2 alternate;
+  }
+}
+@keyframes shower {
+  0% {
+    transform: translate(0, 0) rotate(0);
+  }
+  100% {
+    transform: translate(var(--sway), 450px) rotate(530deg);
+    opacity: 0;
+  }
+}
+@keyframes win {
+  from {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+}
+@keyframes point {
+  to {
+    transform: translate(-6px, -8px);
+  }
+}
+@media (max-width: 700px) {
+  .mode-many .mode-options {
+    display: none;
+  }
+  .mode-many select {
+    display: block;
+    max-width: 100%;
+    width: 340px;
+    border-radius: 24px;
+    background: #e7f2ff;
+    color: #005cb8;
+    font-weight: 600;
+  }
+  .mode-options :is(a, span) {
+    padding: 0 12px;
+    font-size: 13px;
+  }
+  .driver-win figure {
+    padding: 14px 6px;
+  }
+  .win-preview {
+    padding: 10px 4px;
+  }
+  .win-preview .mode-options span {
+    padding: 0 8px;
+    font-size: 12px;
+    gap: 4px;
+  }
+  .appbar .leave-admin {
+    font-size: 12px;
+  }
+}
+@media (max-width: 380px) {
+  .mode-options a {
+    padding: 0 9px;
+    gap: 4px;
+  }
+  .win-preview .mode-options svg {
+    display: none;
+  }
+  .pin-fields {
+    grid-template-columns: 1fr;
+  }
+  .driver-win .btn {
+    padding: 10px 12px;
+    font-size: 14px;
+  }
+}
+
+.work-account .account {
+  display: block;
+  line-height: 44px;
+}
+.appbar .work-account {
+  max-width: 50%;
+  min-width: 0;
+}
+.duty-list .row > a {
+  white-space: nowrap;
+  flex: none;
+  font-size: 15px;
+}
+.duty-list .duty-caption {
+  flex-wrap: wrap;
+  row-gap: 3px;
+}
+.duty-list .duty-caption small {
+  font-size: 13px;
+}
+@media (max-width: 380px) {
+  .appbar .work-account {
+    gap: 10px;
+  }
+  .driver-win.panel {
+    padding-inline: 14px;
+  }
+}
+
+.win-preview .mode-many select:disabled {
+  opacity: 1;
+  color: #005cb8;
+}
+.win-preview .mode-many .mode-options span {
+  font-size: 11px;
+  padding-inline: 6px;
+}

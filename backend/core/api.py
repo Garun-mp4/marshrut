@@ -46,11 +46,11 @@ def auth(r, op, d):
     u = Account.objects.filter(phone=c.phone).first()
     if c.digest != digest([c.id, d["code"]]) or (
         u
-        and (u.admin or u.member_set.filter(active=True).exists())
+        and u.has_staff_pin
         and not (
             check_password(str(d.get("pin", "")), u.pin_hash)
             if u.pin_hash
-            else d.get("pin") == "2718"
+            else not u.admin and d.get("pin") == "2718"
         )
     ):
         c.save()
@@ -107,6 +107,7 @@ def me(u):
         phone=u.phone,
         name=u.name,
         admin=u.admin,
+        hasStaffPin=u.has_staff_pin,
         profile=read(u.profile),
         prefs=u.prefs,
         roles=list(
@@ -154,6 +155,8 @@ def execute(r, path):
     ).first()
     if path == "me":
         return me(u)
+    if path.startswith("admin/") or path == "platform":
+        require(u and u.admin)
     if path == "work":
         from .workspace import workspace
 

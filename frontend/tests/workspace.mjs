@@ -95,7 +95,7 @@ try {
   await acceptDecision(p);
   await p.locator("h2").filter({ hasText: "Автопарк" }).waitFor();
   await shot("saved-profile");
-  await click("Профиль");
+  await click("Настройки");
   await shot("profile");
   await click("Публичный профиль");
   await p.getByText("Артём Примеров", { exact: true }).waitFor();

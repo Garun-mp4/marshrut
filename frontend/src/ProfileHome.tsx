@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   Bell,
   Building2,
+  BusFront,
   ChevronRight,
   CircleUserRound,
   ContactRound,
@@ -104,7 +105,7 @@ export function ProfileHome({
   children?: ReactNode;
 }) {
   const u = useContext(Session);
-  const badge = useData("notices?badge=1", 10000).data;
+  const badge = useData(driver ? "" : "notices?badge=1", 10000).data;
   const logout = useLogout();
   const personal = useData(driver ? "" : "personal");
   const [panel, open] = useState<Panel>();
@@ -172,26 +173,8 @@ export function ProfileHome({
               <ArrowLeft size={22} />
             </Link>
           )}
-          <h1>Мой профиль</h1>
+          <h1>{driver ? "Настройки водителя" : "Мой профиль"}</h1>
         </div>
-        {drives && (
-          <nav className="account-roles" aria-label="Разделы профиля">
-            <Link
-              to="/app/driver/cab/profile"
-              aria-current={driver ? "page" : undefined}
-              replace
-            >
-              Водитель
-            </Link>
-            <Link
-              to="/app/profile"
-              aria-current={!driver ? "page" : undefined}
-              replace
-            >
-              Пассажир
-            </Link>
-          </nav>
-        )}
       </div>
       <div className="account-grid">
         <div className="profile-column">
@@ -207,7 +190,9 @@ export function ProfileHome({
               {(who !== job || role) && (
                 <small>
                   {job}
-                  {role && " · " + role.carrier__name}
+                  {role &&
+                    role.carrier__name !== who &&
+                    " · " + role.carrier__name}
                 </small>
               )}
               <h2>{who}</h2>
@@ -229,19 +214,33 @@ export function ProfileHome({
               </div>
             )}
           </section>
-          <CurrentTrip />
-          <ProfileGroup title="События поездок">
-            <ProfileRow
-              icon={Bell}
-              title="Лента уведомлений"
-              hint={
-                badge && badge.user === u.id && badge.unread
-                  ? "Непрочитанных · " + badge.unread
-                  : "Изменения и предложения"
-              }
-              to="/app/notices"
-            />
-          </ProfileGroup>
+          {!driver && !drives && (
+            <ProfileGroup title="Работа водителем">
+              <ProfileRow
+                title="Стать водителем"
+                icon={BusFront}
+                hint="Добавьте автомобиль и откройте свои рейсы"
+                to="/app/become-driver"
+              />
+            </ProfileGroup>
+          )}
+          {!driver && (
+            <>
+              <CurrentTrip />
+              <ProfileGroup title="События поездок">
+                <ProfileRow
+                  icon={Bell}
+                  title="Лента уведомлений"
+                  hint={
+                    badge && badge.user === u.id && badge.unread
+                      ? "Непрочитанных · " + badge.unread
+                      : "Изменения и предложения"
+                  }
+                  to="/app/notices"
+                />
+              </ProfileGroup>
+            </>
+          )}
           {driver && (
             <ProfileGroup title="Рабочий профиль">
               {!driver.p.ready && (
@@ -307,7 +306,7 @@ export function ProfileHome({
               />
             </ProfileGroup>
           )}
-          {(extra.length > 0 || u.admin) && (
+          {!driver && (extra.length > 0 || u.admin) && (
             <ProfileGroup title="Рабочие кабинеты">
               {extra.map((r) => (
                 <ProfileRow
@@ -320,8 +319,8 @@ export function ProfileHome({
               ))}
               {u.admin && (
                 <ProfileRow
-                  title="Платформа"
-                  hint="Администрирование"
+                  title="Перейти в режим администратора"
+                  hint="Управление платформой"
                   icon={ShieldCheck}
                   to="/app/admin"
                 />

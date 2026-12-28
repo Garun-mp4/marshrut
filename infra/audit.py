@@ -182,6 +182,11 @@ def main():
         action="store_true",
         help="Run all server and build checks, the three-role browser scenario and restore",
     )
+    mode.add_argument(
+        "--roles",
+        action="store_true",
+        help="Check registration, role switching, access, offline boarding and shifts",
+    )
     mode.add_argument("--demo", nargs="?", const="127.0.0.1", metavar="LAN_IP")
     parser.add_argument(
         "--smoke", action="store_true", help="Exit after verifying the demo"
@@ -325,6 +330,7 @@ def main():
             else:
                 raise RuntimeError("Could not verify local API target")
             cases = (
+                "onboarding",
                 "brand",
                 "cards",
                 "trip",
@@ -350,6 +356,15 @@ def main():
                 "management history",
                 "features",
             )
+            if options.roles:
+                cases = (
+                    "onboarding",
+                    "account",
+                    "roster",
+                    "recovery",
+                    "roles",
+                    "features",
+                )
             for case in ("features",) if options.features else cases:
                 name, *args = case.split()
                 ENV["DAY_OFFSET"] = "14" if args else "13"

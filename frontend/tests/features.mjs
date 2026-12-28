@@ -55,7 +55,7 @@ async function login(n, path) {
     .fill((await p.getByText(/Код в симуляторе/).innerText()).slice(-6));
   if (n) await p.getByLabel(/PIN/).fill("2718");
   await p.locator("form button").first().click();
-  await p.locator(".feed-entry").waitFor();
+  await p.locator(n ? ".work-account" : ".feed-entry").waitFor();
   return p;
 }
 const action = async (p, text) => {

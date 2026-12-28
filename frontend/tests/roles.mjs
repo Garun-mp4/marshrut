@@ -76,13 +76,9 @@ try {
   await driver.goBack();
   await driver.getByText("Добавить автобус", { exact: true }).waitFor();
   assert.equal(await selector.inputValue(), "1");
-  await driver.getByRole("button", { name: "Меню", exact: true }).click();
-  await driver
-    .locator("nav.open")
-    .getByText(/Диспетчерская · Северный берег/)
-    .waitFor();
-  await driver.keyboard.press("Escape");
-  await driver.locator("nav.open").waitFor({ state: "detached" });
+  const modes = driver.getByLabel("Режим приложения").filter({ visible: true });
+  await modes.selectOption("/app/company/1");
+  await driver.getByRole("heading", { name: "Диспетчерская" }).waitFor();
   await driver.goto(base + link);
   await driver.locator(".person").first().waitFor();
   await post(two, "company/revoke", { carrier: 2, id: staff.id });

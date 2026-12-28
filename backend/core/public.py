@@ -1,7 +1,7 @@
 from datetime import UTC, timedelta
 
 from django.db.models import Case as Priority
-from django.db.models import Prefetch, Q, When
+from django.db.models import Count, Prefetch, Q, When
 from django.utils.timezone import localdate, now
 
 from .booking import allowed, capacity, outcome
@@ -426,10 +426,21 @@ def query(path, d, u):
             .select_related("driver", "carrier")
             .order_by("start")
         )
+        if d.get("carrier"):
+            trips = trips.filter(carrier_id=d["carrier"])
+        trips = trips.annotate(
+            passengers=Count(
+                "seat", filter=Q(seat__active=True, seat__order__status="confirmed")
+            )
+        )
+        if d.get("history") == "1":
+            trips = trips.filter(state__phase="done").order_by("-start")
+        else:
+            trips = trips.exclude(state__phase="done")
         return [
-            overview(t)
+            {**overview(t), "passengers": t.passengers}
             for t in trips
-            if not t.state.get("cancel") and t.state.get("phase") != "done"
+            if not t.state.get("cancel")
         ][:60]
     plan = Plan.objects.latest("id")
     out = dict(price=plan.price, days=plan.days, stops=list(Directory.objects.values()))

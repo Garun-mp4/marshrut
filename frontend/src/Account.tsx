@@ -1,3 +1,4 @@
+import { DriverSuccess } from "./DriverRegistration";
 import { useState, useContext } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -15,12 +16,18 @@ export function Account({ mode }: { mode: string }) {
   return mode === "profile" ? <ProfileHome /> : <Membership mode={mode} />;
 }
 function Membership({ mode }: { mode: string }) {
+  const [joined, setJoined] = useState<number>();
   const logout = useLogout();
   const u = useContext(Session),
     a = useAction(),
     [p, P] = useState({ ...blank, ...u.profile }),
     [name, N] = useState(""),
     [details, D] = useState("");
+  if (
+    joined &&
+    u.roles?.some((r: Data) => r.role === "driver" && r.carrier_id === joined)
+  )
+    return <DriverSuccess carrier={joined} />;
   return (
     <div className="narrow stack">
       <Title back="/app">
@@ -46,7 +53,7 @@ function Membership({ mode }: { mode: string }) {
             →
           </Link>
         ))}
-        {u.admin && <Link to="/app/admin">Платформа →</Link>}
+
         <button className="plain" onClick={logout}>
           Выйти
         </button>
@@ -95,7 +102,9 @@ function Membership({ mode }: { mode: string }) {
                 a.run(
                   "accept",
                   { token: location.hash.slice(1), identity: p },
-                  undefined,
+                  (result) => {
+                    if (result.role === "driver") setJoined(result.carrier);
+                  },
                   "Приглашение принято",
                 )
               }

@@ -746,6 +746,12 @@
     padding: 10px;
   }
 }
+/* Keep the passenger search clear when the extra mode bar uses a row. */
+@media (max-height: 640px) {
+  .mode-bar + .app .manifest-page .r-dock {
+    position: static;
+  }
+}
 @media (max-height: 500px) {
   .r-bar,
   .r-dock {

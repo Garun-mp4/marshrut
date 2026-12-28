@@ -1,9 +1,11 @@
+import secrets
 from datetime import timedelta
 
 from core.booking import reserve
 from core.models import Account, Carrier, Directory, Member, Plan, Trip
 from core.schedule import publish, vehicle
 from django.conf import settings
+from django.contrib.auth.hashers import make_password
 from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
@@ -22,9 +24,19 @@ class Command(BaseCommand):
             raise CommandError("Только учебная база")
         if reset:
             call_command("flush", interactive=False)
-        if Carrier.objects.exists():
-            return
-        seed()
+        if not Carrier.objects.exists():
+            seed()
+        # Upgrade existing demo installations without resetting any trips.
+        with transaction.atomic():
+            admin = Account.objects.select_for_update().get(admin=True)
+            if not admin.pin_hash:
+                path = settings.LOCAL / "admin-pin.txt"
+                pin = str(secrets.randbelow(90000000) + 10000000)
+                path.write_text(pin, encoding="ascii")
+                path.chmod(0o600)
+                admin.pin_hash = make_password(pin)
+                admin.epoch += 1
+                admin.save(update_fields=["pin_hash", "epoch"])
 
 
 @transaction.atomic

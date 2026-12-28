@@ -27,6 +27,7 @@ try {
   await ctx.setOffline(false);
   await p.goto(base + "/app/driver");
   await login(p);
+  await p.locator(".work-tabs").getByText("Рейсы").click();
   await p.locator(".ticket").first().waitFor();
   const link = await p
     .locator(".ticket")

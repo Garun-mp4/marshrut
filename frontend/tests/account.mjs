@@ -75,6 +75,8 @@ for (const engine of [chromium, webkit, firefox]) {
         path = url.pathname.slice(8);
       const data = req.postDataJSON() || {};
       const reply = (json) => r.fulfill({ json });
+      if (path === "driver" || path === "cities" || path === "trips")
+        return reply([]);
       if (path === "me") return reply(user);
       if (path === "orders") return reply(orders);
       if (path === "personal") return reply(personal);
@@ -256,9 +258,11 @@ for (const engine of [chromium, webkit, firefox]) {
       await p.goto(base + "/app/driver/cab/profile");
       await p.getByText("4,8 из 5").waitFor();
       await shot("driver" + width);
-      await p.locator(".account-roles").getByText("Пассажир").click();
+      await p.locator(".mode-options").getByText("Пассажир").click();
+      await p.locator('.account[href="/app/profile"]').click();
       await button(/^Данные пассажира/).waitFor();
-      await p.locator(".account-roles").getByText("Водитель").click();
+      await p.locator(".mode-options").getByText("Панель водителя").click();
+      await p.locator('.account[href="/app/driver/cab/profile"]').click();
       await p.locator(".work-menu").getByText("Бронирование").waitFor();
     }
     user.roles.push({

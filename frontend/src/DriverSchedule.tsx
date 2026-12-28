@@ -31,7 +31,7 @@ import "./planning.css";
 
 export function ViewSchedule({ carrier }: { carrier: number }) {
   const [day, select] = useState(today());
-  const q = useData("driver", 10000);
+  const q = useData("driver?carrier=" + carrier, 10000);
   if (!q.data) return <Wait q={q} />;
   return (
     <>

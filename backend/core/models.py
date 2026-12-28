@@ -27,6 +27,19 @@ class Account(m.Model):
     pin_hash = m.CharField(default="")
     epoch = m.PositiveIntegerField(default=1)
 
+    @property
+    def has_staff_pin(self):
+        return bool(
+            self.admin or self.pin_hash or self.member_set.filter(active=True).exists()
+        )
+
+    class Meta:
+        constraints = [
+            m.UniqueConstraint(
+                fields=["admin"], condition=m.Q(admin=True), name="one_platform_admin"
+            )
+        ]
+
 
 class Challenge(m.Model):
     id = m.CharField(primary_key=True, default=uid)

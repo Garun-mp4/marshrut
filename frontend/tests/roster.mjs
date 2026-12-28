@@ -170,7 +170,7 @@ for (const engine of [chromium, webkit, firefox]) {
     await page.goto(base + "/app/orders/demo");
     await click(/Увеличить код пассажира/);
     const qr = await page.locator(".large-qr").screenshot();
-    await page.goto(base + "/app/driver");
+    await page.goto(base + "/app/driver/cab/trips");
     await page.locator(".duty").first().waitFor();
     await shot("trips");
     await page.locator(".duty-days button").nth(2).click();

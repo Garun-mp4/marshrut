@@ -414,6 +414,9 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
+                            admin?: boolean;
+                            hasStaffPin?: boolean;
+                        } & {
                             [key: string]: unknown;
                         };
                     };
@@ -784,7 +787,10 @@ export interface paths {
         };
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    carrier?: number;
+                    history?: "1";
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -1176,6 +1182,63 @@ export interface paths {
                     content: {
                         "application/json": {
                             [key: string]: unknown;
+                        };
+                    };
+                };
+                /** @description Ошибка */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/driver/register": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    "X-CSRFToken": string;
+                    "Idempotency-Key": string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        name: string;
+                        years: number;
+                        pin?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Успех */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            carrier: number;
                         };
                     };
                 };
@@ -4365,6 +4428,7 @@ export interface components {
             [key: string]: unknown;
         };
         Trip: {
+            passengers?: number;
             id?: number;
             driver?: string;
             rev?: number;

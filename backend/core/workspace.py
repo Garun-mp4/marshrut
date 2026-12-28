@@ -109,11 +109,13 @@ def security(r, u, d):
                 "Повторите через 10 минут",
             )
             check(re.fullmatch(r"[0-9]{4,8}", d["pin"]), "Введите от 4 до 8 цифр")
+            if u.admin:
+                check(len(d["pin"]) == 8, "Для администратора нужно 8 цифр")
             Event.objects.create(actor=u, kind="pin-try")
             if not (
                 check_password(d["old"], u.pin_hash)
                 if u.pin_hash
-                else d["old"] == "2718"
+                else not u.admin and d["old"] == "2718"
             ):
                 return {"error": "Неверный текущий PIN"}
             u.pin_hash = make_password(d["pin"])

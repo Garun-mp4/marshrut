@@ -30,7 +30,7 @@ async function login(path, role) {
     .fill((await p.getByText(/Код в симуляторе/).innerText()).slice(-6));
   if (role) await p.getByLabel(/PIN/).fill("2718");
   await p.locator("form button").first().click();
-  await p.locator(".feed-entry").waitFor();
+  await p.locator(role ? ".work-account" : ".feed-entry").waitFor();
   return p;
 }
 const click = (p, name) => p.getByText(name, { exact: true }).first().click();

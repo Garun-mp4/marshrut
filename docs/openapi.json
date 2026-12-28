@@ -687,7 +687,10 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "properties": {},
+                  "properties": {
+                    "admin": { "type": "boolean" },
+                    "hasStaffPin": { "type": "boolean" }
+                  },
                   "additionalProperties": true
                 }
               }
@@ -1081,7 +1084,18 @@
     },
     "/driver": {
       "get": {
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "carrier",
+            "in": "query",
+            "schema": { "type": "integer" }
+          },
+          {
+            "name": "history",
+            "in": "query",
+            "schema": { "type": "string", "enum": ["1"] }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Успех",
@@ -1463,6 +1477,89 @@
                   "type": "object",
                   "properties": {},
                   "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Ошибка",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/driver/register": {
+      "post": {
+        "parameters": [
+          {
+            "name": "X-CSRFToken",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "name",
+                  "years"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 2,
+                    "maxLength": 70
+                  },
+                  "years": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 80
+                  },
+                  "pin": {
+                    "type": "string",
+                    "pattern": "^[0-9]{4,8}$",
+                    "writeOnly": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Успех",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "carrier"
+                  ],
+                  "properties": {
+                    "carrier": {
+                      "type": "integer"
+                    }
+                  }
                 }
               }
             }
@@ -5021,6 +5118,9 @@
       "Trip": {
         "type": "object",
         "properties": {
+          "passengers": {
+            "type": "integer"
+          },
           "id": {
             "type": "integer"
           },

@@ -83,6 +83,14 @@ export function decisionFor(
     danger,
     detail: [label, detail].filter(Boolean).join("\n"),
   });
+  if (path === "driver/register")
+    return ask(
+      "Создать панель водителя?",
+      "Стать водителем",
+      "Пассажиры увидят ваше имя при выборе рейса.",
+      false,
+      d.name,
+    );
   if (path === "waitlist") {
     const [title, accept, message] = (
       {

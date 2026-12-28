@@ -3,6 +3,8 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Gate, Session, Header, useData, Wait } from "./ui";
+import { DriverRegistration } from "./DriverRegistration";
+import { ModeMemory } from "./Modes";
 import { Workspace } from "./Workspace";
 import { Driver } from "./Driver";
 import { Company } from "./Company";
@@ -70,6 +72,7 @@ function App() {
   if (!q.data && !showCache && pathname != "/app") return <Wait q={q} />;
   return (
     <Session.Provider value={q.data || {}}>
+      {q.data?.id && <ModeMemory key={q.data.id} user={q.data} />}
       <Header />
       <div className="app">
         <main className="wrap">
@@ -77,6 +80,14 @@ function App() {
             Учебные рейсы · используйте только вымышленные данные
           </div>
           <Routes>
+            <Route
+              path="/app/become-driver"
+              element={
+                <Gate>
+                  <DriverRegistration />
+                </Gate>
+              }
+            />
             <Route
               path="/app/waitlist/:id?"
               element={
@@ -150,7 +161,14 @@ function App() {
               path="/app/admin"
               element={
                 <Gate>
-                  <Company platform />
+                  {q.data?.admin ? (
+                    <Company platform />
+                  ) : (
+                    <div className="panel narrow stack">
+                      <h1>Нет доступа</h1>
+                      <a href="/app/profile">Вернуться в профиль</a>
+                    </div>
+                  )}
                 </Gate>
               }
             />
