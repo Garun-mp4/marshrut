@@ -1,3 +1,4 @@
+import { readDraft, writeDraft } from "./drafts";
 import { useState, useEffect, useImperativeHandle } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
@@ -18,8 +19,7 @@ import {
   type Plan,
   routeOf,
   salePairs,
-  departureDays,
-  nextRun,
+  upcomingRuns,
   conflict,
   instants,
   routeError,
@@ -64,11 +64,21 @@ function fresh(d: Data, user: number, day: string, vehicle?: number): Plan {
 }
 type Draft = { s: Plan; step: number };
 function read(key: string): Draft | null {
-  try {
-    return JSON.parse(sessionStorage.getItem(key) || "null");
-  } catch {
+  const draft = readDraft<Draft>(key);
+  const plan = draft?.s;
+  if (
+    !draft ||
+    !plan ||
+    ![0, 1, 2].includes(draft.step) ||
+    !Array.isArray(plan.stops) ||
+    plan.stops.length < 2 ||
+    !plan.stops.every((x) => x && typeof x.time === "string") ||
+    !plan.fares ||
+    !Array.isArray(plan.days) ||
+    !Array.isArray(plan.except)
+  )
     return null;
-  }
+  return draft;
 }
 
 export function DriverSchedule({ c, user, d, vehicle, backRef, section }: any) {
@@ -105,25 +115,29 @@ export function DriverSchedule({ c, user, d, vehicle, backRef, section }: any) {
     : !active.length
       ? "Откройте хотя бы один участок, указав цену."
       : "";
-  const now = today(),
-    days = departureDays(s, now);
-  const first = nextRun(s, now);
+  const now = today();
+  const { days, first, skippedToday } = upcomingRuns(s, stops, now, Date.now());
+  const changed =
+    !!s.edit &&
+    d.patterns.find((p: Data) => p.id === s.edit)?.revision !== s.revision;
   const repeating = !!s.days.length;
   const dates = !s.from
     ? "Укажите дату отправления."
-    : s.edit && !repeating
-      ? "У шаблона должен быть хотя бы один день недели. Для разового выезда сделайте копию."
-      : repeating && (!s.to || s.to < s.from)
-        ? "Укажите окончание периода не раньше начала."
-        : !s.edit && s.from < now
-          ? "Дата отправления уже прошла."
-          : !first
-            ? "В этом периоде нет выбранных дней выезда."
-            : !s.edit && instants(s, stops, first)[0] <= Date.now()
-              ? "Время отправления уже прошло. Выберите другую дату или время."
-              : !s.edit && !error && stage === 2
-                ? conflict(s, stops, days, bus.spec, d.trips)
-                : "";
+    : changed
+      ? "Шаблон изменился. Откройте его заново или сделайте копию."
+      : s.edit && !repeating
+        ? "У шаблона должен быть хотя бы один день недели. Для разового выезда сделайте копию."
+        : repeating && (!s.to || s.to < s.from)
+          ? "Укажите окончание периода не раньше начала."
+          : !s.edit && s.from < now
+            ? "Дата отправления уже прошла."
+            : !first
+              ? "В указанном периоде нет будущих выездов."
+              : !s.edit && instants(s, stops, first)[0] <= Date.now()
+                ? "Время отправления уже прошло. Выберите другую дату или время."
+                : !s.edit && !error && stage === 2
+                  ? conflict(s, stops, days, bus.spec, d.trips)
+                  : "";
   const problem =
     error || (stage >= 1 && fareError) || (stage === 2 && dates) || "";
   const period = repeating
@@ -143,13 +157,7 @@ export function DriverSchedule({ c, user, d, vehicle, backRef, section }: any) {
   });
   function remember(next: Draft | null) {
     save(next);
-    try {
-      if (next) sessionStorage.setItem(storage, JSON.stringify(next));
-      else sessionStorage.removeItem(storage);
-      warn(false);
-    } catch {
-      warn(true);
-    }
+    warn(!writeDraft(storage, next));
   }
   function change(part: Partial<Plan>) {
     const next = { ...s, ...part };
@@ -203,7 +211,12 @@ export function DriverSchedule({ c, user, d, vehicle, backRef, section }: any) {
       params.has("vehicle") ? vehicle : undefined,
     );
     const next = pattern
-      ? { ...pattern.spec, except: pattern.spec.except || [], edit: pattern.id }
+      ? {
+          ...pattern.spec,
+          except: pattern.spec.except || [],
+          edit: pattern.id,
+          revision: pattern.revision,
+        }
       : ride
         ? { ...base, vehicle: ride.vehicleId, ...routeOf(ride) }
         : base;
@@ -221,13 +234,14 @@ export function DriverSchedule({ c, user, d, vehicle, backRef, section }: any) {
       except: repeating ? s.except : [],
     };
     delete spec.edit;
+    delete spec.revision;
     action.run(
       s.edit ? "company/revise" : "company/publish",
-      { carrier: c, spec, id: s.edit },
+      { carrier: c, spec, id: s.edit, revision: s.revision },
       (result) => {
         remember(null);
         select(first);
-        toggle(false);
+        toggle(!!s.edit || (repeating && !result.count));
         notice(
           s.edit
             ? "Шаблон обновлён"
@@ -444,6 +458,11 @@ export function DriverSchedule({ c, user, d, vehicle, backRef, section }: any) {
           ) : (
             <>
               <PlanDates {...{ s, change, days }} />
+              {skippedToday && (
+                <small role="status">
+                  Время выезда сегодня уже прошло. Сегодняшняя дата пропущена.
+                </small>
+              )}
               <h3>Проверьте выезд</h3>
               <div className="plan-check">
                 <b>
@@ -473,7 +492,9 @@ export function DriverSchedule({ c, user, d, vehicle, backRef, section }: any) {
                   <small>Изменения не затронут опубликованные выезды.</small>
                   <button
                     className="soft"
-                    onClick={() => change({ edit: undefined })}
+                    onClick={() =>
+                      change({ edit: undefined, revision: undefined })
+                    }
                   >
                     Сделать копию
                   </button>

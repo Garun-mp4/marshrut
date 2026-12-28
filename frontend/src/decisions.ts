@@ -12,7 +12,6 @@ export type Decision = {
   choices?: string[];
 };
 export type ActionContext = {
-  patternPaused?: boolean;
   seat?: number;
   trip?: string;
   ticket?: boolean;
@@ -357,15 +356,15 @@ export function decisionFor(
             : d.spec.from),
       );
     case "pause":
-      if (context.patternPaused !== undefined) {
+      if (typeof d.paused === "boolean") {
         return ask(
-          context.patternPaused
-            ? "Возобновить выезды?"
-            : "Приостановить повторы?",
-          context.patternPaused ? "Возобновить" : "Приостановить",
-          context.patternPaused
+          !d.paused ? "Возобновить выезды?" : "Приостановить повторы?",
+          !d.paused ? "Возобновить" : "Приостановить",
+          !d.paused
             ? "Новые рейсы снова будут создаваться по графику."
             : "Новые выезды по шаблону не появятся. Уже опубликованные рейсы сохранятся.",
+          false,
+          context.label ? undefined : "Шаблон " + record,
         );
       }
       return ask(

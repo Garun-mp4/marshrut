@@ -1,3 +1,4 @@
+import { readDraft, writeDraft } from "./drafts";
 import { ProfileHome, ProfileGroup, ProfileRow } from "./ProfileHome";
 import {
   useContext,
@@ -213,9 +214,15 @@ function Settings({ d, c, section, backRef }: any) {
   const [uploading, busyUpload] = useState(false);
   const keyName = "setup:" + u.id + ":" + c + ":" + (d.p.revision || 0);
   const [warning, warn] = useState(false);
-  const [draft] = useState(() =>
-    first ? JSON.parse(sessionStorage.getItem(keyName) || "null") : null,
-  );
+  const [draft] = useState(() => {
+    const saved = first ? readDraft<Data>(keyName) : null;
+    return saved?.p &&
+      Number.isInteger(saved.step) &&
+      saved.step >= 0 &&
+      saved.step <= 3
+      ? saved
+      : null;
+  });
   const [step, T] = useState<number>(draft?.step || 0),
     [p, S] = useState<Data>({
       name: u.name === "Пассажир" ? "" : u.name,
@@ -226,11 +233,7 @@ function Settings({ d, c, section, backRef }: any) {
     [photo, I] = useState(draft?.photo ?? d.public.avatar);
   useEffect(() => {
     if (first && !a.busy && keyName.endsWith(":" + (p.revision || 0))) {
-      try {
-        sessionStorage.setItem(keyName, JSON.stringify({ step, p, photo }));
-      } catch {
-        warn(true);
-      }
+      warn(!writeDraft(keyName, { step, p, photo }));
     }
   }, [first, step, keyName, p, photo, a.busy]);
   const edit = (key: string) => (v: any) =>
@@ -282,7 +285,7 @@ function Settings({ d, c, section, backRef }: any) {
       (x) => {
         edit("revision")(x.revision);
         if (first) {
-          sessionStorage.removeItem(keyName);
+          writeDraft(keyName, null);
           nav(url(d.editor ? "garage" : "trips"), { replace: true });
         }
       },
@@ -450,7 +453,10 @@ export function Workspace() {
   const scheduleBack = useRef<(() => void) | null>(null);
   const roles = (u.roles || []).filter((r: Data) => r.role === "driver");
   const [cid, choose] = useState(
-    Number(params.get("carrier") || sessionStorage.getItem("work:" + u.id)),
+    Number(
+      params.get("carrier") ||
+        readDraft<{ id: number }>("driverCompany:" + u.id)?.id,
+    ),
   );
   const role =
       roles.find(
@@ -459,7 +465,7 @@ export function Workspace() {
     c = role?.carrier_id;
   useEffect(() => {
     if (c) {
-      sessionStorage.setItem("work:" + u.id, String(c));
+      writeDraft("driverCompany:" + u.id, { id: c });
       choose(c);
     }
   }, [c, u.id]);

@@ -3,7 +3,7 @@ from datetime import timedelta
 from django.utils.timezone import now
 
 from .booking import change, expire, finalize, identity, reserve
-from .common import bump, check, issue, member, phone, require, seal, staff
+from .common import bump, check, digest, issue, member, phone, require, seal, staff
 from .models import (
     Carrier,
     Case,
@@ -20,7 +20,7 @@ from .models import (
     Trip,
 )
 from .operations import dispatch
-from .schedule import generate, publish, vehicle
+from .schedule import generate, publish, validate_pattern, vehicle
 
 
 def command(path, u, d, e):
@@ -258,38 +258,40 @@ def command(path, u, d, e):
         if op == "vehicle":
             return {"id": vehicle(c, d["spec"]).id}
         if op == "publish":
-            spec = d["spec"]
+            spec = d["spec"].copy()
             spec.pop("seed", None)
+            spec.pop("edit", None)
             if spec.get("days"):
-                from django.utils.timezone import localdate
-
-                check(
-                    spec["from"] <= spec["to"] and spec["to"] >= str(localdate()),
-                    "Проверьте диапазон дат",
-                )
+                validate_pattern(c, spec)
                 p = Pattern.objects.create(carrier=c, spec=spec)
                 generate(p)
-                return {"count": p.trip_set.count()}
+                return {"id": p.pk, "count": p.trip_set.count()}
             return {"id": publish(c, spec, spec["from"]).id}
-        if op == "revise":
-            from django.utils.timezone import localdate
-
+        if op in ("revise", "pause"):
             p = Pattern.objects.select_for_update().get(pk=d["id"], carrier=c)
-            spec = d["spec"]
             check(
-                spec["from"] <= spec["to"]
-                and spec["to"] >= str(localdate())
-                and spec["days"]
+                d.get("revision") == digest(p.spec),
+                "Шаблон изменился. Откройте его заново или сохраните свою копию.",
+                "STALE_PATTERN",
             )
+        if op == "revise":
+            spec = d["spec"].copy()
             spec.pop("seed", None)
+            spec.pop("edit", None)
+            validate_pattern(c, spec)
             p.spec = spec
             p.save()
             generate(p)
-            return
+            return {"revision": digest(spec)}
         if op == "pause":
-            p = Pattern.objects.get(pk=d["id"], carrier=c)
-            p.paused = not p.paused
-            p.save()
+            check(type(d.get("paused")) is bool, "Обновите страницу расписания")
+            if p.paused != d["paused"]:
+                p.paused = d["paused"]
+                p.save(update_fields=["paused"])
+                if not p.paused:
+                    validate_pattern(c, p.spec)
+                    generate(p)
+            return {"paused": p.paused}
         elif op == "reply":
             r = Review.objects.get(pk=d["id"], seat__trip__carrier=c)
             r.detail.update(reply=d["text"], replyVisible=False)

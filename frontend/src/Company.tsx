@@ -592,23 +592,30 @@ function Schedule({ d, c }: any) {
             !s.from ||
             (!!s.days.length && (!s.to || s.to < s.from))
           }
-          onClick={() =>
+          onClick={() => {
+            const { edit, revision, ...spec } = s;
             a.run(
               s.edit ? "company/revise" : "company/publish",
               {
                 carrier: c,
-                spec: s,
-                id: s.edit,
+                spec,
+                id: edit,
+                revision,
               },
-              undefined,
+              edit
+                ? (result) => change({ revision: result.revision })
+                : undefined,
               s.edit ? "Шаблон обновлён" : "Сохранено в учебном расписании",
-            )
-          }
+            );
+          }}
         >
           {s.edit ? "Обновить шаблон" : "Опубликовать в демо"}
         </button>
         {s.edit && (
-          <button className="plain" onClick={() => change({ edit: null })}>
+          <button
+            className="plain"
+            onClick={() => change({ edit: null, revision: undefined })}
+          >
             Сделать копию
           </button>
         )}
@@ -620,13 +627,21 @@ function Schedule({ d, c }: any) {
           <button
             className="plain"
             onClick={() => {
-              S({ ...p.spec, edit: p.id });
+              S({ ...p.spec, edit: p.id, revision: p.revision });
               window.scrollTo(0, 0);
             }}
           >
             Изменить
           </button>
-          <CommandButton path="company/pause" body={{ carrier: c, id: p.id }}>
+          <CommandButton
+            path="company/pause"
+            body={{
+              carrier: c,
+              id: p.id,
+              paused: !p.paused,
+              revision: p.revision,
+            }}
+          >
             {p.paused ? "Возобновить" : "Пауза"}
           </CommandButton>
         </div>

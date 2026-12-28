@@ -1,10 +1,10 @@
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from django.db import transaction
 from django.utils.timezone import localdate, now
 
-from .common import check, message
+from .common import Fault, check, message
 from .models import Carrier, Directory, Member, Plan, Resource, Trip, Vehicle
 
 
@@ -84,12 +84,7 @@ def resources(t):
     check(False, "Нужен ещё один слот на это время")
 
 
-@transaction.atomic
-def publish(c, d, day, pattern=None, demo=True):
-    c = Carrier.objects.select_for_update().get(pk=c.pk)
-    check(live(c), "Публикации приостановлены")
-    if pattern and Trip.objects.filter(pattern=pattern, day=day).exists():
-        return
+def prepare(c, d, day):
     v = Vehicle.objects.get(pk=d["vehicle"], carrier=c)
     driver = Member.objects.get(
         user_id=d["driver"], carrier=c, active=True, role="driver"
@@ -116,6 +111,45 @@ def publish(c, d, day, pattern=None, demo=True):
             and 0 < cost <= 100000000
             and stops[a]["city"] != stops[b]["city"]
         )
+    return v, driver, stops, start, dt
+
+
+def validate_pattern(c, spec):
+    first = max(localdate(), date.fromisoformat(spec["from"]))
+    last = date.fromisoformat(spec["to"])
+    days = spec.get("days")
+    check(
+        isinstance(days, list)
+        and days
+        and all(type(x) is int and 0 <= x <= 6 for x in days),
+        "Выберите дни недели",
+    )
+    skipped = set(spec.get("except", []))
+    # Validate even paused templates and those beyond the publication window.
+    day = first
+    while day <= last:
+        if day.weekday() in days and str(day) not in skipped:
+            _, _, _, start, _ = prepare(c, spec, day)
+            if start > now():
+                return
+        if day == last:
+            break
+        day += timedelta(days=1)
+    check(False, "В указанном периоде нет будущих выездов")
+
+
+@transaction.atomic
+def publish(c, d, day, pattern=None, demo=True):
+    c = Carrier.objects.select_for_update().get(pk=c.pk)
+    if pattern:
+        # A worker can have read the pattern before a concurrent pause or edit.
+        # All schedule changes take the same carrier lock first.
+        if not c.pattern_set.filter(pk=pattern.pk, paused=False, spec=d).exists():
+            return
+        if Trip.objects.filter(pattern=pattern, day=day).exists():
+            return
+    check(live(c), "Публикации приостановлены")
+    v, driver, stops, start, dt = prepare(c, d, day)
     if pattern and start <= now():
         return
     if demo and pattern is None and not d.get("seed"):
@@ -141,15 +175,29 @@ def publish(c, d, day, pattern=None, demo=True):
     return t
 
 
-def generate(p):
+def generate(p, *, background=False):
     d = p.spec
     if p.paused:
         return
+    today = localdate()
+    failure = None
+    existing = set(p.trip_set.filter(day__gte=today).values_list("day", flat=True))
     for delta in range(30):
-        day = localdate() + timedelta(days=delta)
+        day = today + timedelta(days=delta)
         if (
-            d["from"] <= str(day) <= d["to"]
+            day not in existing
+            and d["from"] <= str(day) <= d["to"]
             and day.weekday() in d["days"]
             and str(day) not in d.get("except", [])
         ):
-            publish(p.carrier, d, day, p)
+            try:
+                publish(p.carrier, d, day, p)
+            except Fault as exc:
+                # Interactive publication is atomic. The rolling window must
+                # still fill later free days if a single day is occupied.
+                if not background:
+                    raise
+                if failure is None:
+                    failure = exc
+    if failure:
+        raise failure

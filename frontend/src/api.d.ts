@@ -3120,10 +3120,11 @@ export interface paths {
                 path?: never;
                 cookie?: never;
             };
-            requestBody?: {
+            requestBody: {
                 content: {
                     "application/json": {
-                        [key: string]: unknown;
+                        carrier: number;
+                        spec: components["schemas"]["DeparturePlan"];
                     };
                 };
             };
@@ -3135,7 +3136,8 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            [key: string]: unknown;
+                            id: number;
+                            count?: number;
                         };
                     };
                 };
@@ -3175,10 +3177,14 @@ export interface paths {
                 path?: never;
                 cookie?: never;
             };
-            requestBody?: {
+            requestBody: {
                 content: {
                     "application/json": {
-                        [key: string]: unknown;
+                        carrier: number;
+                        id: number;
+                        /** @description Версия настроек из списка шаблонов перевозчика */
+                        revision: string;
+                        paused: boolean;
                     };
                 };
             };
@@ -3190,7 +3196,7 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            [key: string]: unknown;
+                            paused: boolean;
                         };
                     };
                 };
@@ -4055,10 +4061,14 @@ export interface paths {
                 path?: never;
                 cookie?: never;
             };
-            requestBody?: {
+            requestBody: {
                 content: {
                     "application/json": {
-                        [key: string]: unknown;
+                        carrier: number;
+                        id: number;
+                        /** @description Версия настроек из списка шаблонов перевозчика */
+                        revision: string;
+                        spec: components["schemas"]["DeparturePlan"];
                     };
                 };
             };
@@ -4070,7 +4080,8 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            [key: string]: unknown;
+                            /** @description Версия настроек из списка шаблонов перевозчика */
+                            revision: string;
                         };
                     };
                 };
@@ -4551,6 +4562,24 @@ export interface components {
             actions?: string[];
         } & {
             [key: string]: unknown;
+        };
+        DeparturePlan: {
+            driver: number;
+            vehicle: number;
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to?: string;
+            days?: number[];
+            except?: string[];
+            stops: {
+                id: number;
+                time: string;
+                offset?: number;
+            }[];
+            fares: {
+                [key: string]: number;
+            };
         };
     };
     responses: never;

@@ -205,7 +205,6 @@ function PatternControls({
   route: string;
 }) {
   const action = useAction({
-    patternPaused: p.paused,
     label: "№ " + p.id + " · " + p.spec.stops[0].time + " · " + route,
   });
   return (
@@ -217,7 +216,14 @@ function PatternControls({
         <button
           disabled={action.busy}
           className="plain"
-          onClick={() => action.run("company/pause", { carrier: c, id: p.id })}
+          onClick={() =>
+            action.run("company/pause", {
+              carrier: c,
+              id: p.id,
+              paused: !p.paused,
+              revision: p.revision,
+            })
+          }
         >
           {p.paused ? "Возобновить" : "Пауза"}
         </button>

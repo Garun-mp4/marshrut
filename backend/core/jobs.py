@@ -325,7 +325,7 @@ def tick():
                 )
     for p in Pattern.objects.filter(paused=False):
         try:
-            generate(p)
+            generate(p, background=True)
         except Exception as exc:
             from django.core.exceptions import ObjectDoesNotExist
 

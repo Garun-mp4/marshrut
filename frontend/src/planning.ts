@@ -11,6 +11,7 @@ export type Plan = {
   stops: Stop[];
   fares: Record<string, number>;
   edit?: number;
+  revision?: string;
 };
 export const week = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
 export const dateKey = (ms: number) => new Date(ms).toISOString().slice(0, 10);
@@ -108,6 +109,21 @@ export function nextRun(s: Plan, today: string) {
     next = shiftDay(next, 1);
   }
   return "";
+}
+export function upcomingRuns(
+  s: Plan,
+  stops: Data[],
+  today: string,
+  now: number,
+) {
+  const days = departureDays(s, today);
+  const skippedToday =
+    !!s.days.length && days[0] === today && instants(s, stops, today)[0] <= now;
+  return {
+    days: skippedToday ? days.slice(1) : days,
+    first: nextRun(s, skippedToday ? shiftDay(today, 1) : today),
+    skippedToday,
+  };
 }
 // Convert wall-clock times from the stop directory, independent of device time zone.
 const zones = new Map<string, Intl.DateTimeFormat>();

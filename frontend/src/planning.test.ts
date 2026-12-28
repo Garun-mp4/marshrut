@@ -12,6 +12,7 @@ import {
   nextRun,
   conflict,
   salePairs,
+  upcomingRuns,
 } from "./planning";
 
 const plan: Plan = {
@@ -69,6 +70,20 @@ it("проверяет день, текущий месяц, исключения
   expect(nextRun(plan, "2031-01-02")).toBe("2031-01-08");
   expect(nextRun({ ...plan, to: "2031-01-06" }, "2031-01-02")).toBe("");
   expect(departureDays({ ...plan, days: [] }, plan.from)).toEqual([plan.from]);
+});
+it("пропускает отправление в прошлом только у повторов и не расширяет окно", () => {
+  const time = Date.parse("2031-01-01T05:30:00Z");
+  const runs = upcomingRuns(plan, stops, plan.from, time);
+  expect(runs.skippedToday).toBe(true);
+  expect(runs.first).toBe("2031-01-08");
+  expect(runs.days).toEqual(departureDays(plan, plan.from).slice(1));
+  expect(
+    upcomingRuns({ ...plan, to: plan.from }, stops, plan.from, time).first,
+  ).toBe("");
+  expect(
+    upcomingRuns({ ...plan, days: [] }, stops, plan.from, time).skippedToday,
+  ).toBe(false);
+  expect(upcomingRuns(plan, stops, plan.from, time - 1).first).toBe(plan.from);
 });
 it("считает местное время остановок и перенос на следующие сутки", () => {
   const times = instants(plan, stops, plan.from);

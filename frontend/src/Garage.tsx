@@ -1,3 +1,4 @@
+import { readDraft, writeDraft } from "./drafts";
 import { FleetList } from "./FleetList";
 import { useDecision } from "./Decision";
 import { useEffect, useRef, useState, useImperativeHandle } from "react";
@@ -319,9 +320,15 @@ export function Garage({
   const [uploading, busyUpload] = useState(false);
   const draftKey = "garage:" + c + ":" + driver;
   const [warning, warn] = useState(false);
-  const [draft, D] = useState<Data | null>(() =>
-    driver ? JSON.parse(sessionStorage.getItem(draftKey) || "null") : null,
-  );
+  const [draft, D] = useState<Data | null>(() => {
+    const saved = driver ? readDraft<Data>(draftKey) : null;
+    return Array.isArray(saved?.s?.rows) &&
+      Array.isArray(saved?.s?.quota) &&
+      saved?.step >= 1 &&
+      saved?.step <= 6
+      ? saved
+      : null;
+  });
   const decide = useDecision();
   const action = useAction(),
     [path, setPath] = useState<number[]>([]),
@@ -338,14 +345,10 @@ export function Garage({
     if (!driver || !editable || !dirty || step <= 0) return;
     const next = { s, step, image, path };
     D(next);
-    try {
-      sessionStorage.setItem(draftKey, JSON.stringify(next));
-    } catch {
-      warn(true);
-    }
+    warn(!writeDraft(draftKey, next));
   }, [driver, editable, dirty, step, s, image, draftKey, path]);
   function clearDraft() {
-    sessionStorage.removeItem(draftKey);
+    warn(!writeDraft(draftKey, null));
     D(null);
   }
   const edit = (x: Data) => {

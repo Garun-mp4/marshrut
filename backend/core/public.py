@@ -5,7 +5,7 @@ from django.db.models import Prefetch, Q, When
 from django.utils.timezone import localdate, now
 
 from .booking import allowed, capacity, outcome
-from .common import Fault, line, local, member, require
+from .common import Fault, digest, line, local, member, require
 from .models import (
     Carrier,
     Case,
@@ -387,7 +387,7 @@ def query(path, d, u):
         return feed(u, d)
     if path == "orders" or path.startswith("orders/"):
         qs = (
-            Order.objects.exclude(proposal__state__in=["open","removed","ended"])
+            Order.objects.exclude(proposal__state__in=["open", "removed", "ended"])
             .filter(Q(buyer=u, source__in=["web", "extension"]) | Q(seat__person=u))
             .distinct()
             .order_by("-created")
@@ -459,7 +459,9 @@ def query(path, d, u):
                 )
             ),
             trips=[overview(t) for t in trips if not t.state.get("cancel")],
-            patterns=list(c.pattern_set.values()),
+            patterns=[
+                {**p, "revision": digest(p["spec"])} for p in c.pattern_set.values()
+            ],
         )
         if not manager:
             return out

@@ -77,8 +77,13 @@ for (const engine of [chromium, webkit, firefox]) {
         const body = req.postDataJSON();
         writes.push({ path, body });
         if (path === "publish")
-          patterns.push({ id: 6, spec: body.spec, paused: false });
-        if (path === "pause") patterns[0].paused = !patterns[0].paused;
+          patterns.push({
+            id: 6,
+            spec: body.spec,
+            paused: false,
+            revision: "original",
+          });
+        if (path === "pause") patterns[0].paused = body.paused;
         return r.fulfill({ json: { count: 6 } });
       }
       return r.fulfill({
@@ -217,6 +222,16 @@ for (const engine of [chromium, webkit, firefox]) {
     await click("Пауза");
     await acceptDecision(p);
     await button("Возобновить").waitFor();
+    assert.deepEqual(writes.at(-1).body, {
+      id: 6,
+      carrier: 1,
+      paused: true,
+      revision: "original",
+    });
+    await click("Возобновить");
+    await acceptDecision(p);
+    await button("Пауза").waitFor();
+    assert.equal(writes.at(-1).body.paused, false);
     await click("Изменить");
     await click("К тарифам");
     await click("К датам");
@@ -224,6 +239,31 @@ for (const engine of [chromium, webkit, firefox]) {
     assert(await button("Обновить шаблон").isDisabled());
     await click("Сделать копию");
     assert(await button("Опубликовать в демо").isEnabled());
+    await p.clock.setFixedTime(new Date("2031-01-15T08:00:00Z"));
+    await p.getByLabel("Дата", { exact: true }).fill("2031-01-15");
+    assert(await button("Опубликовать в демо").isDisabled());
+    await click("Ежедневно");
+    await p.getByText(/Сегодняшняя дата пропущена/).waitFor();
+    assert(await button("Опубликовать в демо").isEnabled());
+    await p.evaluate(() => {
+      sessionStorage.setItem("timetable:3:1", "{");
+      sessionStorage.setItem("garage:1:3", "{");
+    });
+    await p.goto(root + "garage");
+    await p.locator(".fleet-card").first().waitFor();
+    await p.goto(root + "schedule");
+    await button("Новый выезд").waitFor();
+    await p.evaluate(() => {
+      const write = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key, value) {
+        if (key.startsWith("timetable:"))
+          throw new DOMException("Full", "QuotaExceededError");
+        return write.call(this, key, value);
+      };
+    });
+    await click("Новый выезд");
+    await p.getByText(/Черновик доступен только/).waitFor();
+    await click("К тарифам");
     editor = false;
     await p.goto(root + "schedule");
     await p.locator(".plan-ride").waitFor();

@@ -257,7 +257,16 @@ try {
     .waitFor();
   await driver.getByRole("button", { name: /Очередь пуста/ }).waitFor();
   const shifts = "/app/shifts?carrier=" + ride.company;
+  await driver.addInitScript(() => {
+    const write = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key.startsWith("cash:") || key.startsWith("settlement:"))
+        throw new DOMException("Full", "QuotaExceededError");
+      return write.call(this, key, value);
+    };
+  });
   await driver.goto(base + shifts);
+  await driver.getByText(/Не удалось сохранить копию смены/).waitFor();
   await driver
     .locator(".feed-item")
     .filter({ hasText: "Рейсы № " + ride.id })
@@ -265,6 +274,7 @@ try {
     .click();
   await driver.getByLabel(/Факт.*Наличные/).fill("0");
   await driver.getByLabel(/Факт.*Карта/).fill("1350");
+  await driver.getByText(/Суммы доступны только/).waitFor();
   await driver
     .getByText(/Недостача/)
     .first()

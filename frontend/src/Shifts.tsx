@@ -1,3 +1,4 @@
+import { readDraft, writeDraft } from "./drafts";
 import { useState, useContext, useEffect } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -46,6 +47,7 @@ export function Shifts({ company }: { company?: number }) {
   const [sending, send] = useState(false),
     [error, fail] = useState("");
   const [copy, setCopy] = useState<Data>();
+  const [cacheError, setCacheError] = useState(false);
   const [selected, select] = useState(0),
     [date, setDate] = useState(""),
     [name, setName] = useState(""),
@@ -71,18 +73,20 @@ export function Shifts({ company }: { company?: number }) {
   });
   useEffect(() => {
     if (!owner || company) return;
-    if (q.data?.user === owner)
-      sessionStorage.setItem(
-        storage,
-        JSON.stringify({ at: q.dataUpdatedAt, ...q.data }),
-      );
     if ([401, 403].includes((q.error as any)?.status)) {
-      sessionStorage.removeItem(storage);
+      writeDraft(storage, null);
       setCopy(undefined);
       return;
     }
-    setCopy(JSON.parse(sessionStorage.getItem(storage) || "null"));
-  }, [q.data, q.error, storage, company, owner]);
+    if (q.data?.user === owner && !q.isError) {
+      const value = { at: q.dataUpdatedAt, ...q.data };
+      setCacheError(!writeDraft(storage, value));
+      setCopy(value);
+      return;
+    }
+    const saved = readDraft<Data>(storage);
+    setCopy(Array.isArray(saved?.items) ? saved! : undefined);
+  }, [q.data, q.dataUpdatedAt, q.error, q.isError, storage, company, owner]);
   const [connected, connect] = useState(navigator.onLine);
   useEffect(() => {
     const update = () => connect(navigator.onLine);
@@ -96,7 +100,7 @@ export function Shifts({ company }: { company?: number }) {
   const denied = [401, 403].includes((q.error as any)?.status);
   const offline = !connected || !q.data || q.isError || q.isPaused;
   const data =
-    q.data?.user === owner
+    !denied && q.data?.user === owner
       ? q.data
       : !company &&
           !denied &&
@@ -132,6 +136,12 @@ export function Shifts({ company }: { company?: number }) {
           </button>
         )}
       </div>
+      {cacheError && !company && !denied && (
+        <small role="alert">
+          Не удалось сохранить копию смены на устройстве. Для повторного
+          открытия понадобится сеть.
+        </small>
+      )}
       {offline && !company && (
         <p className="note" role="status">
           Предварительные данные{" "}
@@ -292,7 +302,7 @@ function Shift({ s, manager, locked, user }: any) {
   const storage = "cash:" + user + ":" + s.id;
   const [draft, save] = useState<Data>(
     () =>
-      JSON.parse(localStorage.getItem(storage) || "null") ||
+      readDraft<Data>(storage, "localStorage") ||
       Object.fromEntries(
         Object.entries<number>(s.report.facts || {}).map(([k, v]) => [
           k,
@@ -300,6 +310,7 @@ function Shift({ s, manager, locked, user }: any) {
         ]),
       ),
   );
+  const [draftError, setDraftError] = useState(false);
   const [selection, show] = useState<{
       method?: string;
       trip?: number;
@@ -476,7 +487,7 @@ function Shift({ s, manager, locked, user }: any) {
                   on={(v: string) => {
                     const x = { ...draft, [k]: v };
                     save(x);
-                    localStorage.setItem(storage, JSON.stringify(x));
+                    setDraftError(!writeDraft(storage, x, "localStorage"));
                   }}
                 />
                 <small>
@@ -488,6 +499,12 @@ function Shift({ s, manager, locked, user }: any) {
             )}
           </div>
         ))}
+        {draftError && (
+          <p role="alert">
+            Суммы доступны только на этом экране. Не закрывайте страницу до
+            сверки.
+          </p>
+        )}
         <small>
           Сверьте кассу и отчёт терминала вручную. Начислено за посадки ·{" "}
           {rub(current.charged)}
@@ -550,7 +567,8 @@ function Shift({ s, manager, locked, user }: any) {
                               .join("\n"),
                         },
                         () => {
-                          localStorage.removeItem(storage);
+                          writeDraft(storage, null, "localStorage");
+                          setDraftError(false);
                           window.scrollTo(0, 0);
                         },
                       )
