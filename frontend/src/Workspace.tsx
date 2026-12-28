@@ -1,3 +1,4 @@
+import { CurrentTrip } from "./CurrentTrip";
 import {
   useContext,
   useState,
@@ -562,6 +563,7 @@ export function Workspace() {
       )}
       {section === "profile" && (
         <>
+          <CurrentTrip />
           <Link
             className="work-link"
             to={url("personal")}

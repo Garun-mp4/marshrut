@@ -1,0 +1,211 @@
+.person-panel {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.person-head h2,
+.person-head .plain {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.row.person-head {
+  flex-wrap: wrap;
+  gap: 0 6px;
+}
+.person-head h2 {
+  scroll-margin-top: 20px;
+  outline: none;
+}
+.person-head h2 svg {
+  color: var(--blue);
+}
+.person-head button.plain {
+  min-height: 44px;
+  font-size: 14px;
+  padding-inline: 0;
+}
+.person-seats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.person-seats button {
+  padding: 8px 14px;
+  color: var(--blue);
+  background: #eaf3ff;
+}
+.person-seats [aria-pressed="true"] {
+  background: var(--cta);
+  color: white;
+}
+.person-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 14px 12px;
+}
+.person-name,
+.person-number {
+  grid-column: 1/-1;
+}
+.person-switch {
+  padding: 0;
+  border: none;
+  margin: 0;
+  min-width: 0;
+}
+.person-switch legend,
+.person-field {
+  font-size: 14px;
+  color: var(--gray);
+  line-height: 1.35;
+}
+.person-switch legend {
+  margin-bottom: 6px;
+  padding: 0;
+}
+.person-switch > div {
+  display: flex;
+  border-radius: 14px;
+  background: #f0f1f5;
+  padding: 3px;
+  gap: 3px;
+  flex-wrap: wrap;
+}
+.person-switch label {
+  flex: 1 0 auto;
+  display: block;
+  position: relative;
+  cursor: pointer;
+  max-width: 100%;
+}
+.person-switch input {
+  position: absolute;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  inset: 0;
+  cursor: pointer;
+  margin: 0;
+}
+.person-switch span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  border-radius: 11px;
+  padding-inline: 10px;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 500;
+}
+.person-switch input:checked + span {
+  background: white;
+  color: var(--blue);
+  box-shadow: 0 1px 5px #19203d26;
+  font-weight: 600;
+}
+.person-switch input:focus-visible + span {
+  outline: 2px solid var(--blue);
+}
+.person-panel .tick {
+  min-height: 44px;
+  font-size: 15px;
+}
+.person-field input,
+.person-field select {
+  height: 50px;
+  font-size: 16px;
+  padding-inline: 12px;
+  background: #fafafc;
+  border-color: #dfe1e8;
+}
+.person-field input:focus,
+.person-field select:focus {
+  background: white;
+  outline: 2px solid var(--blue);
+  outline-offset: 0;
+}
+.person-panel [aria-invalid="true"]:not([type="radio"]),
+.person-switch div:has([aria-invalid="true"]) {
+  outline: 1.5px solid #b42a17;
+}
+.person-panel small[id^="error-"] {
+  color: #a12512;
+  font-size: 13px;
+}
+.person-next {
+  font-size: 16px;
+  min-height: 48px;
+}
+@media (max-width: 600px) {
+  .checkout .person-panel {
+    padding-block: 12px;
+    gap: 10px;
+  }
+  .person-fields {
+    gap: 10px;
+  }
+  .person-fields:has(.person-type option:nth-child(2):checked)
+    :is(.person-country, .person-type) {
+    grid-column: 1/-1;
+  }
+  .person-panel .tick {
+    font-size: 14px;
+  }
+  .person-field input,
+  .person-field select {
+    padding-inline: 9px;
+  }
+  .person-switch legend,
+  .person-field {
+    font-size: 13px;
+  }
+  .person-head h2 {
+    font-size: 19px;
+  }
+  .person-head button.plain {
+    font-size: 13px;
+  }
+  .person-panel > .person-switch legend {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .checkout-trip:has(.hold-time) {
+    padding-block: 12px;
+  }
+  .checkout-trip:has(.hold-time) .checkout-when {
+    margin-top: 8px;
+  }
+  .checkout-trip:has(.hold-time) .checkout-fare {
+    margin-top: 2px;
+    padding-top: 8px;
+  }
+  .checkout-trip .hold-time {
+    margin-top: 10px;
+    padding-block: 7px;
+  }
+}
+@media (max-width: 370px) {
+  .person-head svg {
+    display: none;
+  }
+  .person-head h2 {
+    font-size: 17px;
+  }
+  .person-switch span {
+    font-size: 14px;
+  }
+  .person-field input,
+  .person-field select {
+    padding-inline: 7px;
+  }
+}
+@media (max-width: 450px) {
+  .person-panel:has(.person-seats) .person-head svg {
+    display: none;
+  }
+}

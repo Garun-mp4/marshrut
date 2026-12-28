@@ -253,6 +253,13 @@ def query(path, d, u):
         )
         if path != "orders":
             return card(qs.get(pk=path.split("/")[1]), u)
+        if d.get("active") == "1":
+            # Delays can shift a trip by up to 24 hours. Include candidates
+            # even if a more recent booking pushed them out of the history.
+            qs = qs.filter(
+                status="confirmed", trip__end__gte=now() - timedelta(days=1)
+            ).exclude(trip__state__phase="done")
+            return [card(o, u) for o in qs]
         return [card(o, u) for o in qs.exclude(status="expired")[:40]]
     if path == "personal":
         return dict(

@@ -26,6 +26,8 @@ import {
   Check,
 } from "lucide-react";
 import { Baggage, Sheet, TripDetails, CheckoutTrip } from "./TripDetails";
+import { PassengerForm } from "./PassengerForm";
+import { initialisePeople } from "./traveller";
 import { PassengerDriver } from "./DriverCard";
 import { type Data, db } from "./net";
 import {
@@ -46,8 +48,6 @@ import {
   date,
   stamp,
   TripName,
-  Identity,
-  blank,
   phase,
 } from "./ui";
 import { criteria, plural } from "./profileTools";
@@ -517,8 +517,7 @@ function Booking({ items }: { items: Data[] }) {
     bus = t.bus;
   const edit = (index: number, x: Data) =>
     set(chosen.map((s, i) => (i === index ? { ...s, ...x } : s)));
-  const person = (index: number, x: Data) =>
-    P(people.map((s, i) => (i === index ? { ...s, ...x } : s)));
+
   const fare = (s: Data) =>
     t.price + bus.bagPrice * ((s.bags || 0) + 2 * (s.large || 0));
   const total = chosen.reduce((v, s) => v + fare(s), 0);
@@ -619,15 +618,7 @@ function Booking({ items }: { items: Data[] }) {
       },
       (x) => {
         H(x);
-        P(
-          chosen.map((s, i) => ({
-            ...blank,
-            ...(!i ? u.profile : {}),
-            self: !i,
-            ...people.find((p) => p.seat === s.seat),
-            seat: s.seat,
-          })),
-        );
+        P(initialisePeople(chosen, people, u.profile));
         T(Math.max(0, Math.floor((Date.parse(x.expires) - Date.now()) / 1000)));
         scrollTo(0, 0);
       },
@@ -907,140 +898,54 @@ function Booking({ items }: { items: Data[] }) {
           ) : !seconds ? (
             <button onClick={back}>Проверить места заново</button>
           ) : (
-            <>
-              {people.map((p, i) => (
-                <section className="stack panel" key={p.seat}>
-                  <h3>Место № {p.seat}</h3>
-                  <TravellerChoice
-                    passenger={p}
-                    invites={grants.data?.grants || []}
-                    onChange={(next) =>
-                      P(people.map((old, j) => (i === j ? next : old)))
-                    }
-                  />
-                  {!p.token && (
-                    <>
-                      <Identity p={p} set={(x: Data) => person(i, x)} />
-                      {p.self ? (
-                        <Tick
-                          value={p.save}
-                          on={(v: boolean) => person(i, { save: v })}
-                        >
-                          Сохранить мои данные в профиле
-                        </Tick>
-                      ) : (
-                        <Tick
-                          value={p.consent}
-                          on={(v: boolean) => person(i, { consent: v })}
-                        >
-                          Я получил разрешение или представляю ребёнка
-                        </Tick>
-                      )}
-                    </>
-                  )}
-                </section>
-              ))}
-              <section className="panel stack checkout-summary">
-                <h2>Проверьте заказ</h2>
-                {chosen.map((s, i) => (
-                  <div className="row" key={s.seat}>
-                    <div>
-                      <b>
-                        № {s.seat} ·{" "}
-                        {people[i].token
-                          ? "Попутчик по приглашению"
-                          : people[i].name || "Пассажир"}
-                      </b>
-                      <small>
-                        {[
-                          s.hand && "Ручная кладь",
-                          s.bags > 0 && "до 10 кг × " + s.bags,
-                          s.large > 0 && "до 20 кг × " + s.large,
-                        ]
-                          .filter(Boolean)
-                          .join(" · ") || "Без багажа"}
-                      </small>
-                    </div>
-                    <b>{rub(fare(s))}</b>
+            <PassengerForm
+              people={people}
+              setPeople={P}
+              invites={grants.data?.grants || []}
+              busy={a.busy}
+              onBook={() =>
+                a.run(
+                  "orders",
+                  { trip: t.id, order: hold.id, people },
+                  (x) => nav("/app/orders/" + x.id, { replace: true }),
+                  "",
+                )
+              }
+            >
+              <h2>Проверьте заказ</h2>
+              {chosen.map((s, i) => (
+                <div className="row" key={s.seat}>
+                  <div>
+                    <b>
+                      № {s.seat} ·{" "}
+                      {people[i].token
+                        ? "Попутчик по приглашению"
+                        : people[i].name || "Пассажир"}
+                    </b>
+                    <small>
+                      {[
+                        s.hand && "Ручная кладь",
+                        s.bags > 0 && "до 10 кг × " + s.bags,
+                        s.large > 0 && "до 20 кг × " + s.large,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ") || "Без багажа"}
+                    </small>
                   </div>
-                ))}
-                <div className="row">
-                  <b>При посадке</b>
-                  <h2>{rub(hold.total)}</h2>
+                  <b>{rub(fare(s))}</b>
                 </div>
-                {terms}
-                {a.feedback}
-                <button
-                  disabled={a.busy}
-                  onClick={() =>
-                    a.run(
-                      "orders",
-                      { trip: t.id, order: hold.id, people },
-                      (x) => nav("/app/orders/" + x.id, { replace: true }),
-                      "",
-                    )
-                  }
-                >
-                  Забронировать
-                </button>
-              </section>
-            </>
+              ))}
+              <div className="row">
+                <b>При посадке</b>
+                <h2>{rub(hold.total)}</h2>
+              </div>
+              {terms}
+              {a.feedback}
+            </PassengerForm>
           )}
         </div>
       )}
     </div>
-  );
-}
-function TravellerChoice({
-  passenger,
-  invites,
-  onChange,
-}: {
-  passenger: Data;
-  invites: Data[];
-  onChange: (next: Data) => void;
-}) {
-  const user = useContext(Session);
-  // Only the active passenger's data goes into the order.
-  const drafts = useRef<{ me?: Data; other?: Data }>({});
-  const current = passenger.token || (passenger.self ? "me" : "other");
-  const choices = [
-    ["me", "Я"],
-    ["other", "Другой пассажир"],
-    ...invites
-      .filter((g) => g.ready)
-      .map((g) => [g.token, "По приглашению · " + g.token.slice(-4)]),
-  ];
-  function choose(value: string) {
-    if (!passenger.token)
-      drafts.current[passenger.self ? "me" : "other"] = passenger;
-    const seat = passenger.seat;
-    if (value === "me")
-      onChange(
-        drafts.current.me ?? { ...blank, ...user.profile, seat, self: true },
-      );
-    else if (value === "other")
-      onChange(drafts.current.other ?? { ...blank, seat, self: false });
-    else onChange({ seat, token: value, self: false });
-  }
-  return (
-    <fieldset className="traveller-choice">
-      <legend>Кто едет</legend>
-      <div>
-        {choices.map(([value, label]) => (
-          <label key={value}>
-            <input
-              type="radio"
-              name={"traveller-" + passenger.seat}
-              value={value}
-              checked={value === current}
-              onChange={() => choose(value)}
-            />
-            {label}
-          </label>
-        ))}
-      </div>
-    </fieldset>
   );
 }
 
@@ -1084,9 +989,16 @@ export function Orders() {
   if (!x) return <Wait q={q} />;
   return (
     <div className="narrow">
-      <Title back={id ? "/app/orders" : "/app"}>
-        {id ? "Ваша поездка" : "Мои поездки"}
-      </Title>
+      {id ? (
+        <div className="heading">
+          <Link className="all-trips" to="/app/orders">
+            <ChevronLeft size={17} /> Все поездки
+          </Link>
+          <h1>Мои поездки</h1>
+        </div>
+      ) : (
+        <Title back="/app">Мои поездки</Title>
+      )}
       {!q.data && copy && <p>Копия · {stamp(copy.at)}</p>}
       {id ? (
         <Card key={x.id} o={x} />
@@ -1128,7 +1040,7 @@ function Card({ o }: any) {
       0,
     );
   return (
-    <div className="panel stack">
+    <div className="panel stack" role="region" aria-label="Детали поездки">
       <div className="success">
         <Check /> {states[o.status]}
       </div>
@@ -1235,6 +1147,12 @@ function Participant({ o, p }: any) {
         </h3>
         <b title="Код пассажира">{p.code}</b>
       </div>
+      {p.ticket && (
+        <b>
+          Билет перевозчика · {p.ticket}
+          {p.cancelled ? " · возвращён" : ""}
+        </b>
+      )}
       <small>
         {p.units
           ? "Багаж · " + p.bags + " обычных, " + p.large + " больших"
@@ -1341,12 +1259,6 @@ function Participant({ o, p }: any) {
         >
           Дать доступ попутчику
         </button>
-      )}
-      {p.ticket && (
-        <p>
-          Билет перевозчика · {p.ticket}
-          {p.cancelled ? " · возвращён" : ""}
-        </p>
       )}
       {p.mine && p.board && !p.survey && (
         <Field

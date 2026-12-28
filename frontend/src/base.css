@@ -899,6 +899,30 @@ details[open] summary {
   outline: 1px solid var(--blue);
   text-decoration: none;
 }
+.all-trips,
+.current-trip span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--blue);
+  font-weight: 600;
+}
+.all-trips {
+  min-height: 44px;
+}
+.current-trip.ticket {
+  margin-bottom: 0;
+  gap: 10px;
+  background: linear-gradient(110deg, #fff 35%, #edf6ff);
+  border: 1px solid #d5e8ff;
+}
+.current-trip .row {
+  border-top: 1px dashed #bdcfe5;
+  padding-top: 14px;
+  margin-top: 6px;
+  flex-wrap: wrap;
+  font-size: 15px;
+}
 .success {
   display: flex;
   align-items: center;
@@ -1213,7 +1237,13 @@ details[open] summary {
 }
 @media (max-width: 820px) {
   .appbar .wrap {
-    gap: 6px;
+    gap: 10px;
+  }
+  .appbar .brand {
+    flex-shrink: 0;
+  }
+  .appbar .account {
+    line-height: 44px;
   }
 }
 html:has(.landing) {

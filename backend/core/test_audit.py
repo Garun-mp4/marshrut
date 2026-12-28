@@ -37,6 +37,19 @@ def test_group_order_stable_after_update(env):
         ]
 
 
+def test_profile_order_beyond_history_limit(env):
+    t, other, *_, u = env
+    active = book(t, u)
+    Order.objects.bulk_create(
+        [Order(trip=t, buyer=u, status="cancelled") for _ in range(40)]
+    )
+    assert [o["id"] for o in query("orders", {"active": "1"}, u)] == [active["id"]]
+    assert not query("orders", {"active": "1"}, other)
+    t.state["phase"] = "done"
+    t.save(update_fields=["state"])
+    assert not query("orders", {"active": "1"}, u)
+
+
 def test_exit_after_close(env):
     t, _, m, *_, u = env
     sid = boarded(t, m, u, 1)

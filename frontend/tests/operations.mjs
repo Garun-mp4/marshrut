@@ -100,6 +100,7 @@ try {
   await guest.getByRole("button", { name: "Готово", exact: true }).click();
   await click(guest, "Продолжить");
   await guest.getByText("Заполнить пример").first().click();
+  await guest.getByRole("button", { name: /^Далее · место/ }).click();
   await guest.getByText("Заполнить пример").last().click();
   await guest.getByText("Я получил разрешение", { exact: false }).click();
   assert.equal(await guest.locator(".checkout-summary .row").count(), 3);

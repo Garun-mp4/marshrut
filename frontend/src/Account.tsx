@@ -12,6 +12,7 @@ import {
   logout,
 } from "./ui";
 import { type Data, device } from "./net";
+import { CurrentTrip } from "./CurrentTrip";
 export function Account({ mode }: any) {
   const u = useContext(Session),
     a = useAction(),
@@ -30,6 +31,7 @@ export function Account({ mode }: any) {
             ? "Приглашение"
             : "Мой профиль"}
       </Title>
+      {mode === "profile" && <CurrentTrip />}
       <div className="panel stack">
         <h2>{u.name}</h2>
         {u.roles?.map((r: Data) => (

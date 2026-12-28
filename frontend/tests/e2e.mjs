@@ -97,6 +97,16 @@ try {
     await form.locator(".demo-code strong").innerText(),
   );
   await click(p, "Войти и продолжить");
+  await click(p, "Забронировать");
+  await p.getByText("Укажите фамилию и имя").waitFor();
+  assert(
+    await p
+      .getByLabel(/Фамилия/)
+      .evaluate((el) => el === document.activeElement),
+  );
+  const birth = p.getByLabel("Дата рождения");
+  await birth.pressSequentially("29022000");
+  assert.equal(await birth.inputValue(), "29.02.2000");
   await click(p, "Заполнить пример");
   await p.getByRole("radio", { name: "Другой пассажир" }).check();
   assert.equal(await p.getByLabel(/Фамилия/).inputValue(), "");
@@ -123,8 +133,30 @@ try {
     .getByText(/Руслан Примеров/)
     .first()
     .waitFor();
+  const booked = p.waitForResponse(
+    (r) =>
+      r.url().endsWith("/orders") && r.request().method() === "POST" && r.ok(),
+  );
   await click(p, "Забронировать");
+  const confirmation = await (await booked).json();
+  const ticketPath = "/app/orders/" + confirmation.id;
   await p.getByText("Бронь подтверждена", { exact: true }).waitFor();
+  assert.equal(new URL(p.url()).pathname, ticketPath);
+  await p.getByRole("heading", { name: "Мои поездки" }).waitFor();
+  assert.equal(
+    await p.locator('.appbar nav a[aria-current="page"]').textContent(),
+    "Мои поездки",
+  );
+  await p.locator(".appbar .account").click();
+  const current = p.locator(".current-trip");
+  assert.equal(await current.getAttribute("href"), ticketPath);
+  await current.click();
+  await p.getByText("Бронь подтверждена", { exact: true }).waitFor();
+  assert.equal(new URL(p.url()).pathname, ticketPath);
+  assert.equal(
+    await p.locator(".code strong").textContent(),
+    confirmation.code,
+  );
   const code = await p.locator(".inset .row b").first().innerText();
   await shot(p, "ticket", 844);
   console.log("order OK");
@@ -298,7 +330,10 @@ try {
   await click(p, "Выбрать рядом");
   await click(p, "Продолжить");
   await p.getByText("Заполнить пример").first().click();
+  await p.getByRole("button", { name: /^Далее · место/ }).click();
   await p.getByText("Заполнить пример").last().click();
+  await click(p, "Забронировать");
+  await p.getByText("Подтвердите право оформить билет").waitFor();
   await p.getByText("Я получил разрешение", { exact: false }).click();
   await p
     .locator(".checkout-summary")

@@ -204,7 +204,10 @@ export interface paths {
         };
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    /** @description Для профиля выбрать подтверждённые брони на незавершённые рейсы с учётом возможной задержки, без ограничения истории в 40 записей. */
+                    active?: "1";
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
