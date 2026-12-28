@@ -3,7 +3,11 @@ import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import sharp from "sharp";
 const b = await chromium.launch();
-const base = "http://localhost:5173";
+const base = process.env.MR_BASE;
+assert(
+  /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(base) &&
+    !base.endsWith(":5173"),
+);
 mkdirSync("../docs/screens", { recursive: true });
 const shot = async (p, id, height = 0) => {
   await p.evaluate(() => document.fonts.ready);
@@ -60,13 +64,19 @@ try {
   let p = await page(process.argv.includes("landing") ? "/" : "/app");
   if (process.argv.includes("landing"))
     await p.locator(".localnav").getByText("Найти рейс").click();
-  await click(p, "Завтра");
+  const offset = Number(process.env.MR_E2E_OFFSET || 1);
+  const date = new Date(Date.now() + 4 * 3600000 + offset * 86400000)
+    .toISOString()
+    .slice(0, 10);
+  if (offset === 1) await click(p, "Завтра");
+  else await p.getByLabel("Дата отправления").fill(date);
   await p.locator(".result").first().waitFor();
   await shot(p, "search");
   await click(p, "Выбрать места");
   await p.getByRole("button", { name: /Место 7,/ }).click();
   await p.getByRole("combobox", { name: "Чемодан" }).selectOption("1");
   await p.mouse.move(0, 0);
+  const tripId = new URL(p.url()).pathname.split("/").at(-1);
   await shot(p, "cabin", 844);
   await click(p, "Продолжить");
   await login(p, 0);
@@ -77,11 +87,11 @@ try {
   assert.equal(await p.getByLabel(/Фамилия/).inputValue(), "Руслан Примеров");
   await click(p, "Проверить заказ");
   await click(p, "Забронировать");
-  await p.getByText("Бронь подтверждена").waitFor();
+  await p.getByText("Бронь подтверждена", { exact: true }).waitFor();
   const code = await p.locator(".inset .row b").first().innerText();
   await shot(p, "ticket", 844);
   console.log("order OK");
-  const driver = await page("/app/driver/4");
+  const driver = await page("/app/driver/" + tripId);
   await login(driver, 2);
   await driver.getByText(code, { exact: false }).first().waitFor();
   await shot(driver, "driver");
@@ -95,19 +105,18 @@ try {
     .toFile("public/media/driver.webp");
   const disp = await page("/app/company/1", 1440);
   await login(disp, 3);
-  const day = await disp.getByLabel("Календарь").inputValue();
-  await disp
-    .getByLabel("Календарь")
-    .fill(new Date(Date.parse(day) + 86400000).toISOString().slice(0, 10));
+  await disp.getByLabel("Календарь").fill(date);
   await disp.getByText(code, { exact: false }).first().waitFor();
   await shot(disp, "dispatch");
   console.log("same code OK");
+  const panels = {};
   for (const [role, path, width, title] of [
     [4, "company/1", 820, "Автопарк"],
     [5, "admin", 1280, "Перевозчики"],
   ]) {
     const q = await page("/app/" + path, width);
     await login(q, role);
+    panels[role] = q;
     await click(q, title);
     await shot(q, role === 4 ? "fleet" : "admin");
   }
@@ -144,7 +153,26 @@ try {
     .first()
     .waitFor();
   await shot(offline, "offline");
+  // Deliver the payment to Django, then lose the HTTP response and retry.
+  let lost = false;
+  await ctx.route("**/api/v1/sync", async (route) => {
+    if (!lost && route.request().postDataJSON().kind === "paid") {
+      const response = await route.fetch();
+      assert.equal(response.status(), 200);
+      lost = true;
+      return route.abort("connectionreset");
+    }
+    await route.continue();
+  });
+  const loss = offline.waitForEvent(
+    "requestfailed",
+    (req) => req.url().endsWith("/sync") && req.postDataJSON().kind === "paid",
+  );
   await ctx.setOffline(false);
+  await loss;
+  assert(lost);
+  await offline.getByText("Синхронизировать", { exact: true }).click();
+  offline.setDefaultTimeout(12500);
   await offline
     .getByText(/Очередь пуста/)
     .first()
@@ -152,10 +180,78 @@ try {
   await person(offline)
     .getByText(/✓ Оплачено/)
     .waitFor();
-  console.log("offline OK");
+  const receipt = await (
+    await disp.request.get(base + "/api/v1/trips/" + tripId + "/manifest")
+  ).json();
+  assert.equal(
+    receipt.people.filter(
+      (x) => x.code === code && x.board && x.paid && x.fare === 160000,
+    ).length,
+    1,
+  );
+  console.log("offline OK, paid answer lost then replayed");
+  const order = await (
+    await p.request.get(
+      base + "/api/v1/orders/" + new URL(p.url()).pathname.split("/").at(-1),
+    )
+  ).json();
+  assert.equal(order.trip.id, Number(tripId));
+  assert.equal(order.people[0].code, code);
+  assert.equal(order.total, 160000);
+  await click(offline, "Закрыть посадку");
+  for (let i = 0; i < receipt.people.length - 1; i++) {
+    await click(offline, "Неявка");
+  }
+  await click(offline, "Выехал");
+  await click(offline, "Прибыл");
+  await person(offline).getByText("Вышел", { exact: true }).click();
+  await person(offline).getByText("Багаж выдан", { exact: true }).click();
+  await click(offline, "Закрыть посадку");
+  await click(offline, "Завершить рейс");
+  await offline
+    .getByText(/Завершён ·/)
+    .first()
+    .waitFor();
+  await p.reload();
+  await p.getByLabel("Уехали на своём месте?").selectOption("same");
+  await p
+    .getByText("Уехали на своём месте?", { exact: false })
+    .waitFor({ state: "detached" });
+  await p.getByLabel("Общая оценка").selectOption("5");
+  await p
+    .getByLabel("Отзыв", { exact: true })
+    .fill("Тестовая поездка с багажом");
+  await click(p, "Отправить отзыв");
+  await p.getByText("Спасибо за отзыв").waitFor();
+  const owner = panels[4],
+    admin = panels[5];
+  await click(owner, "Отзывы");
+  owner.setDefaultTimeout(12000);
+  const review = owner
+    .locator(".listitem")
+    .filter({ hasText: "Тестовая поездка с багажом" })
+    .first();
+  owner.once("dialog", (dialog) => dialog.accept("Спасибо за поездку"));
+  await review.getByRole("button", { name: "Ответить" }).click();
+  await review.getByText("Спасибо за поездку").waitFor();
+  await click(admin, "Отзывы");
+  admin.setDefaultTimeout(12000);
+  const moderation = admin
+    .locator(".listitem")
+    .filter({ hasText: "Спасибо за поездку" })
+    .first();
+  admin.once("dialog", (dialog) => dialog.accept("Проверено"));
+  await moderation.getByRole("button", { name: "Опубликовать" }).click();
+  await moderation.getByText(/Одобрен/).waitFor();
+  const stats = (
+    await (await owner.request.get(base + "/api/v1/company?id=1")).json()
+  ).stats;
+  assert.equal(stats.boarded, 0);
+  assert.equal(stats.reviews.length, 0);
+  console.log("journey ended, owner reply and moderation, demo excluded");
   last = p;
   await p.goto(base + "/app");
-  await click(p, "Завтра");
+  await p.getByLabel("Дата отправления").fill(date);
   await p.getByRole("combobox", { name: "Пассажиры" }).selectOption("2");
   await p.waitForFunction(() =>
     document.querySelector(".result a")?.href.includes("count=2"),
@@ -168,7 +264,7 @@ try {
   await p.getByText("Я получил разрешение", { exact: false }).click();
   await click(p, "Проверить заказ");
   await click(p, "Забронировать");
-  await p.getByText("Бронь подтверждена").waitFor();
+  await p.getByText("Бронь подтверждена", { exact: true }).waitFor();
   p.once("dialog", (d) => d.accept());
   await p.getByText("Отменить", { exact: true }).last().click();
   await p.getByText("Отменено", { exact: true }).first().waitFor();

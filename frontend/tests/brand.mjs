@@ -47,7 +47,7 @@ for (const engine of [chromium, webkit]) {
       viewport: { width: 320, height: 844 },
       colorScheme: "light",
     });
-    await page.goto("http://localhost:5173/");
+    await page.goto((process.env.MR_BASE || "http://localhost:5173") + "/");
     await page.locator("footer .brand").waitFor();
     await checkBrand(page, "light");
     await checkBrand(page, "dark");

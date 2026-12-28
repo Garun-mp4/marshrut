@@ -1,7 +1,7 @@
 // Read-only smoke test against the running demo. No orders or holds are created.
 import { chromium, webkit } from "playwright";
 import assert from "node:assert/strict";
-const base = "http://localhost:5173";
+const base = process.env.MR_BASE || "http://localhost:5173";
 const day = new Date(Date.now() + 28 * 3600000).toISOString().slice(0, 10);
 const query = new URLSearchParams({
   from: "Кизляр",

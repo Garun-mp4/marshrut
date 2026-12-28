@@ -2,7 +2,7 @@ import { chromium, webkit } from "playwright";
 import assert from "node:assert/strict";
 import sharp from "sharp";
 const b = await (process.argv.includes("webkit") ? webkit : chromium).launch();
-const url = "http://localhost:5173";
+const url = process.env.MR_BASE || "http://localhost:5173";
 try {
   for (const width of [1440, 820, 390, 320]) {
     const ctx = await b.newContext({
@@ -38,7 +38,16 @@ try {
       await p.locator("nav.open").waitFor();
       await p.getByLabel("Меню").click();
     }
-    await p.locator(".anchors a").first().click();
+    for (const id of ["ticket", "crew", "ride"]) {
+      await p.locator('.anchors a[href="#' + id + '"]').click();
+      await p.waitForFunction((id) => {
+        const top = document.getElementById(id).getBoundingClientRect().top;
+        const height = document
+          .querySelector(".localnav")
+          .getBoundingClientRect().height;
+        return location.hash === "#" + id && top >= height && top < height + 12;
+      }, id);
+    }
     if (width !== 320) await p.getByLabel("Пауза").click();
     await p.getByLabel("Далее").click();
     await p.waitForFunction(
@@ -85,6 +94,14 @@ try {
           .querySelectorAll(".playback button")[3]
           .getAttribute("aria-current") === "true",
     );
+    if (width === 320) {
+      await p.getByLabel("Воспроизвести").click();
+      await p.mouse.move(1, 1);
+      await p
+        .locator(".playback button:nth-child(2)[aria-current=true]")
+        .waitFor({ timeout: 11000 });
+      await p.getByLabel("Пауза").click();
+    }
     await p.evaluate(async () => {
       for (let i = 0; i < 100; i++) {
         scrollBy(0, 22);

@@ -35,7 +35,34 @@ def report(db):
  'seats',(SELECT md5(string_agg(concat_ws('|',trip_id,seat,span,active,order_id,fare,mass,state),',' order by id)) FROM core_seat),
  'status',(SELECT md5(string_agg(concat_ws('|',id,code,status),',' order by id)) FROM core_order),
  'constraint',(SELECT count(*) FROM pg_constraint WHERE conname='no_double_booking'))"""
-    return json.loads(pg("psql", "-At", "-U", "postgres", "-d", db, "-c", sql))
+    result = json.loads(pg("psql", "-At", "-U", "postgres", "-d", db, "-c", sql))
+    # Compare every column of every application row, without writing raw data to logs.
+    tables = (
+        pg(
+            "psql",
+            "-At",
+            "-U",
+            "postgres",
+            "-d",
+            db,
+            "-c",
+            "SELECT tablename FROM pg_tables WHERE schemaname='public' AND left(tablename,5)='core_' ORDER BY 1",
+        )
+        .decode()
+        .splitlines()
+    )
+    import re
+
+    if not tables or any(not re.fullmatch(r"core_[a-z_]+", name) for name in tables):
+        raise ValueError("Unexpected application schema")
+    query = " UNION ALL ".join(
+        f"SELECT '{name}',count(*),md5(string_agg(to_jsonb(r)::text,',' ORDER BY id)) FROM {name} r"
+        for name in tables
+    )
+    result["tables"] = pg(
+        "psql", "-v", "ON_ERROR_STOP=1", "-At", "-U", "postgres", "-d", db, "-c", query
+    )
+    return result
 
 
 start = perf_counter()
@@ -57,6 +84,13 @@ try:
     )
     after = report(target)
     assert before == after and after["constraint"] == 1 and after["active"] > 0
-    print("Restored", after, "seconds", round(perf_counter() - start, 2))
+    print(
+        "Compared",
+        len(after.pop("tables").splitlines()),
+        "tables. Restored",
+        after,
+        "seconds",
+        round(perf_counter() - start, 2),
+    )
 finally:
     pg("dropdb", "-U", "postgres", target)

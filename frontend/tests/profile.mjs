@@ -227,6 +227,7 @@ async function check(browser, width) {
   await back.click();
   assert.equal(await p.getByLabel("Госномер").inputValue(), "К222ТТ");
   await back.click();
+  await p.reload();
   await click("Продолжить настройку");
   assert.equal(await p.getByLabel("Госномер").inputValue(), "К222ТТ");
   await back.click();
@@ -242,7 +243,16 @@ async function check(browser, width) {
     .click();
   await vehicle.waitFor();
   await shot("booking");
-  await vehicle.click();
+  for (const accept of [false, true]) {
+    const prompt = p.waitForEvent("dialog");
+    const start = vehicle.click();
+    const dialog = await prompt;
+    assert.match(dialog.message(), /черновик/);
+    if (accept) await dialog.accept();
+    else await dialog.dismiss();
+    await start;
+    if (!accept) await vehicle.waitFor();
+  }
   await click("Изменить резерв");
   await p.locator(".builder").waitFor();
   await back.click();

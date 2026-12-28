@@ -2,7 +2,12 @@
 import { chromium, webkit } from "playwright";
 import { preview } from "vite";
 import assert from "node:assert/strict";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
+const busFile = {
+  name: "bus.webp",
+  mimeType: "image/webp",
+  buffer: readFileSync("public/media/bus480.webp"),
+};
 const port = Number(process.env.MR_TEST_API);
 assert(
   port > 8000 && port !== 8000,
@@ -59,7 +64,7 @@ try {
   for (let i = 0; i < 12; i++) await p.getByRole("slider").press("ArrowRight");
   await p.getByText("12 лет", { exact: true }).waitFor();
   await shot("setup");
-  await p.locator("input[type=file]").setInputFiles("public/media/bus480.webp");
+  await p.locator("input[type=file]").setInputFiles(busFile);
   await p.locator(".cropper[open]").waitFor();
   await click("Повернуть");
   await click("Сбросить");
@@ -98,7 +103,7 @@ try {
   await p.getByText("Crafter длинная база", { exact: false }).first().click();
   await p.getByLabel("Госномер").fill("К111ТТ");
   await p.getByLabel("USB").check();
-  await p.locator("input[type=file]").setInputFiles("public/media/bus480.webp");
+  await p.locator("input[type=file]").setInputFiles(busFile);
   await p.locator(".work-photo").waitFor();
   await click("Далее");
   await p.locator(".builder").scrollIntoViewIfNeeded();
@@ -129,7 +134,9 @@ try {
   await click("К тарифам");
   await click("К датам");
   const date = new Date(
-    Date.now() + (Number(process.env.DAY_OFFSET) || 11) * 86400000,
+    Date.now() +
+      4 * 3600000 +
+      (Number(process.env.DAY_OFFSET) || 11) * 86400000,
   )
     .toISOString()
     .slice(0, 10);
@@ -181,6 +188,7 @@ try {
   await p.goto(root + "/cab/garage");
   await p.getByText("Добавить автобус").click();
   await p.getByLabel("Марка").selectOption("Mercedes-Benz");
+  p.once("dialog", (dialog) => dialog.accept());
   await p.getByText("Sprinter длинный", { exact: false }).first().click();
   await p.getByLabel("Госномер").fill("К222ТТ");
   await click("Далее");

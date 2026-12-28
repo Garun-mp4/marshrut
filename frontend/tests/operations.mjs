@@ -2,7 +2,11 @@ import { chromium } from "playwright";
 import assert from "node:assert/strict";
 
 const b = await chromium.launch();
-const base = "http://localhost:5173";
+const base = process.env.MR_BASE;
+assert(
+  /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(base) &&
+    !base.endsWith(":5173"),
+);
 let current;
 const click = (p, t) => p.getByText(t, { exact: true }).first().click();
 async function login(role, path, width) {
@@ -15,23 +19,39 @@ async function login(role, path, width) {
   await click(p, "Получить код");
   const code = (await p.getByText(/Код в симуляторе/).innerText()).slice(-6);
   await p.getByLabel("Код из СМС").fill(code);
-  await p.getByLabel(/PIN/).fill("2718");
+  if (role) await p.getByLabel(/PIN/).fill("2718");
   await p.locator("form button").first().click();
   return p;
 }
 try {
   const p = await login(2, "company/1", 390);
   await click(p, "Автопарк");
-  await p.getByLabel("Модель и номер").fill("Демо · № 70");
-  p.once("dialog", (d) => d.accept("70"));
-  await p.locator(".editrow").nth(2).getByText("7", { exact: true }).click();
-  await click(p, "Сохранить новую машину");
-  await p.getByText("Сохранено").waitFor();
+  await click(p, "Добавить автобус");
+  await p
+    .getByText(/Crafter длинная база/)
+    .first()
+    .click();
+  await p.getByLabel("Госномер").fill("АУД70");
+  await click(p, "Далее");
+  await p.getByLabel("Место 7, ряд 3", { exact: true }).click();
+  await click(p, "2 + 2");
+  await p.getByLabel("Место 10, ряд 3", { exact: true }).waitFor();
+  for (let i = 0; i < 4; i++) await click(p, "Далее");
+  await click(p, "Сохранить версию");
+  await p.getByText(/Версия № .* сохранена/).waitFor();
   await p.getByRole("button", { name: "Расписание", exact: true }).click();
-  const day = new Date(Date.now() + 11 * 86400000).toISOString().slice(0, 10);
+  const day = new Date(
+    Date.now() + 4 * 3600000 + Number(process.env.MR_DAY || 11) * 86400000,
+  )
+    .toISOString()
+    .slice(0, 10);
   await p.getByLabel("Дата", { exact: true }).fill(day);
   const v = p.getByRole("combobox", { name: "Автобус" });
-  const last = await v.locator("option").last().getAttribute("value");
+  const last = await v
+    .locator("option")
+    .filter({ hasText: "АУД70" })
+    .last()
+    .getAttribute("value");
   await v.selectOption(last);
   await p
     .getByRole("combobox", { name: "Водитель" })
@@ -42,20 +62,78 @@ try {
   const q = await login(3, "company/1", 1440);
   await q.getByLabel("Календарь").fill(day);
   await click(q, "Бронь по звонку");
-  await q.getByRole("button", { name: /Место 70,/ }).click();
+  await q.getByRole("button", { name: /Место 10,/ }).click();
   await q.getByLabel("Имя", { exact: true }).fill("Тест");
   await q
     .getByText(/Забронировать ·/)
     .first()
     .click();
-  await q.locator(".person").first().waitFor();
+  await q.locator(".person").first().waitFor({ state: "attached" });
   const trip = await q.locator(".driver h2+small").first().innerText();
   const r = await b.newPage({ viewport: { width: 360, height: 800 } });
   await r.goto(base + "/app/trip/" + trip.replace(/\D/g, ""));
-  const seat = r.getByRole("button", { name: /Место 70,/ });
+  const seat = r.getByRole("button", { name: /Место 10,/ });
   await seat.waitFor();
   assert(await seat.isDisabled());
+  const info = await (
+    await r.request.get(
+      base + "/api/v1/trips/" + trip.replace(/\D/g, "") + "/availability",
+    )
+  ).json();
+  assert.deepEqual(info.items[0].bus.rows[2], [7, 8, -1, 9, 10]);
+  assert.equal(info.items[0].taken["10"], "taken");
   console.log("phone order visible on public plan");
+  const id = trip.replace(/\D/g, "");
+  const guest = await login(0, "profile", 390);
+  await guest
+    .getByText("Выйти", { exact: true })
+    .first()
+    .waitFor({ state: "attached" });
+  await guest.goto(base + "/app/trip/" + id + "?pair=0-1&count=2");
+  await click(guest, "Выбрать рядом");
+  await guest
+    .getByRole("combobox", { name: "Чемодан" })
+    .first()
+    .selectOption("1");
+  await click(guest, "Удержать на 5 минут");
+  await guest.getByText("Заполнить пример").first().click();
+  await guest.getByText("Заполнить пример").last().click();
+  await guest.getByText("Я получил разрешение", { exact: false }).click();
+  await click(guest, "Проверить заказ");
+  await click(guest, "Забронировать");
+  await guest.getByText("Бронь подтверждена", { exact: true }).waitFor();
+  const orderPath =
+    base + "/api/v1/orders/" + new URL(guest.url()).pathname.split("/").at(-1);
+  const group = await (await guest.request.get(orderPath)).json();
+  assert.equal(group.total, info.items[0].price * 2 + 15000);
+  assert.deepEqual(
+    group.people.map((s) => s.seat),
+    [1, 2],
+  );
+  const manifest = async () =>
+    (await q.request.get(base + "/api/v1/trips/" + id + "/manifest")).json();
+  const list = await manifest();
+  assert.deepEqual(list.bus.rows, info.items[0].bus.rows);
+  assert.equal(list.people.length, 3);
+  assert.equal(
+    list.people.filter((s) => s.seat !== 10).reduce((a, s) => a + s.fare, 0),
+    group.total,
+  );
+  guest.once("dialog", (d) => d.accept());
+  await guest.getByText("Отменить", { exact: true }).last().click();
+  await guest.getByText("Отменено", { exact: true }).first().waitFor();
+  assert.equal(
+    (await guest.request.get(orderPath).then((r) => r.json())).total,
+    group.total - info.items[0].price,
+  );
+  assert.deepEqual(
+    (await manifest()).people.map((s) => s.seat),
+    [1, 10],
+  );
+  console.log("same bus: group with bag, fares, partial cancellation OK");
+  await q.reload();
+  await q.getByLabel("Календарь").fill(day);
+  await q.getByText(group.people[0].code, { exact: false }).first().waitFor();
   await q.getByLabel("Задержка, мин").fill("40");
   await click(q, "Сообщить пассажирам");
   await q.getByText("Сохранено").first().waitFor();
