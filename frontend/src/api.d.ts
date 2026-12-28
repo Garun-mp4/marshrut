@@ -4,6 +4,393 @@
  */
 
 export interface paths {
+    "/notices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Лента пассажира */
+        get: {
+            parameters: {
+                query?: {
+                    filter?: string;
+                    before?: number;
+                    id?: number;
+                    badge?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Успех */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            user?: number;
+                            unread?: number;
+                            more?: boolean;
+                            snapshot?: string;
+                            items?: {
+                                id?: number;
+                                at?: string;
+                                kind?: string;
+                                actionable?: boolean;
+                                resolution?: string;
+                                snapshot?: {
+                                    title?: string;
+                                    text?: string;
+                                    route?: string;
+                                    departure?: string;
+                                    zone?: string;
+                                    stop?: string;
+                                    destination?: string;
+                                    number?: number;
+                                    revision?: number | null;
+                                    request?: number;
+                                };
+                                read_at?: string | null;
+                                seat_id?: number | null;
+                                order_id?: string | null;
+                            }[];
+                        };
+                    };
+                };
+                /** @description Ошибка */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notices/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Прочитать одно сообщение или видимые на момент подтверждения */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    "X-CSRFToken": string;
+                    "Idempotency-Key": string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        id?: number;
+                        snapshot?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Успех */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            changed?: number;
+                        };
+                    };
+                };
+                /** @description Ошибка */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/waitlist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Заявки и персональные предложения */
+        get: {
+            parameters: {
+                query?: {
+                    id?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Успех */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            user?: number;
+                            now?: string;
+                            items?: {
+                                id?: number;
+                                trip?: number;
+                                state?: string;
+                                reason?: string;
+                                offer?: {
+                                    until?: string;
+                                    total?: number;
+                                    state?: string;
+                                    id?: string;
+                                    status?: string;
+                                    items?: {
+                                        seat?: number;
+                                        bags?: number;
+                                        large?: number;
+                                    }[];
+                                    numbers?: number[];
+                                    prices?: number[];
+                                };
+                                estimate?: number;
+                                stop?: string;
+                                destination?: string;
+                                zone?: string;
+                                departure?: string;
+                                route?: string;
+                                created?: string;
+                                a?: number;
+                                b?: number;
+                                count?: number;
+                                together?: boolean;
+                                bags?: number;
+                                large?: number;
+                            }[];
+                        };
+                    };
+                };
+                /** @description Ошибка */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Записаться, заменить заявку или отказаться */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    "X-CSRFToken": string;
+                    "Idempotency-Key": string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        action?: string;
+                        id?: number;
+                        trip?: number;
+                        a?: number;
+                        b?: number;
+                        count?: number;
+                        together?: boolean;
+                        bags?: number;
+                        large?: number;
+                        estimate?: number;
+                        rev?: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description Успех */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            id?: number;
+                        };
+                    };
+                };
+                /** @description Ошибка */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/shifts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Смены и расшифровка в копейках */
+        get: {
+            parameters: {
+                query: {
+                    carrier: number;
+                    id?: number;
+                    /** @description Только смены текущего водителя */
+                    mine?: 1;
+                };
+                header?: {
+                    "X-Manifest-Device"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Успех */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            user?: number;
+                            items?: {
+                                id?: number;
+                                status?: string;
+                                driver?: string;
+                                started?: string;
+                                closed?: string | null;
+                                report?: components["schemas"]["ShiftReport"];
+                                current?: components["schemas"]["ShiftTotals"];
+                                version?: string;
+                                driverId?: number;
+                                carrier?: number;
+                                by?: number | null;
+                            }[];
+                        };
+                    };
+                };
+                /** @description Ошибка */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Сверить, передать на проверку, закрыть или провести корректировку */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    "X-CSRFToken": string;
+                    "Idempotency-Key": string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        action?: "approve" | "close" | "submit" | "refund" | "correct" | "void" | "collect";
+                        id?: number;
+                        version?: string;
+                        facts?: {
+                            [key: string]: number;
+                        };
+                        reason?: string;
+                        charge?: number;
+                        amount?: number;
+                        method?: string;
+                        device?: string;
+                        chargeVersion?: number;
+                        synced?: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description Успех */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            id?: number;
+                        };
+                    };
+                };
+                /** @description Ошибка */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me": {
         parameters: {
             query?: never;
@@ -60,6 +447,8 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
+                    /** @description Включить отдельный список недоступных выездов */
+                    includeFull?: 1;
                     from?: string;
                     to?: string;
                     date?: string;
@@ -159,9 +548,12 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
+                    driver?: number;
                     device?: string;
                 };
-                header?: never;
+                header?: {
+                    "X-Manifest-Device"?: string;
+                };
                 path: {
                     id: string;
                 };
@@ -257,6 +649,8 @@ export interface paths {
                         people: {
                             [key: string]: unknown;
                         }[];
+                        rev?: number;
+                        total?: number;
                     } & {
                         [key: string]: unknown;
                     };
@@ -2559,6 +2953,9 @@ export interface paths {
             requestBody?: {
                 content: {
                     "application/json": {
+                        rev?: number;
+                        cancelBookings?: boolean;
+                    } & {
                         [key: string]: unknown;
                     };
                 };
@@ -3971,16 +4368,116 @@ export interface components {
                 [key: string]: string;
             };
             price?: number;
+            free?: number;
+            space?: number;
+            error?: string | null;
         } & {
             [key: string]: unknown;
         };
+        ShiftTotals: {
+            trips?: components["schemas"]["ShiftTrip"][];
+            charged?: number;
+            unpaid?: number;
+            pending?: number;
+            dispute?: number;
+            net?: number;
+            money?: {
+                [key: string]: {
+                    received?: number;
+                    returned?: number;
+                    net?: number;
+                };
+            };
+        };
+        ShiftTrip: {
+            id?: number;
+            assignment?: number;
+            driver?: number;
+            date?: string;
+            route?: string;
+            rev?: number;
+            ended?: boolean;
+            handover?: boolean;
+            sameDevice?: boolean;
+            conflicts?: number[];
+            methods?: string[];
+            lines?: components["schemas"]["Charge"][];
+            charged?: number;
+            unpaid?: number;
+            pending?: number;
+            dispute?: number;
+            net?: number;
+            money?: {
+                [key: string]: {
+                    received?: number;
+                    returned?: number;
+                    net?: number;
+                };
+            };
+        };
+        Charge: {
+            id?: number;
+            seat?: number;
+            seatId?: number;
+            version?: number;
+            trip?: number;
+            order?: string;
+            source?: string;
+            bags?: number;
+            route?: string;
+            a?: number;
+            b?: number;
+            method?: string;
+            fare?: number;
+            balance?: number;
+            charged?: number;
+            unpaid?: number;
+            pending?: number;
+            dispute?: number;
+            state?: string;
+            moves?: components["schemas"]["Movement"][];
+        };
+        Movement: {
+            id?: number;
+            at?: string | null;
+            kind?: string;
+            method?: string;
+            amount?: number;
+            author?: number | null;
+            source?: string;
+            reason?: string;
+            detail?: {
+                [key: string]: unknown;
+            };
+        };
+        ShiftReport: {
+            current?: components["schemas"]["ShiftTotals"];
+            facts?: {
+                [key: string]: number;
+            };
+            delta?: {
+                [key: string]: number;
+            };
+            reason?: string;
+            at?: string;
+            by?: number;
+            previous?: components["schemas"]["ShiftReport"];
+        };
         Search: {
             items: components["schemas"]["Trip"][];
+            unavailable?: components["schemas"]["Trip"][];
             nearest?: string[];
         } & {
             [key: string]: unknown;
         };
         Manifest: {
+            methods?: string[];
+            demand?: {
+                a?: number;
+                b?: number;
+                requests?: number;
+                offers?: number;
+            }[];
             id: number;
             assignment: number;
             rev: number;
@@ -4033,6 +4530,10 @@ export interface components {
             [key: string]: unknown;
         };
         Sync: {
+            /** @description Способ оплаты из ведомости */
+            method?: string;
+            /** @description Сумма в копейках */
+            amount?: number;
             kind: string;
             index: number;
             device?: string;

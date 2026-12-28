@@ -10,6 +10,10 @@ import { Search, Trip, Orders } from "./Passenger";
 import { Account } from "./Account";
 import { DecisionProvider } from "./Decision";
 import "./base.css";
+import "./service.css";
+import { Waitlist } from "./Waitlist";
+import { Shifts } from "./Shifts";
+import { Notices } from "./Notices";
 const Landing = lazy(() => import("./Landing"));
 const client = new QueryClient();
 function App() {
@@ -28,7 +32,9 @@ function App() {
     return () => window.removeEventListener("storage", changed);
   }, []);
   const offline =
-    pathname.startsWith("/app/driver/") || pathname.startsWith("/app/orders");
+    pathname === "/app/shifts" ||
+    pathname.startsWith("/app/driver/") ||
+    pathname.startsWith("/app/orders");
   // Keep an already displayed offline screen mounted while /me reconnects.
   // Replacing its component would dismiss the user's open confirmation.
   const cachedPage = useRef("");
@@ -64,6 +70,30 @@ function App() {
             Учебные рейсы · используйте только вымышленные данные
           </div>
           <Routes>
+            <Route
+              path="/app/waitlist/:id?"
+              element={
+                <Gate>
+                  <Waitlist key={pathname + location.search} />
+                </Gate>
+              }
+            />
+            <Route
+              path="/app/shifts"
+              element={
+                <Gate cached={showCache}>
+                  <Shifts />
+                </Gate>
+              }
+            />
+            <Route
+              path="/app/notices"
+              element={
+                <Gate>
+                  <Notices />
+                </Gate>
+              }
+            />
             <Route
               path="/app/driver/cab/:section"
               element={

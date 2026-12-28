@@ -25,6 +25,7 @@ import {
   useData,
   Wait,
   time,
+  localDate,
   rub,
   Feedback,
   useAction,
@@ -207,7 +208,10 @@ export function Manifest({ id, dispatch = false }: any) {
         : s.city + " · " + s.address;
     const details = [
       [route, seat && "Место № " + seat].filter(Boolean).join(" · "),
-      p?.code && "Бронь " + p.code,
+      kind !== "paid" && p?.code && "Бронь " + p.code,
+      kind === "undo" &&
+        extra.field === "paid" &&
+        rub(p!.fare) + " · исправление без возврата денег",
       kind === "paid" && "К оплате · " + rub(p!.fare),
       phone && extra.name + " · " + extra.phone,
       phone && "Чемоданы · " + extra.items[0].bags + " · " + rub(extra.total),
@@ -227,6 +231,7 @@ export function Manifest({ id, dispatch = false }: any) {
       .filter(Boolean)
       .join("\n");
     const answer = await decide({
+      choices: kind === "paid" ? m.methods : undefined,
       input:
         kind === "undo"
           ? "Причина исправления"
@@ -235,13 +240,23 @@ export function Manifest({ id, dispatch = false }: any) {
             : undefined,
       title,
       accept,
-      message: "Рейс № " + id + " · " + time(s, st.delay) + " · " + s.city,
+      message:
+        "Рейс № " +
+        id +
+        " · " +
+        localDate(s, st.delay) +
+        " · " +
+        time(s, st.delay) +
+        " · " +
+        s.city,
       detail: details,
       danger:
         ["absent", "undo", "close"].includes(kind) ||
         (kind === "depart" && finalStop),
     });
     if (!answer) return;
+    if (kind === "paid" && m.methods)
+      extra = { ...extra, method: answer, amount: p!.fare };
     if (kind === "undo" || kind === "dispute")
       extra = { ...extra, reason: answer };
     if ((dispatch || direct) && !navigator.onLine) {

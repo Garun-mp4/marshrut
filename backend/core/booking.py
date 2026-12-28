@@ -27,6 +27,17 @@ def expire(t, city=None, all_holds=False):
             )
         ):
             o.trip = t
+            from .waitlist import end_hold
+
+            end_hold(
+                o,
+                "ended",
+                "Рейс отменён. Выберите другой выезд."
+                if t.state.get("cancel")
+                else "Время истекло. Запишитесь заново."
+                if o.expires <= now()
+                else "Изменились условия рейса. Проверьте выезд заново.",
+            )
             release(o, "expired")
             Event.objects.create(kind="expired", trip=t, carrier=t.carrier)
             message(t, "expired", order=o.id)
@@ -277,6 +288,21 @@ def finalize(t, u, d, receipt):
     )
     check(cost(t, a, b) == o.detail["price"], "Цена изменилась", "PRICE_CHANGED")
     if not receipt:
+        if o.detail.get("request"):
+            from .models import Proposal
+            from .waitlist import end_hold
+
+            proposal = Proposal.objects.get(
+                order=o, state="open", until__gt=now(), request__user=u
+            )
+            check(
+                proposal.detail["total"] == d.get("total") and d.get("rev") == t.rev,
+                "Рейс изменился. Проверьте предложение заново",
+                "VERSION_CONFLICT",
+            )
+            end_hold(
+                o, "accepted", "Оформление подтверждено. Проверьте статус в поездках."
+            )
         people = d["people"]
         check(len(people) == len(parts))
         mine = False
@@ -333,6 +359,10 @@ def change(t, u, d, op):
         # A late Back action must not cancel an order already submitted.
         check(o.status == "hold", "Удержание уже завершено")
     if op == "cancel" and o.status in ("hold", "waiting"):
+        check(
+            not o.detail.get("request") or o.status == "waiting",
+            "Откажитесь от предложения в листе ожидания",
+        )
         release(o, "cancelled")
     else:
         check(
@@ -426,6 +456,7 @@ def change(t, u, d, op):
                 code=secrets.token_hex(3).upper(),
                 state={k: s.state[k] for k in ("bags", "large", "hand")},
             )
+            message(t, "confirmed", order=extra.id)
         elif op == "attendance":
             s.state["coming"] = True
         elif op == "survey":

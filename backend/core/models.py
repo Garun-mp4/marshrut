@@ -225,3 +225,134 @@ class Invoice(m.Model):
 
 class Directory(m.Model):
     detail = data()
+
+
+class Notice(m.Model):
+    recipient = fk(Account)
+    trip = fk(Trip)
+    order = fk(Order, null=True)
+    seat = fk(Seat, null=True)
+    source = m.CharField()
+    kind = m.CharField()
+    at = m.DateTimeField(default=now)
+    read_at = m.DateTimeField(null=True)
+    actionable = m.BooleanField(default=False)
+    resolution = m.CharField(default="")
+    snapshot = data()
+
+    class Meta:
+        constraints = [
+            m.UniqueConstraint(fields=["recipient", "source"], name="one_delivery")
+        ]
+        indexes = [
+            m.Index(fields=["recipient", "-id"]),
+            m.Index(
+                fields=["recipient", "-id"],
+                condition=m.Q(read_at=None),
+                name="unread_feed",
+            ),
+            m.Index(
+                fields=["recipient", "-id"],
+                condition=m.Q(actionable=True),
+                name="answer_feed",
+            ),
+        ]
+
+
+class Request(m.Model):
+    user = fk(Account)
+    trip = fk(Trip)
+    a = m.PositiveSmallIntegerField()
+    b = m.PositiveSmallIntegerField()
+    count = m.PositiveSmallIntegerField()
+    together = m.BooleanField()
+    bags = m.PositiveSmallIntegerField()
+    large = m.PositiveSmallIntegerField()
+    estimate = m.PositiveBigIntegerField()
+    created = m.DateTimeField(default=now)
+    state = m.CharField(default="queued")
+    reason = m.CharField(default="")
+
+    class Meta:
+        constraints = [
+            m.UniqueConstraint(
+                fields=["user", "trip", "a", "b", "count", "together", "bags", "large"],
+                condition=m.Q(state__in=["queued", "offered"]),
+                name="one_live_request",
+            ),
+            m.CheckConstraint(
+                condition=m.Q(b__gt=m.F("a"), count__range=(1, 16)),
+                name="valid_request",
+            ),
+        ]
+        indexes = [
+            m.Index(fields=["trip", "state", "created", "id"]),
+            m.Index(fields=["user", "-id"]),
+        ]
+
+
+class Proposal(m.Model):
+    request = m.OneToOneField(Request, on_delete=m.PROTECT)
+    order = m.OneToOneField(Order, on_delete=m.PROTECT)
+    created = m.DateTimeField(default=now)
+    until = m.DateTimeField()
+    state = m.CharField(default="open")
+    ended = m.DateTimeField(null=True)
+    detail = data()
+
+
+class Shift(m.Model):
+    driver = fk(Account)
+    carrier = fk(Carrier)
+    started = m.DateTimeField(default=now)
+    status = m.CharField(default="open")
+    closed = m.DateTimeField(null=True)
+    closed_by = fk(Account, null=True, related_name="settled")
+    report = data()
+
+    class Meta:
+        constraints = [
+            m.UniqueConstraint(
+                fields=["driver", "carrier"],
+                condition=m.Q(closed=None),
+                name="one_shift",
+            )
+        ]
+        indexes = [
+            m.Index(fields=["carrier", "-id"]),
+            m.Index(fields=["driver", "-id"]),
+        ]
+
+
+class Duty(m.Model):
+    shift = fk(Shift)
+    trip = fk(Trip)
+    assignment = m.PositiveIntegerField()
+    started = m.DateTimeField(default=now)
+    ended = m.DateTimeField(null=True)
+    handover = m.BooleanField(default=False)
+    methods = m.JSONField(default=list)
+
+    class Meta:
+        unique_together = [("trip", "assignment")]
+
+
+class Charge(m.Model):
+    duty = fk(Duty)
+    seat = m.OneToOneField(Seat, on_delete=m.PROTECT)
+    fare = m.PositiveIntegerField()
+    method = m.CharField(default="")
+    balance = m.PositiveIntegerField(default=0)
+    version = m.PositiveIntegerField(default=1)
+
+
+class Movement(m.Model):
+    charge = fk(Charge)
+    author = fk(Account, null=True)
+    kind = m.CharField()
+    method = m.CharField()
+    amount = m.IntegerField()
+    source = m.CharField()
+    at = m.DateTimeField(default=now, null=True)
+    reason = m.CharField(default="")
+    detail = data()

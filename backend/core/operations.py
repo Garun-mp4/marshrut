@@ -1,6 +1,7 @@
 from .booking import capacity, expire, visit_start
 from .common import bump, check, issue, member, message, now, require, rows
 from .models import Member, Vehicle
+from .notices import resolve
 from .schedule import resources, seats
 
 
@@ -53,6 +54,12 @@ def signature(bus, n):
 
 def replacement(t, d):
     st = t.state
+    resolve(
+        t,
+        "Предложение заменено"
+        if not d.get("abort")
+        else "Замена отменена. Бронь сохранена",
+    )
     if d.get("abort"):
         check(st.get("replacement"))
         st["freeze"] = (
@@ -60,6 +67,7 @@ def replacement(t, d):
             or st.get("handover", 0) > st.get("received", 0)
             or min(capacity(t, 0, len(t.spec["stops"]) - 1)) < 0
         )
+        message(t, "abort")
         return
     if d.get("apply"):
         project = st["replacement"]
@@ -79,6 +87,7 @@ def replacement(t, d):
             min(capacity(t, 0, len(t.spec["stops"]) - 1, v.spec)) >= 0,
             "Повторите проверку багажа",
         )
+        old_name = t.spec["bus"].get("name", "Автобус")
         t.vehicle = v
         resources(t)
         t.spec["bus"] = v.spec
@@ -91,7 +100,13 @@ def replacement(t, d):
         st.pop("replacement")
         st["freeze"] = True
         st["handover"] = t.rev + 1
-        message(t, "vehicle")
+        message(
+            t,
+            "vehicle",
+            _old=dict(
+                name=old_name, numbers={z["id"]: z["old"] for z in project["offers"]}
+            ),
+        )
         return
     expire(t, all_holds=True)
     v = Vehicle.objects.get(pk=d["vehicle"], carrier=t.carrier)
@@ -155,9 +170,16 @@ def replacement(t, d):
 
 def dispatch(t, u, d, op):
     x = t.state
+    old = None
     if op == "decision":
         s = rows(t).get(pk=d["seatId"])
         require(u == s.person or u == s.order.buyer and not s.person)
+        check(
+            x.get("phase") != "done"
+            and not s.state.get("exit")
+            and not s.state.get("returning"),
+            "Предложение завершено",
+        )
         project = x.get("replacement")
         check(
             project
@@ -197,21 +219,27 @@ def dispatch(t, u, d, op):
             )
             offer["decision"] = "yes" if d["accept"] else "no"
         elif op == "delay":
+            old = x.get("delay", 0)
             check(type(d["minutes"]) is int and 0 <= d["minutes"] <= 1440)
             x["delay"] = d["minutes"]
         elif op == "point":
             stop = t.spec["stops"][d["index"]]
             check(d["address"].strip())
+            old = dict(index=d["index"], address=stop["address"])
             stop.update(
                 address=d["address"], landmark=d["landmark"], coords=d["coords"]
             )
         elif op == "assign":
+            old = dict(id=t.driver_id, name=t.driver.name)
             x.pop("seq", None)
             t.driver = Member.objects.get(
                 carrier=t.carrier, user_id=d["driver"], active=True, role="driver"
             ).user
             check(d["reason"].strip())
             issue(t, u, "Передача смены", reason=d["reason"])
+            from .shifts import finish
+
+            finish(t, True)
             t.assignment += 1
             t.seen = None
             t.device = ""
@@ -263,10 +291,39 @@ def dispatch(t, u, d, op):
             s.order.status = "cancelled"
             s.order.save()
         elif op == "withdraw":
+            if d.get("cancelBookings"):
+                x["cancel"] = True
+                check(
+                    x.get("phase") == "ready"
+                    and not x.get("replacement")
+                    and not rows(t).filter(state__board=True).exists(),
+                    "Сначала завершите посадку или замену",
+                )
+                expire(t, all_holds=True)
+                message(t, "withdraw")
+                for seat in rows(t):
+                    seat.active = False
+                    seat.state["cancelled"] = True
+                    if seat.state.get("ticket"):
+                        seat.state["returned"] = True
+                    seat.save(update_fields=["active", "state"])
+                t.order_set.filter(status__in=["confirmed", "block"]).update(
+                    status="cancelled", expires=None
+                )
             check(not rows(t).exists(), "На рейсе есть обязательства")
+            from .shifts import finish
+
+            finish(t)
             x["cancel"] = True
             t.resource_set.all().delete()
         else:
             require(False)
-    message(t, op)
+    if op in ("decision", "manual-decision"):
+        resolve(
+            t,
+            "Замена согласована" if d["accept"] else "Вы отказались. Бронь сохранена",
+            s.id,
+        )
+    if op != "withdraw" or not d.get("cancelBookings"):
+        message(t, op, _old=old)
     bump(t)

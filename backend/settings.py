@@ -16,6 +16,8 @@ def secret(name):
 
 SECRET_KEY = secret("django")
 ALLOWED_HOSTS = ["localhost", "127.0.0.1", "testserver"]
+if os.getenv("MR_DEMO_HOST"):
+    ALLOWED_HOSTS.append(os.environ["MR_DEMO_HOST"])
 ROOT_URLCONF = "urls"
 INSTALLED_APPS = [
     "django.contrib.contenttypes",
@@ -59,3 +61,5 @@ TIME_ZONE = "Europe/Astrakhan"
 LANGUAGE_CODE = "ru"
 CSRF_TRUSTED_ORIGINS = ["http://localhost:5173", "http://127.0.0.1:5173"]
 DOC_KEY = secret("documents")
+
+WAIT_SECONDS = min(300, max(1, int(os.getenv("MR_WAIT_SECONDS", "300"))))

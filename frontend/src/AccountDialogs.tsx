@@ -154,8 +154,8 @@ export const reminders = [
   },
   {
     key: "sms",
-    title: "Поездки с попутчиками",
-    hint: "Сообщения о совместных поездках",
+    title: "СМС о поездках",
+    hint: "Копии в симуляторе, включая поездки по приглашению",
     icon: UsersRound,
   },
 ];
@@ -181,16 +181,42 @@ export function TripReminders({ close, saved }: DialogProps) {
       }
     >
       <div className="account-switches">
-        {reminders.map(({ key, ...props }) => (
-          <Switch
-            key={key}
-            {...props}
-            value={enabled(prefs, key)}
-            on={(value) => set({ ...prefs, [key]: value })}
-          />
-        ))}
+        {reminders
+          .filter((x) => x.key !== "sms")
+          .map(({ key, ...props }) => (
+            <Switch
+              key={key}
+              {...props}
+              value={enabled(prefs, key)}
+              on={(value) => set({ ...prefs, [key]: value })}
+            />
+          ))}
       </div>
-      <small>В учебной версии сообщения остаются в симуляторе.</small>
+      <div className="stack" role="group" aria-label="СМС о поездках">
+        <strong>СМС в симуляторе</strong>
+        <div className="choices">
+          {(["Только мои заказы", "Все поездки", "Отключить"] as const).map(
+            (label, i) => {
+              const value = [undefined, true, false][i];
+              return (
+                <button
+                  key={label}
+                  type="button"
+                  className="soft"
+                  aria-pressed={prefs.sms === value}
+                  onClick={() => set({ ...prefs, sms: value })}
+                >
+                  {label}
+                </button>
+              );
+            },
+          )}
+        </div>
+        <small>
+          «Все поездки» включает приглашения попутчиков. Изменения поездок
+          всегда видны в ленте.
+        </small>
+      </div>
       {a.feedback}
     </Sheet>
   );

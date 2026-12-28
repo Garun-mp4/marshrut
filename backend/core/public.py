@@ -4,7 +4,7 @@ from django.db.models import Case as Priority
 from django.db.models import Prefetch, Q, When
 from django.utils.timezone import localdate, now
 
-from .booking import allowed, outcome
+from .booking import allowed, capacity, outcome
 from .common import Fault, line, local, member, require
 from .models import (
     Carrier,
@@ -92,6 +92,7 @@ def availability(t, a, b):
 
 def search(d, pk):
     result = []
+    unavailable = []
     after = int(d.get("after", 0))
     nearest = set()
     qs = Trip.objects.select_related("driver", "carrier").prefetch_related(
@@ -100,7 +101,14 @@ def search(d, pk):
             queryset=Seat.objects.filter(active=True)
             .select_related("order")
             .only(
-                "trip_id", "active", "span", "seat", "order__expires", "order__status"
+                "trip_id",
+                "active",
+                "span",
+                "seat",
+                "units",
+                "mass",
+                "order__expires",
+                "order__status",
             ),
         )
     )
@@ -120,7 +128,9 @@ def search(d, pk):
             start__lt=midnight + timedelta(hours=36),
         )
     for t in qs.order_by("start"):
-        if t.state.get("cancel") or not live(t.carrier):
+        if (pk or not d.get("includeFull")) and (
+            t.state.get("cancel") or not live(t.carrier)
+        ):
             continue
         for pair, price in t.spec["fares"].items():
             a, b = map(int, pair.split("-"))
@@ -142,13 +152,25 @@ def search(d, pk):
                 allowed(t, a)
             except Fault as exc:
                 error = exc.body["error"]
-            if error and not pk:
+            if error and not pk and not d.get("includeFull"):
                 continue
+            if t.state.get("cancel"):
+                error = "Рейс отменён"
+            elif when <= now():
+                error = "Время отправления прошло"
             bus = t.spec["bus"]
             taken, free = availability(t, a, b)
-            if not pk and min(free, bus.get("limit", 16)) < int(d.get("count", 1)):
+            count = int(d.get("count", 1))
+            shortage = not pk and (error or min(free, bus.get("limit", 16)) < count)
+            if shortage and not d.get("includeFull"):
                 continue
-            result.append(
+            if (
+                shortage
+                and not error
+                and count > min(bus.get("limit", 16), len(set(bus["quota"])))
+            ):
+                error = "В этом автобусе недостаточно мест для группы"
+            (unavailable if shortage else result).append(
                 dict(
                     **overview(t),
                     a=a,
@@ -157,6 +179,22 @@ def search(d, pk):
                     error=error,
                     taken=taken,
                     free=free,
+                    space=min(
+                        v // scale
+                        for v, scale in zip(
+                            capacity(
+                                t,
+                                a,
+                                b,
+                                loads=[
+                                    s
+                                    for s in t.seat_set.all()
+                                    if not s.order.expires or s.order.expires > now()
+                                ],
+                            ),
+                            (1, 10000),
+                        )
+                    ),
                 )
             )
     stats = {
@@ -194,7 +232,11 @@ def search(d, pk):
                     ):
                         nearest.add(str(when))
     result.sort(key=lambda t: local(t["stops"][t["a"]], t["delay"]))
-    return dict(items=result, nearest=sorted(nearest)[:4])
+    return dict(
+        items=result,
+        nearest=sorted(nearest)[:4],
+        **(dict(unavailable=unavailable) if d.get("includeFull") else {}),
+    )
 
 
 def card(o, u):
@@ -331,11 +373,22 @@ def order_summaries(qs, user):
 
 
 def query(path, d, u):
+    if path == "waitlist":
+        from .waitlist import listing
+
+        return listing(u, d)
+    if path == "shifts":
+        from .shifts import listing
+
+        return listing(u, d)
+    if path == "notices":
+        from .notices import feed
+
+        return feed(u, d)
     if path == "orders" or path.startswith("orders/"):
         qs = (
-            Order.objects.filter(
-                Q(buyer=u, source__in=["web", "extension"]) | Q(seat__person=u)
-            )
+            Order.objects.exclude(proposal__state__in=["open","removed","ended"])
+            .filter(Q(buyer=u, source__in=["web", "extension"]) | Q(seat__person=u))
             .distinct()
             .order_by("-created")
         )

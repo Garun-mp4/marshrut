@@ -18,6 +18,8 @@ def manifest(t, u, device):
 
     staff(u, t)
     expire(t)
+    from .waitlist import demand, distribute
+
     if device:
         require(u.id == t.driver_id and member(u, t.carrier, "driver"))
         check(
@@ -27,7 +29,15 @@ def manifest(t, u, device):
         t.device = device
         t.seen = now()
         t.save(update_fields=["device", "seen"])
+    distribute(t)
+    from .shifts import methods
+
     return dict(
+        demand=demand(t)
+        if not device and member(u, t.carrier, "owner", "dispatch")
+        else [],
+        methods=methods(t),
+        company=t.carrier_id,
         id=t.id,
         rev=t.rev,
         assignment=t.assignment,
@@ -85,6 +95,10 @@ def mark(t, u, d, e):
     }
     phase = t.state.get("phase", "ready")
     check(not t.state.get("cancel") and phase != "done", "Рейс закрыт")
+    from .shifts import finish, record, start
+
+    duty = start(t)
+    e.info.update(duty=duty.id, shift=duty.shift_id)
     if k in ["arrive", "close", "depart", "ready"]:
         from .operations import visit
 
@@ -175,7 +189,19 @@ def mark(t, u, d, e):
             raise Fault()
         if k != "undo":
             x[k] = "Т-" + s.code if k == "ticket" else True
+        if k in ("absent", "exit"):
+            from .notices import resolve
+
+            resolve(t, "Поездка завершена" if k == "exit" else "Отмечена неявка", s.pk)
+        record(t, u, s, d, duty)
+        if k == "paid":
+            e.info.update(method=s.state["method"], amount=s.fare)
         s.save()
         message(t, k, seat=s.pk, order=s.order_id)
+    if t.state.get("phase") == "done":
+        from .notices import resolve
+
+        resolve(t, "Рейс завершён")
+        finish(t)
     bump(t)
     return {"rev": t.rev}

@@ -92,6 +92,7 @@ export function Search() {
       new URLSearchParams({
         from,
         to,
+        includeFull: "1",
         date: day,
         ...(after ? { after: String(after) } : {}),
         count: String(count),
@@ -152,6 +153,61 @@ export function Search() {
         (!f.stop || t.stops[t.a].address === f.stop),
     );
   const items = matching(filter);
+  const full: Data[] = [
+    ...(q.data?.unavailable || []),
+    ...(filter.next && count > 1
+      ? trips.filter((t) => !adjacent(t, count).length)
+      : []),
+  ].filter(
+    (t) =>
+      (!filter.max || t.price <= Number(filter.max) * 100) &&
+      (!filter.time || time(t.stops[t.a], t.delay) >= filter.time) &&
+      (!filter.stop || t.stops[t.a].address === filter.stop),
+  );
+  const other = full.length ? (
+    <section className="service stack">
+      <h2>Другие выезды · {date(day)}</h2>
+      {full.map((t) => (
+        <div className="panel row" key={[t.id, t.a, t.b].join("-")}>
+          <div>
+            <b>
+              {time(t.stops[t.a], t.delay)} · {t.carrier}
+            </b>
+            <small>
+              {t.stops[t.a].address} → {t.stops[t.b].address}
+            </small>
+            <small>
+              {t.error ||
+                (filter.next
+                  ? "Нет мест рядом"
+                  : t.free
+                    ? "Недостаточно мест"
+                    : "Свободных мест нет")}
+            </small>
+          </div>
+          {!t.error && (
+            <Link
+              className="soft btn"
+              to={
+                "/app/waitlist?trip=" +
+                t.id +
+                "&pair=" +
+                t.a +
+                "-" +
+                t.b +
+                "&count=" +
+                count +
+                "&together=" +
+                Number(!!filter.next)
+              }
+            >
+              Лист ожидания
+            </Link>
+          )}
+        </div>
+      ))}
+    </section>
+  ) : null;
   const selectDay = (d: string) => change({ date: d });
   return (
     <>
@@ -233,13 +289,17 @@ export function Search() {
         trips={trips}
         preview={(f) => matching(f).length}
       />
+      {!items.length && other}
       {!q.data ? (
         <Wait q={q} />
       ) : !items.length ? (
         <NoTrips
           day={day}
+          full={!!full.length}
           nearest={q.data.nearest || []}
-          filtered={trips.length > 0}
+          filtered={
+            trips.length > 0 || (!full.length && !!q.data.unavailable?.length)
+          }
           afterArrival={!!after && !trips.length}
           reset={() => F({})}
           selectDay={selectDay}
@@ -268,6 +328,7 @@ export function Search() {
           </div>
         ))
       )}
+      {items.length ? other : null}
     </>
   );
 }
@@ -444,7 +505,7 @@ export function Trip() {
   return <Booking items={q.data.items} />;
 }
 
-function Booking({ items }: { items: Data[] }) {
+export function Booking({ items, offer }: { items: Data[]; offer?: Data }) {
   const { pathname, search, state } = useLocation();
   const [params] = useSearchParams();
   const nav = useNavigate();
@@ -452,7 +513,7 @@ function Booking({ items }: { items: Data[] }) {
   const a = useAction(),
     release = useAction({ autoRelease: true });
   const stage =
-    state?.booking === "checkout"
+    offer || state?.booking === "checkout"
       ? "checkout"
       : state?.booking === "seats"
         ? "seats"
@@ -462,12 +523,15 @@ function Booking({ items }: { items: Data[] }) {
   const requested = Number(params.get("count"));
   const count = Number.isInteger(requested) && requested > 0 ? requested : 1;
   const title = useRef<HTMLHeadingElement>(null);
+  const reviewRevision = useRef<number>(0);
   const [pending, setPending] = useState<{ price: number; total: number }>();
-  const [chosen, set] = useState<Data[]>([]),
+  const [chosen, set] = useState<Data[]>(offer?.items || []),
     [list, L] = useState(false),
     [bagsOpen, showBags] = useState(false),
-    [hold, H] = useState<Data>(),
-    [people, P] = useState<Data[]>([]),
+    [hold, H] = useState<Data | undefined>(offer),
+    [people, P] = useState<Data[]>(() =>
+      offer ? initialisePeople(offer.items, [], u.profile) : [],
+    ),
     [seconds, T] = useState(0);
   const grants = useData(stage === "checkout" && u.id ? "personal" : "", 10000);
   useEffect(() => {
@@ -476,7 +540,10 @@ function Booking({ items }: { items: Data[] }) {
       T(
         Math.max(
           0,
-          Math.floor((Date.parse(hold?.expires) - Date.now()) / 1000),
+          Math.floor(
+            (Date.parse(hold?.expires) - Date.now() - (hold.offset || 0)) /
+              1000,
+          ),
         ),
       );
     tick();
@@ -493,7 +560,12 @@ function Booking({ items }: { items: Data[] }) {
     t.price + bus.bagPrice * ((s.bags || 0) + 2 * (s.large || 0));
   const total = chosen.reduce((v, s) => v + fare(s), 0);
   const conflicts = chosen.filter((s) => t.taken[s.seat]);
-  const invalid = conflicts.length > 0 || chosen.length > (bus.limit || 16);
+  const smallBags = chosen.reduce((sum, s) => sum + (s.bags || 0), 0);
+  const largeBags = chosen.reduce((sum, s) => sum + (s.large || 0), 0);
+  const shortOnBags =
+    t.space !== undefined && smallBags + 2 * largeBags > t.space;
+  const invalid =
+    conflicts.length > 0 || chosen.length > (bus.limit || 16) || shortOnBags;
   const bags = chosen.reduce((v, s) => v + (s.bags || 0) + (s.large || 0), 0);
   function openBaggage(e: React.MouseEvent<HTMLButtonElement>) {
     e.currentTarget.focus({ preventScroll: true });
@@ -518,7 +590,9 @@ function Booking({ items }: { items: Data[] }) {
         ? "Места уже недоступны: " +
           conflicts.map((s) => s.seat).join(", ") +
           ". Снимите их с выбора."
-        : "Превышен лимит мест в заказе"}
+        : shortOnBags
+          ? "Не хватает места для багажа"
+          : "Превышен лимит мест в заказе"}
     </p>
   );
 
@@ -531,6 +605,26 @@ function Booking({ items }: { items: Data[] }) {
           ? "Недостаточно свободных мест"
           : "Свободных мест нет"
         : "");
+  const canWait =
+    !t.error && count <= Math.min(bus.limit || 16, bus.quota?.length || 0);
+  const waitLink = (next = false) => (
+    <Link
+      className="wait-route"
+      to={
+        "/app/waitlist?" +
+        new URLSearchParams({
+          trip: String(t.id),
+          pair: t.a + "-" + t.b,
+          count: String(Math.max(count, chosen.length)),
+          bags: String(smallBags),
+          large: String(largeBags),
+          together: next ? "1" : "0",
+        })
+      }
+    >
+      Лист ожидания
+    </Link>
+  );
   function go(booking: "seats" | "checkout") {
     nav({ pathname, search }, { state: { booking } });
   }
@@ -654,7 +748,7 @@ function Booking({ items }: { items: Data[] }) {
           <section className="booking-dock" aria-label="Стоимость поездки">
             {unavailable && (
               <p role="alert" className="alert">
-                {unavailable}
+                {unavailable} {canWait && waitLink()}
               </p>
             )}
             <div className="dock-line">
@@ -712,6 +806,7 @@ function Booking({ items }: { items: Data[] }) {
                   : "Рядом нет · предложить отдельно"}
               </button>
             )}
+            {canWait && count > 1 && !pair.length && waitLink(true)}
             <Cabin
               bus={bus}
               onBaggage={openBaggage}
@@ -738,6 +833,7 @@ function Booking({ items }: { items: Data[] }) {
                 {unavailable}
               </p>
             )}
+            {canWait && (shortOnBags || t.free < count) && waitLink()}
             {release.feedback}
             <div className="dock-line">
               <div className="dock-seats">
@@ -879,33 +975,52 @@ function Booking({ items }: { items: Data[] }) {
               setPeople={P}
               invites={grants.data?.grants || []}
               busy={a.busy}
-              review={(edit, close, valid) => (
-                <BookingReview
-                  trip={t}
-                  people={people}
-                  chosen={chosen}
-                  prices={hold.prices}
-                  total={hold.total}
-                  seconds={seconds}
-                  edit={edit}
-                  close={close}
-                  valid={valid}
-                  confirm={() => {
-                    if (!valid || a.busy) return;
-                    close();
-                    if (Date.parse(hold.expires) <= Date.now()) {
-                      T(0);
-                      return;
-                    }
-                    a.run(
-                      "orders",
-                      { trip: t.id, order: hold.id, people },
-                      (x) => nav("/app/orders/" + x.id, { replace: true }),
-                      "",
-                    );
-                  }}
-                />
-              )}
+              review={(edit, close, valid) => {
+                if (!reviewRevision.current) reviewRevision.current = t.rev;
+                return (
+                  <BookingReview
+                    trip={t}
+                    people={people}
+                    chosen={chosen}
+                    prices={hold.prices}
+                    total={hold.total}
+                    seconds={seconds}
+                    edit={(index) => {
+                      reviewRevision.current = 0;
+                      edit(index);
+                    }}
+                    close={() => {
+                      reviewRevision.current = 0;
+                      close();
+                    }}
+                    valid={valid}
+                    confirm={() => {
+                      if (!valid || a.busy) return;
+                      const rev = reviewRevision.current;
+                      reviewRevision.current = 0;
+                      close();
+                      if (
+                        Date.parse(hold.expires) <=
+                        Date.now() + (hold.offset || 0)
+                      ) {
+                        T(0);
+                        return;
+                      }
+                      a.run(
+                        "orders",
+                        {
+                          trip: t.id,
+                          order: hold.id,
+                          people,
+                          ...(offer ? { total: hold.total, rev } : {}),
+                        },
+                        (x) => nav("/app/orders/" + x.id, { replace: true }),
+                        "",
+                      );
+                    }}
+                  />
+                );
+              }}
             >
               <h2>Стоимость поездки</h2>
               {chosen.map((s, i) => (
@@ -1024,7 +1139,20 @@ export function Orders() {
 function Card({ o, cachedAt }: { o: Data; cachedAt?: number }) {
   const a = useAction({ hold: o.status === "hold" }),
     t = { ...o.trip, a: o.a, b: o.b };
-  const { hash } = useLocation();
+  const { hash, state } = useLocation();
+  const notice = useData(
+    state?.notice ? "notices?id=" + state.notice : "",
+    10000,
+  ).data?.items?.[0];
+  useEffect(() => {
+    if (!/^#seat-\d+$/.test(hash) || cachedAt) return;
+    const frame = requestAnimationFrame(() => {
+      const target = document.getElementById(hash.slice(1));
+      target?.focus({ preventScroll: true });
+      target?.scrollIntoView({ block: "center" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [hash, cachedAt]);
   const focusOffer = () => {
     const panel = document.querySelector<HTMLElement>(
       ".seat-actions.reply-needed",
@@ -1045,6 +1173,11 @@ function Card({ o, cachedAt }: { o: Data; cachedAt?: number }) {
   }, [hash, reply]);
   return (
     <div className="ticket-page">
+      {notice?.resolution && notice.order_id === o.id && (
+        <p className="note" role="status">
+          {notice.resolution}
+        </p>
+      )}
       {reply && (
         <button className="offer-jump" onClick={focusOffer}>
           Замена автобуса · проверить места <ChevronRight size={17} />
@@ -1146,9 +1279,13 @@ function Participant({ o, p }: any) {
       className={
         "panel stack seat-actions" + (needsReply(p) ? " reply-needed" : "")
       }
-      tabIndex={needsReply(p) ? -1 : undefined}
+      id={"seat-" + p.id}
+      tabIndex={-1}
     >
       {o.people.length > 1 && <h3>Место № {p.seat}</h3>}
+      {!p.active && (
+        <small>{p.absent ? "Отмечена неявка" : "Место освобождено"}</small>
+      )}
       {o.status === "confirmed" &&
         o.trip.phase !== "done" &&
         !p.offer &&

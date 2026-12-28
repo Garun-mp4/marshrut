@@ -1,3 +1,4 @@
+import { WaitLinks, useWaitLinks } from "./Waitlist";
 import { useEffect } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
@@ -197,9 +198,10 @@ export function OrderList({
   const [params] = useSearchParams();
   const now = Date.now();
   const { active, pending, history } = splitOrders(orders, now);
-  const count = active.length + pending.length;
+  const { waiting, past } = useWaitLinks(!cachedAt);
+  const count = active.length + pending.length + waiting.length;
   const archived = params.get("view") === "history";
-  const empty = archived ? !history.length : !count;
+  const empty = archived ? !(history.length + past.length) : !count;
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [archived]);
@@ -227,9 +229,10 @@ export function OrderList({
           replace
           aria-current={archived ? "page" : undefined}
         >
-          История <span>{history.length}</span>
+          История <span>{history.length + past.length}</span>
         </Link>
       </nav>
+      {!cachedAt && <WaitLinks items={archived ? past : waiting} />}
       {cachedAt && <small>Сохранённая копия · {stamp(cachedAt)}</small>}
       {!archived && !cachedAt && (
         <ReplyLinks orders={replies ?? active.map((leg) => leg.order)} />

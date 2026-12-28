@@ -592,6 +592,11 @@ export function Workspace() {
               <ChevronRight />
             </Link>
           )}
+          <Link className="work-link" to={"/app/shifts?carrier=" + c}>
+            <Wallet />
+            <span className="grow">Моя смена</span>
+            <ChevronRight />
+          </Link>
           <Driver carrier={c} />
         </>
       )}

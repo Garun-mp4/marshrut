@@ -33,6 +33,14 @@ def command(path, u, d, e):
     }
     if op in ("decision", "manual-decision"):
         e.info["accept"] = d["accept"]
+    if path == "shifts":
+        from .shifts import reconcile
+
+        return reconcile(u, d, e)
+    if path == "notices/read":
+        from .notices import mark_read
+
+        return mark_read(u, d)
     if path == "contact":
         s = Seat.objects.select_related("trip").get(
             pk=d["seatId"], active=True, order__status="confirmed"
@@ -80,6 +88,7 @@ def command(path, u, d, e):
         )
         inv.used = u
         if inv.role == "traveler":
+            t = Trip.objects.select_for_update().get(seat__pk=inv.detail["seat"])
             s = Seat.objects.select_for_update().get(
                 pk=inv.detail["seat"],
                 person=None,
@@ -88,6 +97,15 @@ def command(path, u, d, e):
             )
             s.person = u
             s.save(update_fields=["person"])
+            from .common import message
+            from .notices import publish as publish_notice
+            from .notices import resolve as resolve_notice
+
+            resolve_notice(t, "Ответ за это место передан пассажиру", s.pk)
+            message(t, "transfer", seat=s.id, order=s.order_id)
+            if t.state.get("replacement"):
+                publish_notice(t, "offer", f"transfer:{t.rev}", {}, selected=[s])
+            bump(t)
         elif inv.role == "companion":
             inv.detail["identity"] = seal(identity(d["identity"]))
         else:
@@ -314,6 +332,9 @@ def command(path, u, d, e):
                         .exclude(state__phase="done")
                         .order_by("pk")
                     ):
+                        from .shifts import finish
+
+                        finish(trip, True)
                         trip.assignment += 1
                         trip.device = ""
                         trip.seen = None
@@ -374,6 +395,14 @@ def command(path, u, d, e):
         t.state["received"] = t.rev
         t.save(update_fields=["state"])
         return
+    if path == "waitlist":
+        from .waitlist import request_change
+
+        return request_change(t, u, d)
+    if op in ("phone-orders", "blocks", "holds", "extend", "extra"):
+        from .waitlist import distribute
+
+        distribute(t, u.id if op == "holds" else None)
     if op in ("phone-orders", "blocks", "holds"):
         return reserve(
             t, u, d, {"holds": "web", "blocks": "block", "phone-orders": "phone"}[op]

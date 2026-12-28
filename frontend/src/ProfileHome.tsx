@@ -104,6 +104,7 @@ export function ProfileHome({
   children?: ReactNode;
 }) {
   const u = useContext(Session);
+  const badge = useData("notices?badge=1", 10000).data;
   const logout = useLogout();
   const personal = useData(driver ? "" : "personal");
   const [panel, open] = useState<Panel>();
@@ -229,6 +230,18 @@ export function ProfileHome({
             )}
           </section>
           <CurrentTrip />
+          <ProfileGroup title="События поездок">
+            <ProfileRow
+              icon={Bell}
+              title="Лента уведомлений"
+              hint={
+                badge && badge.user === u.id && badge.unread
+                  ? "Непрочитанных · " + badge.unread
+                  : "Изменения и предложения"
+              }
+              to="/app/notices"
+            />
+          </ProfileGroup>
           {driver && (
             <ProfileGroup title="Рабочий профиль">
               {!driver.p.ready && (

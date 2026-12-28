@@ -1,0 +1,143 @@
+.appbar .feed-entry {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: 0 0 44px;
+  height: 44px;
+}
+.feed-entry small {
+  position: absolute;
+  top: 0;
+  right: 0;
+  padding: 2px 5px;
+  background: var(--cta);
+  color: white;
+  border-radius: var(--pill);
+  font-size: 12px;
+}
+.service {
+  overflow-wrap: anywhere;
+  padding-bottom: calc(32px + env(safe-area-inset-bottom));
+}
+.service .plain,
+.service a,
+.service summary {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.service .row,
+.choices {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.choices button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 9px 13px;
+}
+.choices button:not([aria-pressed="true"]) {
+  background: var(--paper);
+  color: var(--gray);
+}
+.choices button[aria-pressed="true"] {
+  background: #e8f2ff;
+  color: var(--blue);
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+.service .feed-date {
+  font-size: 17px;
+  margin-top: 8px;
+}
+button.feed-item {
+  display: grid;
+  text-align: left;
+  gap: 8px;
+  justify-content: stretch;
+  line-height: 1.4;
+  font-size: 16px;
+  font-weight: 400;
+  color: var(--ink);
+  white-space: normal;
+  border-radius: var(--radius);
+  background: var(--paper);
+}
+button.feed-item:hover {
+  background: var(--frost);
+}
+.feed-item strong {
+  color: var(--blue);
+}
+@media (max-width: 480px) {
+  .appbar .wrap:has(.feed-entry) {
+    gap: 2px;
+  }
+  .service h1 {
+    font-size: 28px;
+  }
+  .service .panel {
+    padding: 18px;
+  }
+  .choices {
+    gap: 5px;
+  }
+  .choices button {
+    font-size: 14px;
+    padding: 8px 10px;
+  }
+}
+
+.balance {
+  display: grid;
+  gap: 8px;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+.service summary {
+  color: var(--blue);
+  font-weight: 500;
+}
+.service .balance input {
+  font-size: 17px;
+}
+.service .panel {
+  min-width: 0;
+}
+.service .balance .plain {
+  justify-content: start;
+  font-size: 17px;
+  padding: 0;
+}
+.service .stack button:not(.feed-item, .plain, .soft) {
+  align-self: flex-start;
+}
+.service .balance {
+  min-width: 0;
+}
+.service .stack .row label {
+  flex: 1 0 105px;
+}
+
+.wait-route {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 500;
+}
+.service .tick {
+  min-height: 44px;
+}
+.service .panel input,
+.service .panel select {
+  min-height: 44px;
+}
+.service .btn {
+  align-self: flex-start;
+}
+.service .stack .row label {
+  min-width: 0;
+}

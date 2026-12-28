@@ -118,7 +118,7 @@ def logged(u, key, op, d, fn):
     key = f"{u.id}:{key}"
     h = digest([op, d])
     with transaction.atomic():
-        current = Account.objects.select_for_update().get(pk=u.pk)
+        current = Account.objects.select_for_update(no_key=True).get(pk=u.pk)
         require(current.epoch == u.epoch)
         e = Event.objects.filter(key=key).first()
         if e:
@@ -128,6 +128,18 @@ def logged(u, key, op, d, fn):
             return e.result
         e = Event(key=key, actor=u, digest=h, kind=op)
         out = fn(e) or {}
+        if e.trip_id and op not in (
+            "holds",
+            "ack",
+            "contact",
+            "shifts",
+            "traveler-link",
+        ):
+            from .waitlist import distribute
+
+            distribute(e.trip)
+            if "rev" in out:
+                out["rev"] = e.trip.rev
         e.result = {"sealedToken": seal(out["token"])} if "token" in out else out
         e.save()
         return out

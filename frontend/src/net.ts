@@ -25,6 +25,8 @@ export async function api(
     "Content-Type": "application/json",
     "Idempotency-Key": key,
   };
+  if (path.startsWith("shifts?") || path.endsWith("/manifest?driver=1"))
+    headers["X-Manifest-Device"] = device;
   const r = await fetch("/api/v1/" + path, {
     method: body ? "POST" : "GET",
     headers,
@@ -58,6 +60,7 @@ function journal(item: Data) {
   return {
     driver: item.driver,
     assignment: item.assignment,
+    company: item.company,
     pending: item.pending,
   };
 }
@@ -193,7 +196,7 @@ export function onlineOnly() {
 async function fetchManifest(id: number, owner: number, save: boolean) {
   const download = async () => {
     const snapshot: components["schemas"]["Manifest"] & Data = await api(
-      "trips/" + id + "/manifest?device=" + device,
+      "trips/" + id + "/manifest?driver=1",
     );
     if (snapshot.driver !== owner || owner !== Number(localStorage.mrAccount))
       throw Object.assign(Error("Сеанс изменился"), { status: 401 });

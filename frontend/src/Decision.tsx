@@ -18,6 +18,7 @@ type Pending = { options: Decision; finish: (value: string | null) => void };
 
 function Question({ options, finish }: Pending) {
   const [text, edit] = useState("");
+  const [method, pick] = useState(options.choices?.[0]);
   const dismiss = () => finish(null);
   return (
     <Sheet
@@ -32,7 +33,9 @@ function Question({ options, finish }: Pending) {
             type="button"
             className={"decision-accept" + (options.danger ? " danger" : "")}
             disabled={!!options.input && !text.trim()}
-            onClick={() => finish(options.input ? text.trim() : "yes")}
+            onClick={() =>
+              finish(options.input ? text.trim() : method || "yes")
+            }
           >
             {options.accept}
           </button>
@@ -42,6 +45,24 @@ function Question({ options, finish }: Pending) {
       <div className="decision-body">
         <p>{options.message}</p>
         {options.detail && <p className="decision-details">{options.detail}</p>}
+        {options.choices &&
+          (options.choices.length === 1 ? (
+            <b>{method}</b>
+          ) : (
+            <div className="choices" role="group" aria-label="Способ оплаты">
+              {options.choices.map((value) => (
+                <button
+                  key={value}
+                  className="soft"
+                  aria-pressed={method === value}
+                  onClick={() => pick(value)}
+                >
+                  {method === value && "✓ "}
+                  {value}
+                </button>
+              ))}
+            </div>
+          ))}
         {options.input && (
           <label>
             {options.input}

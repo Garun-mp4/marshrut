@@ -9,6 +9,7 @@ export type Decision = {
   cancel?: string;
   danger?: boolean;
   input?: string;
+  choices?: string[];
 };
 export type ActionContext = {
   seat?: number;
@@ -16,6 +17,7 @@ export type ActionContext = {
   ticket?: boolean;
   hold?: boolean;
   autoRelease?: boolean;
+  beforeWrite?: () => Promise<string | undefined>;
   label?: string;
 };
 const amount = (n: number) => (n / 100).toLocaleString("ru") + " ₽";
@@ -40,6 +42,15 @@ export function decisionFor(
   d: Data,
   context: ActionContext = {},
 ): Decision | null {
+  if (path === "notices/read")
+    return d.id
+      ? null
+      : {
+          title: "Прочитать все уведомления?",
+          message:
+            "Новые сообщения останутся непрочитанными. Решения по заменам и предложениям не изменятся.",
+          accept: "Прочитать все",
+        };
   if (
     path === "auth/challenges" ||
     path === "auth/verify" ||
@@ -72,6 +83,87 @@ export function decisionFor(
     danger,
     detail: [label, detail].filter(Boolean).join("\n"),
   });
+  if (path === "waitlist") {
+    const [title, accept, message] = (
+      {
+        join: [
+          "Встать в очередь?",
+          "Встать в очередь",
+          "Мы сообщим о подходящих местах. На оформление будет до пяти минут.",
+        ],
+        cancel: [
+          "Снять заявку?",
+          "Снять заявку",
+          "При повторной записи ожидание начнётся заново.",
+        ],
+        edit: [
+          "Изменить заявку?",
+          "Изменить",
+          "Прежняя заявка будет снята. Новая попадёт в конец очереди.",
+        ],
+        decline: [
+          "Отказаться от предложения?",
+          "Отказаться",
+          "Места освободятся для других пассажиров.",
+        ],
+      } as Data
+    )[d.action];
+    return ask(
+      title,
+      accept,
+      message,
+      ["cancel", "decline"].includes(d.action),
+      d.summary,
+    );
+  }
+  if (path === "shifts") {
+    const [title, accept, effect] = (
+      {
+        close: [
+          "Закрыть смену?",
+          "Закрыть смену",
+          "Итоги будут зафиксированы. Исправления будут видны отдельно.",
+        ],
+        submit: [
+          "Передать на сверку?",
+          "Передать",
+          "Диспетчер увидит фактические суммы и ваше пояснение.",
+        ],
+        approve: [
+          "Завершить сверку?",
+          "Завершить сверку",
+          "Отчёт сохранится с расхождениями и вашим решением.",
+        ],
+        refund: [
+          "Деньги возвращены?",
+          "Записать возврат",
+          "Подтвердите только фактический возврат. Итог уменьшится.",
+        ],
+        void: [
+          "Отменить отметку оплаты?",
+          "Отменить отметку",
+          "Это исправление ошибки. Возврата денег не будет.",
+        ],
+        correct: [
+          "Исправить способ?",
+          "Исправить",
+          "В отчёте сохранятся обе операции.",
+        ],
+        collect: [
+          "Подтвердить оплату?",
+          "Учесть оплату",
+          "В отчёт добавится принятая сумма.",
+        ],
+      } as Data
+    )[d.action];
+    return ask(
+      title,
+      accept,
+      effect,
+      ["void", "refund", "close"].includes(d.action),
+      [d.summary, d.reason].filter(Boolean).join("\n"),
+    );
+  }
   const record = d.id ? "№ " + d.id : "";
   switch (op) {
     case "attendance":
@@ -398,6 +490,14 @@ export function decisionFor(
         [d.address, d.coords, d.landmark].filter(Boolean).join("\n"),
       );
     case "withdraw":
+      if (d.cancelBookings)
+        return ask(
+          "Отменить рейс с бронями?",
+          "Отменить рейс",
+          "Все брони и билеты будут отменены. Пассажирам придут уведомления. Верните принятые деньги отдельно.",
+          true,
+          d.summary,
+        );
       return ask(
         "Снять рейс?",
         "Снять рейс",

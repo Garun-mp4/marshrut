@@ -24,6 +24,7 @@ import {
   LockKeyhole,
   Clock3,
   Ban,
+  Bell,
 } from "lucide-react";
 import { api, db, device, purgeCopies, requestId, type Data } from "./net";
 export const Session = createContext<Data>({});
@@ -71,12 +72,18 @@ export function useAction(context?: ActionContext) {
     const body = path + JSON.stringify(data);
     if (last.current.body !== body) last.current = { body, key: requestId() };
     try {
+      const problem = await context?.beforeWrite?.();
+      if (problem) {
+        setError(problem);
+        return;
+      }
       const x = await api(path, data, last.current.key);
       last.current.body = "";
       await client.invalidateQueries();
       done?.(x);
       setNotice(msg);
     } catch (e: any) {
+      if (e.status === 409) await client.invalidateQueries();
       setError(
         e.status
           ? e.message
@@ -245,6 +252,8 @@ export function Navigation({
 }
 export function Header() {
   const u = useContext(Session);
+  const count = useData(u.id ? "notices?badge=1" : "", 10000).data;
+  const unread = count?.user === u.id ? count?.unread : 0;
   const roles: Data[] = u.roles || [];
   const driver = roles.some((r) => r.role === "driver");
   const companies = new Set(roles.map((r) => r.carrier_id));
@@ -286,12 +295,27 @@ export function Header() {
         <Navigation
           links={links}
           account={
-            <Link
-              className="account"
-              to={driver ? "/app/driver/cab/profile" : "/app/profile"}
-            >
-              {u.name || (!navigator.onLine ? "Офлайн" : "Войти")}
-            </Link>
+            <>
+              {!!u.id && (
+                <Link
+                  to="/app/notices"
+                  className="feed-entry"
+                  aria-label={
+                    "Лента поездок" +
+                    (unread ? ", непрочитанных " + unread : "")
+                  }
+                >
+                  <Bell size={20} />
+                  {!!unread && <small>{unread > 99 ? "99+" : unread}</small>}
+                </Link>
+              )}
+              <Link
+                className="account"
+                to={driver ? "/app/driver/cab/profile" : "/app/profile"}
+              >
+                {u.name || (!navigator.onLine ? "Офлайн" : "Войти")}
+              </Link>
+            </>
           }
         />
       </div>

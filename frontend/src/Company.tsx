@@ -1,3 +1,4 @@
+import { Shifts } from "./Shifts";
 import { useDecision } from "./Decision";
 import { useContext, useState, useImperativeHandle } from "react";
 import { useParams } from "react-router-dom";
@@ -48,6 +49,7 @@ export function Company({ platform = false }: any) {
       ? ["Расписание", "Автопарк"]
       : [
           "Рейсы",
+          "Смены",
           "Расписание",
           "Автопарк",
           ...(owner ? ["Сотрудники", "Подписка", "Показатели"] : []),
@@ -113,7 +115,9 @@ export function Company({ platform = false }: any) {
         </div>
       ) : (
         <div className="stack medium">
-          {name === "Автопарк" ? (
+          {name === "Смены" ? (
+            <Shifts company={c} />
+          ) : name === "Автопарк" ? (
             <Garage d={d} c={c} />
           ) : name === "Расписание" ? (
             <Schedule d={d} c={c} />
@@ -153,6 +157,19 @@ function Control({ t, d }: any) {
     <div className="stack controls">
       <div className="panel stack">
         <h3>Управление рейсом</h3>
+        {m.demand?.length > 0 && (
+          <div className="stack">
+            <b>Лист ожидания</b>
+            {m.demand.map((r: Data) => (
+              <div key={r.a + "-" + r.b}>
+                {m.stops[r.a].address} → {m.stops[r.b].address}
+                <small>
+                  Заявок · {r.requests} · Предложений · {r.offers}
+                </small>
+              </div>
+            ))}
+          </div>
+        )}
         {a.feedback}
         <Field
           label="Задержка, мин"
@@ -316,6 +333,19 @@ function Control({ t, d }: any) {
         <button className="plain" onClick={() => run("withdraw")}>
           Снять пустой рейс
         </button>
+        {m.state.phase === "ready" && m.people.length > 0 && (
+          <button
+            className="plain"
+            onClick={() =>
+              run("withdraw", {
+                cancelBookings: true,
+                summary: t.day + " · мест " + m.people.length,
+              })
+            }
+          >
+            Отменить рейс с бронями
+          </button>
+        )}
       </div>
     </div>
   );

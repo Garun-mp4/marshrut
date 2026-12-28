@@ -32,6 +32,9 @@ for key in (
     "MR_TRIP_INDEX",
     "MR_E2E_OFFSET",
     "MR_LONG_DAY",
+    "MR_REHEARSAL",
+    "MR_WAIT_SECONDS",
+    "MR_DEMO_HOST",
     "HTTPS",
 ):
     ENV.pop(key, None)
@@ -74,7 +77,118 @@ def service(stack, name, args, folder=LAB):
     return process
 
 
+def rehearsal(host, api, web, manage, smoke):
+    """Serve a fresh demo on loopback, or one explicitly selected LAN address."""
+    import ipaddress
+    import json
+
+    ip = ipaddress.IPv4Address(host)
+    if not any(
+        ip in ipaddress.ip_network(cidr)
+        for cidr in ("127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
+    ):
+        raise ValueError("Укажите локальный IPv4 компьютера")
+    ENV.update(MR_DEMO_HOST=host, MR_WAIT_SECONDS="90")
+    if smoke and host == "127.0.0.1":
+        ENV.update(
+            MR_DEMO_HOST="marshrut.test",
+            __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS="marshrut.test",
+        )
+    manage("migrate")
+    manage("demo")
+    trip = json.loads(
+        run(PY, "backend/manage.py", "feature_demo", "--examples", capture=True)
+    )
+    run(NPM, "ci", "--prefer-offline", "--no-audit", "--no-fund", cwd=WEB)
+    run(NPM, "run", "build", cwd=WEB)
+    base = f"http://{host}:{web}"
+    with ExitStack() as stack:
+        processes = [
+            service(
+                stack,
+                "api",
+                [
+                    PY,
+                    "backend/manage.py",
+                    "runserver",
+                    f"127.0.0.1:{api}",
+                    "--noreload",
+                ],
+            ),
+            service(stack, "worker", [PY, "backend/manage.py", "worker"]),
+            service(
+                stack,
+                "web",
+                [
+                    "node",
+                    "node_modules/vite/bin/vite.js",
+                    "preview",
+                    "--host",
+                    host,
+                    "--port",
+                    str(web),
+                    "--strictPort",
+                ],
+                WEB,
+            ),
+        ]
+        for _ in range(60):
+            try:
+                with urlopen(
+                    base + "/api/v1/trips?includeFull=1&date=" + trip["date"], timeout=2
+                ) as response:
+                    if any(
+                        t["id"] == trip["id"] and t["free"] == 0
+                        for t in json.load(response)["unavailable"]
+                    ):
+                        break
+            except OSError:
+                pass
+            time.sleep(0.5)
+        else:
+            raise RuntimeError("Стенд не ответил. Проверьте логи в " + str(LAB))
+        print("Пассажир +70000000000", base + "/app?date=" + trip["date"])
+        print("Диспетчер +70000000003", base + "/app/company/" + str(trip["company"]))
+        print("Георгий +71120000022", base + "/app/driver/" + str(trip["id"]))
+        print("PIN 2718 · Учебный стенд · Для остановки нажмите Ctrl+C", flush=True)
+        if smoke:
+            if host == "127.0.0.1":
+                run(
+                    "node",
+                    "tests/rehearsal.mjs",
+                    str(web),
+                    str(trip["company"]),
+                    str(trip["id"]),
+                    cwd=WEB,
+                )
+            return
+        try:
+            while all(p.poll() is None for p in processes):
+                time.sleep(1)
+            raise RuntimeError(
+                "Остановлена одна из служб. Проверьте логи в " + str(LAB)
+            )
+        except KeyboardInterrupt:
+            pass
+
+
 def main():
+    import argparse
+
+    parser = argparse.ArgumentParser()
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--features",
+        action="store_true",
+        help="Run all server and build checks, the three-role browser scenario and restore",
+    )
+    mode.add_argument("--demo", nargs="?", const="127.0.0.1", metavar="LAN_IP")
+    parser.add_argument(
+        "--smoke", action="store_true", help="Exit after verifying the demo"
+    )
+    options = parser.parse_args()
+    if options.smoke and not options.demo:
+        parser.error("--smoke requires --demo")
     if not NPM:
         raise RuntimeError("npm not found")
     LAB.mkdir(parents=True)
@@ -113,6 +227,7 @@ def main():
         if api == web or min(api, web) <= 8000:
             raise RuntimeError("Unexpected local ports")
         ENV.update(
+            MR_PY=PY,
             MR_PG_PORT=db.split(":")[1],
             MR_TEST_API=str(api),
             MR_UPDATE_SW="1",
@@ -125,6 +240,14 @@ def main():
         def manage(*command):
             run(PY, "backend/manage.py", *command)
 
+        if options.demo:
+            return rehearsal(options.demo, api, web, manage, options.smoke)
+        # A test-only HTTP hostname exercises the phone fallback without
+        # publishing the audit service on the LAN.
+        ENV.update(
+            MR_DEMO_HOST="marshrut.test",
+            __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS="marshrut.test",
+        )
         manage("check")
         manage("makemigrations", "--check", "--dry-run")
         manage("migrate", "core", "0001")
@@ -201,7 +324,7 @@ def main():
                 time.sleep(0.5)
             else:
                 raise RuntimeError("Could not verify local API target")
-            for case in (
+            cases = (
                 "brand",
                 "cards",
                 "trip",
@@ -224,7 +347,9 @@ def main():
                 "road",
                 "roles",
                 "management history",
-            ):
+                "features",
+            )
+            for case in ("features",) if options.features else cases:
                 name, *args = case.split()
                 ENV["DAY_OFFSET"] = "14" if args else "13"
                 print("Browser", case, flush=True)
@@ -238,7 +363,7 @@ def main():
         if failed:
             raise RuntimeError(failed)
     finally:
-        run("docker", "compose", "stop", "db")
+        run("docker", "compose", "down")
 
 
 if __name__ == "__main__":

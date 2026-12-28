@@ -180,6 +180,27 @@ for (const engine of [chromium, webkit, firefox]) {
     assert.equal(await page.locator(".duty").count(), 7);
     await page.locator(".duty").first().click();
     await page.locator(".person").first().waitFor();
+    const normal = m.people;
+    m.people = [
+      ...normal,
+      ...Array.from({ length: 66 }, (_, i) => ({
+        ...normal[3],
+        seat: i + 15,
+        id: 115 + i,
+        code: "BB" + String(i).padStart(4, "0"),
+      })),
+    ];
+    await page.reload();
+    await page.locator(".person").nth(79).waitFor();
+    for (const width of [320, 390, 768, 1440]) {
+      await page.setViewportSize({ width, height: 844 });
+      assert.equal(await page.locator(".person").count(), 80);
+      await page.locator(".person").last().scrollIntoViewIfNeeded();
+      await shot("large" + width);
+    }
+    m.people = normal;
+    await page.reload();
+    await page.locator(".person").first().waitFor();
     for (const width of [320, 1280, 390]) {
       await page.setViewportSize({ width, height: width === 320 ? 568 : 844 });
       await shot(width);

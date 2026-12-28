@@ -10,6 +10,673 @@
     }
   ],
   "paths": {
+    "/notices": {
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "filter",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "before",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "id",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "badge",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Успех",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "user": {
+                      "type": "integer"
+                    },
+                    "unread": {
+                      "type": "integer"
+                    },
+                    "more": {
+                      "type": "boolean"
+                    },
+                    "snapshot": {
+                      "type": "string"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "integer"
+                          },
+                          "at": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string"
+                          },
+                          "actionable": {
+                            "type": "boolean"
+                          },
+                          "resolution": {
+                            "type": "string"
+                          },
+                          "snapshot": {
+                            "type": "object",
+                            "properties": {
+                              "title": {
+                                "type": "string"
+                              },
+                              "text": {
+                                "type": "string"
+                              },
+                              "route": {
+                                "type": "string"
+                              },
+                              "departure": {
+                                "type": "string"
+                              },
+                              "zone": {
+                                "type": "string"
+                              },
+                              "stop": {
+                                "type": "string"
+                              },
+                              "destination": {
+                                "type": "string"
+                              },
+                              "number": {
+                                "type": "integer"
+                              },
+                              "revision": {
+                                "type": "integer",
+                                "nullable": true
+                              },
+                              "request": {
+                                "type": "integer"
+                              }
+                            }
+                          },
+                          "read_at": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "seat_id": {
+                            "type": "integer",
+                            "nullable": true
+                          },
+                          "order_id": {
+                            "type": "string",
+                            "nullable": true
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Ошибка",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Лента пассажира"
+      }
+    },
+    "/notices/read": {
+      "post": {
+        "parameters": [
+          {
+            "name": "X-CSRFToken",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "integer"
+                  },
+                  "snapshot": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Успех",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "changed": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Ошибка",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Прочитать одно сообщение или видимые на момент подтверждения"
+      }
+    },
+    "/waitlist": {
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "id",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Успех",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "user": {
+                      "type": "integer"
+                    },
+                    "now": {
+                      "type": "string"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "integer"
+                          },
+                          "trip": {
+                            "type": "integer"
+                          },
+                          "state": {
+                            "type": "string"
+                          },
+                          "reason": {
+                            "type": "string"
+                          },
+                          "offer": {
+                            "type": "object",
+                            "properties": {
+                              "until": {
+                                "type": "string"
+                              },
+                              "total": {
+                                "type": "integer"
+                              },
+                              "state": {
+                                "type": "string"
+                              },
+                              "id": {
+                                "type": "string"
+                              },
+                              "status": {
+                                "type": "string"
+                              },
+                              "items": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "seat": {
+                                      "type": "integer"
+                                    },
+                                    "bags": {
+                                      "type": "integer"
+                                    },
+                                    "large": {
+                                      "type": "integer"
+                                    }
+                                  }
+                                }
+                              },
+                              "numbers": {
+                                "type": "array",
+                                "items": {
+                                  "type": "integer"
+                                }
+                              },
+                              "prices": {
+                                "type": "array",
+                                "items": {
+                                  "type": "integer"
+                                }
+                              }
+                            }
+                          },
+                          "estimate": {
+                            "type": "integer"
+                          },
+                          "stop": {
+                            "type": "string"
+                          },
+                          "destination": {
+                            "type": "string"
+                          },
+                          "zone": {
+                            "type": "string"
+                          },
+                          "departure": {
+                            "type": "string"
+                          },
+                          "route": {
+                            "type": "string"
+                          },
+                          "created": {
+                            "type": "string"
+                          },
+                          "a": {
+                            "type": "integer"
+                          },
+                          "b": {
+                            "type": "integer"
+                          },
+                          "count": {
+                            "type": "integer"
+                          },
+                          "together": {
+                            "type": "boolean"
+                          },
+                          "bags": {
+                            "type": "integer"
+                          },
+                          "large": {
+                            "type": "integer"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Ошибка",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Заявки и персональные предложения"
+      },
+      "post": {
+        "parameters": [
+          {
+            "name": "X-CSRFToken",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "action": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "integer"
+                  },
+                  "trip": {
+                    "type": "integer"
+                  },
+                  "a": {
+                    "type": "integer"
+                  },
+                  "b": {
+                    "type": "integer"
+                  },
+                  "count": {
+                    "type": "integer"
+                  },
+                  "together": {
+                    "type": "boolean"
+                  },
+                  "bags": {
+                    "type": "integer"
+                  },
+                  "large": {
+                    "type": "integer"
+                  },
+                  "estimate": {
+                    "type": "integer"
+                  },
+                  "rev": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Успех",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Ошибка",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Записаться, заменить заявку или отказаться"
+      }
+    },
+    "/shifts": {
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "carrier",
+            "schema": {
+              "type": "integer"
+            },
+            "required": true
+          },
+          {
+            "in": "query",
+            "name": "id",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "mine",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            },
+            "description": "Только смены текущего водителя"
+          },
+          {
+            "name": "X-Manifest-Device",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Успех",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "user": {
+                      "type": "integer"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "integer"
+                          },
+                          "status": {
+                            "type": "string"
+                          },
+                          "driver": {
+                            "type": "string"
+                          },
+                          "started": {
+                            "type": "string"
+                          },
+                          "closed": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "report": {
+                            "$ref": "#/components/schemas/ShiftReport"
+                          },
+                          "current": {
+                            "$ref": "#/components/schemas/ShiftTotals"
+                          },
+                          "version": {
+                            "type": "string"
+                          },
+                          "driverId": {
+                            "type": "integer"
+                          },
+                          "carrier": {
+                            "type": "integer"
+                          },
+                          "by": {
+                            "type": "integer",
+                            "nullable": true
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Ошибка",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Смены и расшифровка в копейках"
+      },
+      "post": {
+        "parameters": [
+          {
+            "name": "X-CSRFToken",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "approve",
+                      "close",
+                      "submit",
+                      "refund",
+                      "correct",
+                      "void",
+                      "collect"
+                    ]
+                  },
+                  "id": {
+                    "type": "integer"
+                  },
+                  "version": {
+                    "type": "string"
+                  },
+                  "facts": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "integer"
+                    }
+                  },
+                  "reason": {
+                    "type": "string"
+                  },
+                  "charge": {
+                    "type": "integer"
+                  },
+                  "amount": {
+                    "type": "integer"
+                  },
+                  "method": {
+                    "type": "string"
+                  },
+                  "device": {
+                    "type": "string"
+                  },
+                  "chargeVersion": {
+                    "type": "integer"
+                  },
+                  "synced": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Успех",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Ошибка",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Сверить, передать на проверку, закрыть или провести корректировку"
+      }
+    },
     "/me": {
       "get": {
         "parameters": [],
@@ -42,6 +709,7 @@
     "/trips": {
       "get": {
         "parameters": [
+          {"name": "includeFull", "in": "query", "description": "Включить отдельный список недоступных выездов", "schema": {"type": "integer", "enum": [1]}},
           {
             "name": "from",
             "in": "query",
@@ -147,6 +815,8 @@
     "/trips/{id}/manifest": {
       "get": {
         "parameters": [
+          {"name":"X-Manifest-Device","in":"header","schema":{"type":"string"}},
+          {"name":"driver","in":"query","schema":{"type":"integer"}},
           {
             "name": "id",
             "in": "path",
@@ -196,7 +866,9 @@
             "description": "Список поездок без ограничения в 40 заказов. Только выбранный участок и доступные пользователю места, без истории и кодов пассажиров. Признак needsReply у места означает, что пользователь может ответить на предложение замены.",
             "schema": {
               "type": "string",
-              "enum": ["1"]
+              "enum": [
+                "1"
+              ]
             }
           },
           {
@@ -205,7 +877,9 @@
             "description": "Для профиля выбрать подтверждённые брони на незавершённые рейсы с учётом возможной задержки, без ограничения истории в 40 записей.",
             "schema": {
               "type": "string",
-              "enum": ["1"]
+              "enum": [
+                "1"
+              ]
             }
           }
         ],
@@ -273,6 +947,12 @@
                       "properties": {},
                       "additionalProperties": true
                     }
+                  },
+                  "rev": {
+                    "type": "integer"
+                  },
+                  "total": {
+                    "type": "integer"
                   }
                 },
                 "required": [
@@ -2712,7 +3392,14 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "properties": {},
+                "properties": {
+                  "rev": {
+                    "type": "integer"
+                  },
+                  "cancelBookings": {
+                    "type": "boolean"
+                  }
+                },
                 "additionalProperties": true
               }
             }
@@ -4267,6 +4954,16 @@
           },
           "price": {
             "type": "integer"
+          },
+          "free": {
+            "type": "integer"
+          },
+          "space": {
+            "type": "integer"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
           }
         },
         "required": [
@@ -4274,6 +4971,266 @@
           "taken"
         ],
         "additionalProperties": true
+      },
+      "ShiftTotals": {
+        "type": "object",
+        "properties": {
+          "trips": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShiftTrip"
+            }
+          },
+          "charged": {
+            "type": "integer"
+          },
+          "unpaid": {
+            "type": "integer"
+          },
+          "pending": {
+            "type": "integer"
+          },
+          "dispute": {
+            "type": "integer"
+          },
+          "net": {
+            "type": "integer"
+          },
+          "money": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "received": {
+                  "type": "integer"
+                },
+                "returned": {
+                  "type": "integer"
+                },
+                "net": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        }
+      },
+      "ShiftTrip": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "assignment": {
+            "type": "integer"
+          },
+          "driver": {
+            "type": "integer"
+          },
+          "date": {
+            "type": "string"
+          },
+          "route": {
+            "type": "string"
+          },
+          "rev": {
+            "type": "integer"
+          },
+          "ended": {
+            "type": "boolean"
+          },
+          "handover": {
+            "type": "boolean"
+          },
+          "sameDevice": {
+            "type": "boolean"
+          },
+          "conflicts": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "methods": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Charge"
+            }
+          },
+          "charged": {
+            "type": "integer"
+          },
+          "unpaid": {
+            "type": "integer"
+          },
+          "pending": {
+            "type": "integer"
+          },
+          "dispute": {
+            "type": "integer"
+          },
+          "net": {
+            "type": "integer"
+          },
+          "money": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "received": {
+                  "type": "integer"
+                },
+                "returned": {
+                  "type": "integer"
+                },
+                "net": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        }
+      },
+      "Charge": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "seat": {
+            "type": "integer"
+          },
+          "seatId": {
+            "type": "integer"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "trip": {
+            "type": "integer"
+          },
+          "order": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "bags": {
+            "type": "integer"
+          },
+          "route": {
+            "type": "string"
+          },
+          "a": {
+            "type": "integer"
+          },
+          "b": {
+            "type": "integer"
+          },
+          "method": {
+            "type": "string"
+          },
+          "fare": {
+            "type": "integer"
+          },
+          "balance": {
+            "type": "integer"
+          },
+          "charged": {
+            "type": "integer"
+          },
+          "unpaid": {
+            "type": "integer"
+          },
+          "pending": {
+            "type": "integer"
+          },
+          "dispute": {
+            "type": "integer"
+          },
+          "state": {
+            "type": "string"
+          },
+          "moves": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Movement"
+            }
+          }
+        }
+      },
+      "Movement": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "at": {
+            "type": "string",
+            "nullable": true
+          },
+          "kind": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "integer"
+          },
+          "author": {
+            "type": "integer",
+            "nullable": true
+          },
+          "source": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        }
+      },
+      "ShiftReport": {
+        "type": "object",
+        "properties": {
+          "current": {
+            "$ref": "#/components/schemas/ShiftTotals"
+          },
+          "facts": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          },
+          "delta": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          },
+          "reason": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string"
+          },
+          "by": {
+            "type": "integer"
+          },
+          "previous": {
+            "$ref": "#/components/schemas/ShiftReport"
+          }
+        }
       },
       "Search": {
         "type": "object",
@@ -4284,6 +5241,7 @@
               "$ref": "#/components/schemas/Trip"
             }
           },
+          "unavailable": {"type":"array","items":{"$ref":"#/components/schemas/Trip"}},
           "nearest": {
             "type": "array",
             "items": {
@@ -4299,6 +5257,10 @@
       "Manifest": {
         "type": "object",
         "properties": {
+          "methods": {"type":"array","items":{"type":"string"}},
+          "demand": {"type":"array","items":{"type":"object","properties":{
+            "a":{"type":"integer"},"b":{"type":"integer"},"requests":{"type":"integer"},"offers":{"type":"integer"}
+          }}},
           "id": {
             "type": "integer"
           },
@@ -4454,6 +5416,8 @@
       "Sync": {
         "type": "object",
         "properties": {
+          "method": {"type":"string","description":"Способ оплаты из ведомости"},
+          "amount": {"type":"integer","description":"Сумма в копейках"},
           "kind": {
             "type": "string"
           },

@@ -170,10 +170,12 @@ def execute(r, path):
                 return manifest(
                     Trip.objects.select_for_update().get(pk=parts[1]),
                     u,
-                    d.get("device", ""),
+                    r.headers.get("X-Manifest-Device", d.get("device", "")),
                 )
         from .public import query
 
+        if path == "shifts":
+            d["device"] = r.headers.get("X-Manifest-Device", "")
         return query(path, d, u)
 
     def call(e):

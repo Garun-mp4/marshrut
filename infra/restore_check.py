@@ -55,6 +55,15 @@ def report(db):
 
     if not tables or any(not re.fullmatch(r"core_[a-z_]+", name) for name in tables):
         raise ValueError("Unexpected application schema")
+    assert {
+        "core_notice",
+        "core_shift",
+        "core_duty",
+        "core_charge",
+        "core_movement",
+        "core_request",
+        "core_proposal",
+    } <= set(tables)
     query = " UNION ALL ".join(
         f"SELECT '{name}',count(*),md5(string_agg(to_jsonb(r)::text,',' ORDER BY id)) FROM {name} r"
         for name in tables

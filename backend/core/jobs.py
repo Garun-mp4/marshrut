@@ -5,9 +5,14 @@ from django.utils.timezone import now
 
 from .common import local
 from .models import Carrier, Case, Job, Order, Seat, Trip
+from .notices import passenger_text
 
 
 def sms_text(t, o, action):
+    return passenger_text(_sms_text(t, o, action))
+
+
+def _sms_text(t, o, action):
     stop = t.spec["stops"][o.detail["a"]]
     when = local(stop, t.state.get("delay", 0))
     boarding = f"{stop['city']} {when:%d.%m %H:%M}, {stop['address']}"
@@ -15,6 +20,9 @@ def sms_text(t, o, action):
         return f"Смена водителя. {t.driver.name}, {boarding}."
     return {
         "confirmed": f"Бронь подтверждена. {boarding}. Оплата при посадке.",
+        "withdraw": "Рейс отменён. Выберите другой выезд.",
+        "return-ticket": "Возврат билета одобрен.",
+        "ticket": "Билет выдан. Проверьте поездку.",
         "cancel": "Статус отмены обновлён. Проверьте раздел «Мои поездки».",
         "point": f"Изменилось место посадки. {boarding}.",
         "delay": f"Задержка {t.state.get('delay', 0)} мин. {boarding}.",
@@ -29,10 +37,14 @@ def sms_text(t, o, action):
 
 
 def enqueue(t, kind, payload):
+    from .notices import publish
+
+    old = payload.pop("_old", None)
     deadline = now() + timedelta(minutes=30)
     if kind == "crew":
         deadline = min(deadline, t.start - timedelta(hours=24))
     key = f"{t.id}:{t.rev}:{kind}:{payload.get('seat', '')}:{payload.get('order', '')}"
+    publish(t, kind, key, payload, old)
     # Callers hold the trip lock. Insert its new outbox records together.
     pending = []
 
@@ -51,6 +63,9 @@ def enqueue(t, kind, payload):
             ),
         )
     if kind in [
+        "withdraw",
+        "return-ticket",
+        "ticket",
         "confirmed",
         "cancel",
         "point",
@@ -67,12 +82,29 @@ def enqueue(t, kind, payload):
             qs = qs.filter(pk=payload["order"])
         if not payload.get("order"):
             qs = qs.filter(status="confirmed")
-        for o in qs.select_related("buyer"):
-            recipients = {o.buyer_id} if o.source != "phone" else {0}
+        from django.db.models import Prefetch
+
+        for o in qs.select_related("buyer").prefetch_related(
+            Prefetch("seat_set", queryset=Seat.objects.select_related("person"))
+        ):
+            if (
+                kind == "expired"
+                and o.detail.get("request")
+                and not any(s.identity for s in o.seat_set.all())
+            ):
+                continue
+            if kind == "point" and old["index"] not in (o.detail["a"], o.detail["b"]):
+                continue
+            recipients = (
+                {0}
+                if "contact" in o.detail
+                else ({o.buyer_id} if o.buyer.prefs.get("sms", True) else set())
+            )
             recipients.update(
                 s.person_id
-                for s in o.seat_set.select_related("person")
+                for s in o.seat_set.all()
                 if s.person
+                and (s.active or payload.get("seat"))
                 and s.person.prefs.get("sms")
                 and (not payload.get("seat") or s.pk == payload["seat"])
             )
@@ -88,11 +120,24 @@ def enqueue(t, kind, payload):
                         ),
                     ),
                 )
-    if kind in ("confirmed", "delay", "cancel", "point"):
+    if kind in ("confirmed", "delay", "cancel", "point", "transfer"):
         bookings = Seat.objects.filter(trip=t, order__status="confirmed", active=True)
         if payload.get("order"):
             bookings = bookings.filter(order=payload["order"])
+        reminders = (
+            {
+                j.key: j
+                for j in Job.objects.select_for_update().filter(
+                    trip=t, key__startswith="remind:"
+                )
+            }
+            if kind != "confirmed"
+            else {}
+        )
+        rescheduled = []
         for s in bookings.select_related("order__buyer", "person"):
+            if "contact" in s.order.detail:
+                continue
             user = s.person or s.order.buyer
             for action, i, minutes in [
                 ("before", s.span.lower, 60),
@@ -101,36 +146,33 @@ def enqueue(t, kind, payload):
                 at = local(t.spec["stops"][i], t.state.get("delay", 0)) - timedelta(
                     minutes=minutes
                 )
-                if user.prefs.get(action, True):
-                    key = f"remind:{s.id}:{action}"
-                    reminder = (
-                        None
-                        if kind == "confirmed"
-                        else Job.objects.select_for_update().filter(key=key).first()
-                    )
-                    if reminder and reminder.state != "queued":
-                        # Preserve the sent text, receipt and any ambiguous delivery.
-                        continue
-                    values = dict(
-                        carrier=t.carrier,
-                        trip=t,
-                        kind="sms",
-                        due=at,
-                        payload=dict(
-                            action=action,
-                            seat=s.id,
-                            user=user.id,
-                            order=s.order_id,
-                            text=sms_text(t, s.order, action),
-                        ),
-                    )
-                    if reminder:
-                        reminder.payload = values["payload"]
-                        reminder.due = at
-                        reminder.save(update_fields=["payload", "due"])
-                    else:
-                        add(key, values)
-    Job.objects.bulk_create(pending)
+                key = f"remind:{s.id}:{action}"
+                reminder = reminders.get(key)
+                if reminder and reminder.state != "queued":
+                    # Preserve the sent text, receipt and any ambiguous delivery.
+                    continue
+                values = dict(
+                    carrier=t.carrier,
+                    trip=t,
+                    kind="sms",
+                    due=at,
+                    payload=dict(
+                        action=action,
+                        seat=s.id,
+                        user=user.id,
+                        order=s.order_id,
+                        text=sms_text(t, s.order, action),
+                    ),
+                )
+                if reminder:
+                    reminder.payload = values["payload"]
+                    reminder.due = at
+                    rescheduled.append(reminder)
+                else:
+                    add(key, values)
+        if rescheduled:
+            Job.objects.bulk_update(rescheduled, ["payload", "due"])
+    Job.objects.bulk_create(pending, ignore_conflicts=True)
 
 
 def deliver(job, mode):
@@ -177,6 +219,34 @@ def work():
                     j.payload["action"], True
                 )
             )
+            if not obsolete and not seat.state.get("returning"):
+                from .notices import publish
+
+                user = seat.person or seat.order.buyer
+                publish(t, j.payload["action"], j.key, {}, selected=[seat])
+                obsolete = not user.prefs.get("sms", user.id == seat.order.buyer_id)
+            else:
+                obsolete = True
+    elif j.kind == "sms" and j.payload.get("user"):
+        from .models import Account
+
+        user = Account.objects.get(pk=j.payload["user"])
+        obsolete = not user.prefs.get("sms", True)
+        if (
+            j.payload.get("order")
+            and not user.prefs.get("sms")
+            and not Order.objects.filter(id=j.payload["order"], buyer=user).exists()
+        ):
+            obsolete = True
+        if j.payload.get("request") and j.key.endswith(":offered"):
+            from .models import Proposal
+
+            obsolete = (
+                obsolete
+                or not Proposal.objects.filter(
+                    request_id=j.payload["request"], state="open", until__gt=now()
+                ).exists()
+            )
     if obsolete:
         j.state = "obsolete"
     else:
@@ -219,8 +289,9 @@ def work():
 
 def tick():
     from .booking import expire
-    from .models import Pattern
+    from .models import Pattern, Request
     from .schedule import generate
+    from .waitlist import distribute
 
     for pk in (
         Order.objects.filter(expires__lte=now())
@@ -228,7 +299,21 @@ def tick():
         .distinct()
     ):
         with transaction.atomic():
-            expire(Trip.objects.select_for_update().get(pk=pk))
+            trip = Trip.objects.select_for_update().get(pk=pk)
+            expire(trip)
+            distribute(trip)
+    for pk in (
+        Request.objects.filter(state__in=["queued", "offered"])
+        .values_list("trip_id", flat=True)
+        .distinct()
+    ):
+        with transaction.atomic():
+            trip = (
+                Trip.objects.select_for_update(skip_locked=True).filter(pk=pk).first()
+            )
+            if trip:
+                expire(trip)
+                distribute(trip)
     for c in Carrier.objects.filter(until__gt=now()):
         for n in [7, 3, 1]:
             if (c.until.date() - now().date()).days == n:
