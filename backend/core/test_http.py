@@ -1,16 +1,21 @@
 """HTTP load on pytest-django's disposable PostgreSQL database only."""
+
 import json
 from concurrent.futures import ThreadPoolExecutor
-from threading import Barrier
+from socketserver import ThreadingMixIn
+from threading import Barrier, Thread
 from time import perf_counter
-from uuid import uuid4
-from urllib.request import build_opener, ProxyHandler, Request
 from urllib.error import HTTPError
+from urllib.request import ProxyHandler, Request, build_opener
+from uuid import uuid4
 
 import pytest
+from django.core.servers.basehttp import WSGIRequestHandler
+from django.core.wsgi import get_wsgi_application
 from django.test import Client
 
 from .management.commands.demo import seed
+from .management.commands.runserver import DemoServer
 from .models import Account, Event, Order, Trip
 
 
@@ -19,83 +24,169 @@ def session(user):
     s = client.session
     s.update(dict(uid=user.pk, epoch=user.epoch))
     s.save()
-    client.get('/api/v1/me')
-    return {"Cookie": "; ".join(c.OutputString().split(";")[0] for c in client.cookies.values()),
-            "X-CSRFToken":client.cookies["mr_csrf"].value, "Content-Type":"application/json"}
+    client.get("/api/v1/me")
+    return {
+        "Cookie": "; ".join(
+            c.OutputString().split(";")[0] for c in client.cookies.values()
+        ),
+        "X-CSRFToken": client.cookies["mr_csrf"].value,
+        "Content-Type": "application/json",
+    }
+
+
+@pytest.fixture
+def http_server(transactional_db):
+    # Same WSGI class and threading mode as manage.py runserver.
+    class LocalServer(ThreadingMixIn, DemoServer):
+        daemon_threads = True
+
+    with LocalServer(("127.0.0.1", 0), WSGIRequestHandler) as server:
+        server.set_app(get_wsgi_application())
+        worker = Thread(target=server.serve_forever, daemon=True)
+        worker.start()
+        try:
+            yield f"http://127.0.0.1:{server.server_port}"
+        finally:
+            server.shutdown()
+            worker.join(timeout=10)
 
 
 @pytest.mark.django_db(transaction=True)
-def test_sales_http(settings, request):
-    settings.STATIC_URL = "/static/"
-    live_server = request.getfixturevalue("live_server")
+def test_sales_http(http_server):
+    live_server = http_server
     seed()
-    users = Account.objects.bulk_create([Account(phone=str(71500000000+i)) for i in range(50)])
+    users = Account.objects.bulk_create(
+        [Account(phone=str(71500000000 + i)) for i in range(50)]
+    )
     headers = [session(u) for u in users]
-    trips = list(Trip.objects.filter(driver__phone="70000000002",spec__stops__0__city="Астрахань").order_by("start"))[1:]
-    def request(h,path,body=None):
-        req=Request(str(live_server)+"/api/v1/"+path,
+    trips = list(
+        Trip.objects.filter(
+            driver__phone="70000000002", spec__stops__0__city="Астрахань"
+        ).order_by("start")
+    )[1:]
+
+    # Reuse a client per session. Building one inside the timed path reloads
+    # the Windows certificate store even for plain loopback HTTP.
+    clients = {id(h): build_opener(ProxyHandler({})) for h in headers}
+
+    def http(h, path, body=None):
+        req = Request(
+            str(live_server) + "/api/v1/" + path,
             None if body is None else json.dumps(body).encode(),
-            headers={**h,"Idempotency-Key":str(uuid4())})
+            headers={**h, "Idempotency-Key": str(uuid4())},
+        )
         try:
-            with build_opener(ProxyHandler({})).open(req,timeout=10) as res:
+            with clients[id(h)].open(req, timeout=10) as res:
                 return json.load(res)
         except HTTPError as exc:
             with exc:
                 return json.load(exc)
-    def wave(name,fn):
-        gate=Barrier(50)
+
+    def wave(name, fn):
+        gate = Barrier(50)
+
         def run(i):
             gate.wait(timeout=20)
-            start=perf_counter()
+            start = perf_counter()
             try:
-                status=fn(i)
+                status = fn(i)
             except Exception as exc:
-                status=type(exc).__name__
-            return status,perf_counter()-start
+                status = type(exc).__name__
+            return status, perf_counter() - start
+
         with ThreadPoolExecutor(50) as pool:
-            start=perf_counter()
-            r=list(pool.map(run,range(50)))
-        counts={str(k):sum(x==k for x,_ in r) for k,_ in r}
-        print(name, counts, "p95",round(sorted(y for _,y in r)[47],3),"duration",round(perf_counter()-start,3))
+            start = perf_counter()
+            r = list(pool.map(run, range(50)))
+        counts = {str(k): sum(x == k for x, _ in r) for k, _ in r}
+        print(
+            name,
+            counts,
+            "p95",
+            round(sorted(y for _, y in r)[47], 3),
+            "duration",
+            round(perf_counter() - start, 3),
+        )
         return counts
-    def hold(i,t,n,a=0,b=1):
-        return request(headers[i],"holds",dict(trip=t.id,a=a,b=b,items=[dict(seat=n)],price=t.spec["fares"][f"{a}-{b}"]))
-    def buy(i,t,n,a=0,b=1):
-        h=hold(i,t,n,a,b)
+
+    def hold(i, t, n, a=0, b=1):
+        return http(
+            headers[i],
+            "holds",
+            dict(
+                trip=t.id,
+                a=a,
+                b=b,
+                items=[dict(seat=n)],
+                price=t.spec["fares"][f"{a}-{b}"],
+            ),
+        )
+
+    def buy(i, t, n, a=0, b=1):
+        h = hold(i, t, n, a, b)
         if "id" not in h:
-            return h.get("code","error")
-        person=dict(seat=n,name="Пример Демо",birth="2000-01-01",country="Россия",type="пример",number="test",gender="М",self=True)
-        return request(headers[i],"orders",dict(trip=t.id,order=h["id"],people=[person]))
+            return h.get("code", "error")
+        person = dict(
+            seat=n,
+            name="Пример Демо",
+            birth="2000-01-01",
+            country="Россия",
+            type="пример",
+            number="test",
+            gender="М",
+            self=True,
+        )
+        return http(
+            headers[i], "orders", dict(trip=t.id, order=h["id"], people=[person])
+        )
+
     def sale(i):
-        x=buy(i,trips[i//10],[1,2,4,6,7,8,9,10,11,13][i%10])
-        return x.get("status",x.get("code")) if isinstance(x,dict) else x
+        x = buy(i, trips[i // 10], [1, 2, 4, 6, 7, 8, 9, 10, 11, 13][i % 10])
+        return x.get("status", x.get("code")) if isinstance(x, dict) else x
+
     def compete(i):
-        x=hold(i,trips[5],7)
-        return x.get("status",x.get("code"))
-    search=wave("GET trips",lambda i:len(request(headers[i],"trips?date="+str(trips[i%5].day))["items"]))
-    sales=wave("POST holds + orders",sale)
-    conflicts=wave("POST holds #7",compete)
-    assert search=={"2":50} and sales=={"confirmed":50} and conflicts=={"hold":1,"SEAT_TAKEN":49}
-    assert Order.objects.filter(buyer__in=users,status="confirmed").count()==50
-    assert Event.objects.filter(actor__in=users,kind="holds").count()==51
-    t=Trip.objects.filter(spec__stops__0__city="Махачкала").order_by("start")[1]
-    manager=Account.objects.get(phone="70000000003")
+        x = hold(i, trips[5], 7)
+        return x.get("status", x.get("code"))
+
+    search = wave(
+        "GET trips",
+        lambda i: len(http(headers[i], "trips?date=" + str(trips[i % 5].day))["items"]),
+    )
+    sales = wave("POST holds + orders", sale)
+    conflicts = wave("POST holds #7", compete)
+    assert (
+        search == {"2": 50}
+        and sales == {"confirmed": 50}
+        and conflicts == {"hold": 1, "SEAT_TAKEN": 49}
+    )
+    assert Order.objects.filter(buyer__in=users, status="confirmed").count() == 50
+    assert Event.objects.filter(actor__in=users, kind="holds").count() == 51
+    t = Trip.objects.filter(spec__stops__0__city="Махачкала").order_by("start")[1]
+    manager = Account.objects.get(phone="70000000003")
     from .test_acceptance import visit
-    visit(t,manager,"arrive")
-    visit(t,manager,"board",seatId=t.seat_set.get().pk)
-    visit(t,manager,"close")
-    visit(t,manager,"depart")
-    driver=session(t.driver)
-    path=f"trips/{t.id}/manifest?device=load"
-    request(driver,path)
-    start=perf_counter()
-    x=buy(0,t,7,1,3)
-    assert x["status"]=="waiting"
-    m=request(driver,path)
+
+    visit(t, manager, "arrive")
+    visit(t, manager, "board", seatId=t.seat_set.get().pk)
+    visit(t, manager, "close")
+    visit(t, manager, "depart")
+    driver = session(t.driver)
+    clients[id(driver)] = build_opener(ProxyHandler({}))
+    path = f"trips/{t.id}/manifest?device=load"
+    http(driver, path)
+    start = perf_counter()
+    x = buy(0, t, 7, 1, 3)
+    assert x["status"] == "waiting"
+    m = http(driver, path)
     assert x["id"] in m["state"]["waiting"]
-    request(driver,"manifest-receipts",dict(trip=t.id,device="load",rev=m["rev"],assignment=m["assignment"],order=x["id"]))
-    assert request(headers[0],"orders/"+x["id"])["status"]=="confirmed"
-    print("road HTTP, immediate receipt",round(perf_counter()-start,3))
-
-
-
+    http(
+        driver,
+        "manifest-receipts",
+        dict(
+            trip=t.id,
+            device="load",
+            rev=m["rev"],
+            assignment=m["assignment"],
+            order=x["id"],
+        ),
+    )
+    assert http(headers[0], "orders/" + x["id"])["status"] == "confirmed"
+    print("road HTTP, immediate receipt", round(perf_counter() - start, 3))

@@ -40,7 +40,7 @@ def visit_start(t, i):
     return i
 
 
-def allowed(t, a, web=True):
+def allowed(t, a, web=True, extension=False):
     x = t.state
     check(
         live(t.carrier)
@@ -54,7 +54,7 @@ def allowed(t, a, web=True):
     )
     i = x.get("index", 0)
     check(
-        a >= i and (a > i or x.get("phase") != "closed"),
+        a >= i and (a > i or extension or x.get("phase") != "closed"),
         "Посадка завершена",
         "CITY_ARRIVED",
     )
@@ -86,9 +86,10 @@ def allowed(t, a, web=True):
         )
 
 
-def capacity(t, a, b, bus=None, exclude=None):
+def capacity(t, a, b, bus=None, loads=None):
     bus = bus or t.spec["bus"]
-    loads = list(rows(t).exclude(pk=exclude))
+    if loads is None:
+        loads = list(t.seat_set.filter(active=True).only("span", "units", "mass"))
 
     def left(i, k):
         return (
@@ -131,7 +132,8 @@ def reserve(t, u, d, source):
     if web:
         check(len(selected) <= bus.get("limit", 16), "Превышено число мест на заказ")
     available = set(bus["quota"] if web else seats(bus))
-    for s in rows(t):
+    loads = list(t.seat_set.filter(active=True).only("span", "units", "mass", "seat"))
+    for s in loads:
         if s.span.lower < b and s.span.upper > a:
             available.discard(s.seat)
     check(
@@ -147,10 +149,11 @@ def reserve(t, u, d, source):
             < 3,
             "Завершите предыдущее оформление",
         )
-    units, mass = capacity(t, a, b)
+    units, mass = capacity(t, a, b, loads=loads)
     calc = []
     for item in selected:
         n = item["seat"]
+        check(type(n) is int)
         check(n in available, "Кресло уже занято. Выберите другое", "SEAT_TAKEN")
         available.remove(n)
         bags = item.get("bags", 0)
@@ -173,6 +176,12 @@ def reserve(t, u, d, source):
                 fare=price + size * bus["bagPrice"],
                 state=dict(bags=bags, large=large, hand=bool(item.get("hand"))),
             )
+        )
+    if "total" in d:
+        check(
+            d["total"] == sum(x["fare"] for x in calc),
+            "Сумма изменилась. Проверьте стоимость",
+            "PRICE_CHANGED",
         )
     status = {"web": "hold", "phone": "confirmed", "block": "block"}[source]
     detail = dict(a=a, b=b, price=price, assignment=t.assignment)
@@ -204,14 +213,16 @@ def reserve(t, u, d, source):
     return outcome(o)
 
 
-def outcome(o):
+def outcome(o, parts=None):
+    if parts is None:
+        parts = list(o.seat_set.order_by("pk"))
     return dict(
-        first=o.seat_set.order_by("pk").first().pk,
+        first=parts[0].pk,
         id=o.pk,
         status=o.status,
         code=o.code,
         expires=o.expires.isoformat() if o.expires else None,
-        total=sum(s.fare for s in o.seat_set.all()),
+        total=sum(s.fare for s in parts),
     )
 
 
@@ -242,6 +253,7 @@ def finalize(t, u, d, receipt):
         staff(u, t)
         require(
             t.driver == u
+            and t.device
             and t.device == d["device"]
             and t.assignment == d["assignment"] == o.detail["assignment"]
         )
@@ -258,16 +270,17 @@ def finalize(t, u, d, receipt):
     check(o.expires > now(), "Время истекло")
     a, b = o.detail["a"], o.detail["b"]
     allowed(t, a)
+    parts = list(o.seat_set.order_by("pk"))
     check(
-        all(s.seat in t.spec["bus"]["quota"] for s in o.seat_set.all()),
+        all(s.seat in t.spec["bus"]["quota"] for s in parts),
         "Квота изменилась. Выберите другое место",
     )
     check(cost(t, a, b) == o.detail["price"], "Цена изменилась", "PRICE_CHANGED")
     if not receipt:
         people = d["people"]
-        check(len(people) == o.seat_set.count())
+        check(len(people) == len(parts))
         mine = False
-        for s in o.seat_set.order_by("pk"):
+        for s in parts:
             item = next((x for x in people if x["seat"] == s.seat), None)
             check(item)
             if item.get("token"):
@@ -305,7 +318,7 @@ def finalize(t, u, d, receipt):
             t.state["waiting"].remove(o.id)
         confirm(o)
     bump(t)
-    return {"rev": t.rev} if receipt else outcome(o)
+    return {"rev": t.rev} if receipt else outcome(o, parts)
 
 
 def change(t, u, d, op):
@@ -356,6 +369,13 @@ def change(t, u, d, op):
                 and not s.state.get("exit")
                 and t.state["index"] <= a
             )
+            check(
+                not Order.objects.filter(
+                    pk=s.state.get("extension"), status="confirmed"
+                ).exists(),
+                "Продление уже оформлено",
+            )
+            allowed(t, a, web=False, extension=True)
             price = cost(t, a, b)
             check(d["consent"] and d["price"] == price, "Подтвердите доплату")
             n = d["seat"]
@@ -377,8 +397,19 @@ def change(t, u, d, op):
                 source="extension",
                 status="confirmed",
                 code=secrets.token_hex(3).upper(),
-                detail=dict(a=a, b=b, linked=o.pk, price=price),
+                detail=dict(
+                    a=a,
+                    b=b,
+                    linked=o.pk,
+                    price=price,
+                    **(
+                        {"contact": o.detail["contact"]}
+                        if "contact" in o.detail
+                        else {}
+                    ),
+                ),
             )
+            s.state["extension"] = extra.id
             Seat.objects.create(
                 trip=t,
                 order=extra,

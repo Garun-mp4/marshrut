@@ -61,6 +61,11 @@ def mark(t, u, d, e):
         )
     else:
         require(member(u, t.carrier, "owner", "dispatch"))
+        check(
+            d.get("rev") == t.rev,
+            "Ведомость обновлена. Сверьте изменения",
+            "VERSION_CONFLICT",
+        )
     if d.get("device"):
         seq = d["seq"]
         check(
@@ -79,6 +84,7 @@ def mark(t, u, d, e):
         if key in d
     }
     phase = t.state.get("phase", "ready")
+    check(not t.state.get("cancel") and phase != "done", "Рейс закрыт")
     if k in ["arrive", "close", "depart", "ready"]:
         from .operations import visit
 
@@ -93,6 +99,7 @@ def mark(t, u, d, e):
             check(
                 s.span.lower == i
                 and not x.get("board")
+                and not x.get("returning")
                 and phase in ("arrived", "closed"),
                 "Проверьте остановку и посадку",
             )
@@ -109,12 +116,15 @@ def mark(t, u, d, e):
             x["actualDriver"] = t.driver_id
         elif k == "exit":
             check(
-                s.span.upper == i and x.get("board") and phase == "arrived",
+                s.span.upper == i and x.get("board") and phase in ("arrived", "closed"),
                 "Проверьте высадку",
             )
         elif k == "bag":
             check(
-                s.span.upper == i and s.units and x.get("board") and phase == "arrived",
+                s.span.upper == i
+                and s.units
+                and x.get("board")
+                and phase in ("arrived", "closed"),
                 "Проверьте багаж",
             )
         elif k == "absent":
@@ -122,7 +132,11 @@ def mark(t, u, d, e):
                 phase == "closed" and s.span.lower == i and not x.get("board"),
                 "Сначала завершите посадку",
             )
+            check(not x.get("returning"), "Сначала завершите возврат билета")
             s.active = False
+            if not s.order.seat_set.exclude(pk=s.pk).filter(active=True).exists():
+                s.order.status = "absent"
+                s.order.save(update_fields=["status"])
             from .models import Seat
 
             if (
@@ -132,14 +146,26 @@ def mark(t, u, d, e):
             ):
                 issue(t, u, "Проверить неявки", seat=s.seat)
         elif k in ("paid", "ticket"):
-            check(s.span.lower <= i and not x.get(k), "Проверьте отметку")
+            check(
+                s.span.lower <= i and not x.get(k) and not x.get("returning"),
+                "Проверьте отметку",
+            )
         elif k == "undo":
             field = d["field"]
             check(
                 d["reason"].strip()
                 and field in ["board", "exit", "paid", "bag"]
                 and x.get(field)
-                and not (field == "board" and x.get("exit"))
+                and (
+                    field == "paid"
+                    or (
+                        field == "board"
+                        and s.span.lower == i
+                        and not x.get("exit")
+                        and not x.get("extension")
+                    )
+                    or (field in ("exit", "bag") and s.span.upper == i)
+                )
             )
             x.pop(field)
             e.info["field"] = field

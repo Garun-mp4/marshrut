@@ -1,14 +1,16 @@
+import json
 import secrets
-from django.contrib.auth.hashers import check_password
 from datetime import timedelta
 
+from django.conf import settings
+from django.contrib.auth.hashers import check_password
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import IntegrityError, transaction
 from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_protect, ensure_csrf_cookie
 from rest_framework.decorators import api_view
 
-from .common import Fault, check, digest, issue, logged, phone, require, staff
+from .common import Fault, check, digest, logged, phone, require, staff
 from .driver import manifest, mark
 from .models import Account, Challenge, Trip, now
 
@@ -115,25 +117,29 @@ def me(u):
     )
 
 
+# The versioned, hand-authored contract also defines the allowed methods.
+ENDPOINTS = json.loads(
+    (settings.BASE / "docs" / "openapi.json").read_text(encoding="utf-8")
+)["paths"]
+
+
 def execute(r, path):
+    segments = path.split("/")
+    if len(segments) > 1 and segments[0] in ("trips", "orders", "offers"):
+        segments[1] = "{id}"
+    endpoint = ENDPOINTS.get("/" + "/".join(segments))
+    if not endpoint:
+        raise Fault("Такого адреса нет", "NOT_FOUND", 404)
+    if r.method.lower() not in endpoint:
+        raise Fault("Метод не поддерживается", "METHOD", 405)
     post = r.method == "POST"
     d = r.data if post else r.GET.dict()
-    u = Account.objects.filter(
-        pk=r.session.get("uid"), epoch=r.session.get("epoch", 0)
-    ).first()
     if path.startswith("auth/") and post:
         return auth(r, path, d)
-    if path == "work":
-        from .workspace import workspace
-
-        require(u)
-        return workspace(r, u, d)
     if path == "driver-card" and not post:
         from .workspace import public_card
 
         return public_card(Trip.objects.get(pk=d["trip"]))
-    if path == "me":
-        return me(u)
     parts = path.split("/")
     if path == "cities":
         from .models import Directory
@@ -143,6 +149,20 @@ def execute(r, path):
         from .public import search
 
         return search(d, int(parts[1]) if len(parts) > 1 else None)
+    u = Account.objects.filter(
+        pk=r.session.get("uid"), epoch=r.session.get("epoch", 0)
+    ).first()
+    if path == "me":
+        return me(u)
+    if path == "work":
+        from .workspace import workspace
+
+        require(u)
+        return workspace(r, u, d)
+    if not u and (
+        path in ("sync", "stop-events") or path.endswith(("/manifest", "/phone-orders"))
+    ):
+        raise Fault("Сеанс истёк. Войдите снова", "SESSION_EXPIRED", 401)
     require(u)
     if not post:
         if parts[-1] == "manifest":
@@ -196,9 +216,29 @@ def execute(r, path):
         if path == "sync":
             t = Trip.objects.get(pk=d["trip"])
             if t.driver == u or u.member_set.filter(carrier=t.carrier).exists():
-                issue(
-                    t, u, "Спорная отметка", reason=ex.body["error"], seq=d.get("seq")
-                )
+                from .models import Case
+
+                operation = digest([r.headers.get("Idempotency-Key"), d])
+                with transaction.atomic():
+                    Trip.objects.select_for_update().get(pk=t.pk)
+                    Case.objects.get_or_create(
+                        trip=t,
+                        carrier=t.carrier,
+                        author=u,
+                        kind="Спорная отметка",
+                        detail__operation=operation,
+                        defaults={
+                            "detail": dict(
+                                operation=operation,
+                                reason=ex.body["error"],
+                                seq=d.get("seq"),
+                                seatId=d.get("seatId"),
+                                action=d.get("kind"),
+                                index=d.get("index"),
+                                at=d.get("at"),
+                            )
+                        },
+                    )
         raise
 
 

@@ -31,6 +31,8 @@ def command(path, u, d, e):
         for k in ("reason", "seatId", "rev", "index", "minutes", "driver", "vehicle")
         if k in d
     }
+    if op in ("decision", "manual-decision"):
+        e.info["accept"] = d["accept"]
     if path == "contact":
         s = Seat.objects.select_related("trip").get(
             pk=d["seatId"], active=True, order__status="confirmed"
@@ -57,7 +59,12 @@ def command(path, u, d, e):
             u.prefs = d["prefs"]
         if "identity" in d:
             u.profile = seal(identity(d["identity"])) if d["identity"] else ""
-        u.save()
+        fields = [
+            k
+            for k in ("prefs", "profile")
+            if ("identity" if k == "profile" else k) in d
+        ]
+        u.save(update_fields=fields)
         return
     if path == "apply":
         check(d["name"].strip())
@@ -149,7 +156,12 @@ def command(path, u, d, e):
     if parts[0] == "admin":
         require(u.admin)
         if op == "plan":
-            check(d["price"] > 0 and d["days"] >= 0)
+            check(
+                type(d["price"]) is int
+                and type(d["days"]) is int
+                and d["price"] > 0
+                and d["days"] >= 0
+            )
             Plan.objects.create(price=d["price"], days=d["days"])
         elif op == "stop":
             from zoneinfo import ZoneInfo
@@ -294,9 +306,26 @@ def command(path, u, d, e):
                 m = Member.objects.get(pk=d["id"], carrier=c)
                 check(m.user != u)
                 m.active = False
-                m.save()
+                m.save(update_fields=["active"])
+                if m.role == "driver":
+                    for trip in (
+                        c.trip_set.select_for_update()
+                        .filter(driver=m.user)
+                        .exclude(state__phase="done")
+                        .order_by("pk")
+                    ):
+                        trip.assignment += 1
+                        trip.device = ""
+                        trip.seen = None
+                        trip.state.update(freeze=True, handover=trip.rev + 1)
+                        trip.state.pop("seq", None)
+                        expire(trip, all_holds=True)
+                        issue(
+                            trip, u, "Передача смены", reason="Отозван доступ водителя"
+                        )
+                        bump(trip)
             elif op == "invoice":
-                check(1 <= d["slots"] <= 100)
+                check(type(d["slots"]) is int and 1 <= d["slots"] <= 100)
                 total = Plan.objects.latest("id").price * d["slots"]
                 check(total == d["total"], "Цена изменилась")
                 Invoice.objects.create(carrier=c, price=total, slots=d["slots"])
@@ -327,10 +356,17 @@ def command(path, u, d, e):
     e.trip = t
     e.carrier = t.carrier
     expire(t)
+    if parts[0] == "orders" and len(parts) > 1:
+        require(t.seat_set.filter(pk=d["seatId"], order_id=parts[1]).exists())
+    if parts[0] == "offers":
+        require(str(d["seatId"]) == parts[1])
+        check("rev" in d, "Обновите предложение", "VERSION_CONFLICT")
     if op == "ack":
         staff(u, t)
         require(
             t.driver == u
+            and t.device
+            and member(u, t.carrier, "driver")
             and t.device == d["device"]
             and t.assignment == d["assignment"]
         )

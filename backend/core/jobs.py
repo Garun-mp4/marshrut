@@ -11,12 +11,13 @@ def sms_text(t, o, action):
     stop = t.spec["stops"][o.detail["a"]]
     when = local(stop, t.state.get("delay", 0))
     boarding = f"{stop['city']} {when:%d.%m %H:%M}, {stop['address']}"
+    if action == "assign":
+        return f"Смена водителя. {t.driver.name}, {boarding}."
     return {
         "confirmed": f"Бронь подтверждена. {boarding}. Оплата при посадке.",
         "cancel": "Статус отмены обновлён. Проверьте раздел «Мои поездки».",
         "point": f"Изменилось место посадки. {boarding}.",
         "delay": f"Задержка {t.state.get('delay', 0)} мин. {boarding}.",
-        "assign": f"Смена водителя. {t.driver.name}, {boarding}.",
         "vehicle": f"Замена автобуса. {t.spec['bus'].get('name', '')}. Проверьте кресло.",
         "offer": "Перевозчик предложил замену. Подтвердите её в карточке поездки.",
         "expired": "Время проверки истекло. Выберите рейс заново.",
@@ -32,8 +33,14 @@ def enqueue(t, kind, payload):
     if kind == "crew":
         deadline = min(deadline, t.start - timedelta(hours=24))
     key = f"{t.id}:{t.rev}:{kind}:{payload.get('seat', '')}:{payload.get('order', '')}"
+    # Callers hold the trip lock. Insert its new outbox records together.
+    pending = []
+
+    def add(key, defaults):
+        pending.append(Job(key=key, **defaults))
+
     if kind not in ["attendance", "survey", "flags", "quota", "extra", "resume"]:
-        Job.objects.get_or_create(
+        add(
             key=key,
             defaults=dict(
                 carrier=t.carrier,
@@ -65,10 +72,12 @@ def enqueue(t, kind, payload):
             recipients.update(
                 s.person_id
                 for s in o.seat_set.select_related("person")
-                if s.person and s.person.prefs.get("sms")
+                if s.person
+                and s.person.prefs.get("sms")
+                and (not payload.get("seat") or s.pk == payload["seat"])
             )
             for r in recipients:
-                Job.objects.get_or_create(
+                add(
                     key=f"{key}:sms:{o.id}:{r}",
                     defaults=dict(
                         carrier=t.carrier,
@@ -93,26 +102,39 @@ def enqueue(t, kind, payload):
                     minutes=minutes
                 )
                 if user.prefs.get(action, True):
-                    Job.objects.update_or_create(
-                        key=f"remind:{s.id}:{action}",
-                        defaults=dict(
-                            carrier=t.carrier,
-                            trip=t,
-                            kind="sms",
-                            due=at,
-                            payload=dict(
-                                action=action,
-                                seat=s.id,
-                                user=user.id,
-                                order=s.order_id,
-                                text=sms_text(t, s.order, action),
-                            ),
+                    key = f"remind:{s.id}:{action}"
+                    reminder = (
+                        None
+                        if kind == "confirmed"
+                        else Job.objects.select_for_update().filter(key=key).first()
+                    )
+                    if reminder and reminder.state != "queued":
+                        # Preserve the sent text, receipt and any ambiguous delivery.
+                        continue
+                    values = dict(
+                        carrier=t.carrier,
+                        trip=t,
+                        kind="sms",
+                        due=at,
+                        payload=dict(
+                            action=action,
+                            seat=s.id,
+                            user=user.id,
+                            order=s.order_id,
+                            text=sms_text(t, s.order, action),
                         ),
                     )
+                    if reminder:
+                        reminder.payload = values["payload"]
+                        reminder.due = at
+                        reminder.save(update_fields=["payload", "due"])
+                    else:
+                        add(key, values)
+    Job.objects.bulk_create(pending)
 
 
 def deliver(job, mode):
-    if mode == "lost" and job.receipt:
+    if job.receipt:
         return "done"
     if mode == "delay":
         return "waiting"
@@ -173,7 +195,9 @@ def work():
             deliver(j, mode)
             j.payload["duplicateIgnored"] = receipt == j.receipt
         if j.state == "waiting":
-            if j.attempts >= 7:
+            if j.attempts >= 7 or (
+                j.deadline and j.deadline <= now() and j.payload.get("action") != "crew"
+            ):
                 j.state = "failed"
             else:
                 j.due = now() + timedelta(seconds=10 * 2**j.attempts)

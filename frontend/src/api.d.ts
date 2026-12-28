@@ -1588,10 +1588,14 @@ export interface paths {
                 };
                 cookie?: never;
             };
-            requestBody?: {
+            requestBody: {
                 content: {
                     "application/json": {
-                        [key: string]: unknown;
+                        trip: number;
+                        seatId: number;
+                        new: number;
+                        rev: number;
+                        accept: boolean;
                     };
                 };
             };
@@ -3990,6 +3994,7 @@ export interface components {
                 [key: string]: unknown;
             })[];
             saved: number;
+            driver: number;
         } & {
             [key: string]: unknown;
         };
@@ -3999,6 +4004,7 @@ export interface components {
             status: string;
             total?: number;
             expires?: string | null;
+            first?: number;
         } & {
             [key: string]: unknown;
         };
@@ -4015,6 +4021,7 @@ export interface components {
             } & {
                 [key: string]: unknown;
             })[];
+            total?: number;
         } & {
             [key: string]: unknown;
         };

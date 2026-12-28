@@ -3,8 +3,8 @@ import secrets
 from pathlib import Path
 
 BASE = Path(__file__).resolve().parent.parent
-LOCAL = BASE / ".local"
-LOCAL.mkdir(exist_ok=True)
+LOCAL = Path(os.getenv("MR_LOCAL", BASE / ".local"))
+LOCAL.mkdir(exist_ok=True, parents=True)
 
 
 def secret(name):
@@ -46,7 +46,8 @@ DATABASES = {
     "default": dict(
         ENGINE="django.db.backends.postgresql",
         HOST="127.0.0.1",
-        PORT="55437",
+        PORT=os.getenv("MR_PG_PORT", "55437"),
+        OPTIONS={"pool": {"min_size": 2, "max_size": 56}},
         NAME=os.getenv("MR_DB", "marshrut_demo"),
         USER="postgres",
         PASSWORD=os.getenv("PGPASSWORD", "local-demo-only"),

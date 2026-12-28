@@ -91,7 +91,13 @@ def line(s):
         units=s.units,
         code=s.code,
         status=s.order.status,
-        **s.state,
+        **{k: v for k, v in s.state.items() if k != "extension"},
+        extended=bool(
+            s.state.get("extension")
+            and s.order.trip.order_set.filter(
+                pk=s.state["extension"], status="confirmed"
+            ).exists()
+        ),
     )
 
 
@@ -112,13 +118,16 @@ def logged(u, key, op, d, fn):
     key = f"{u.id}:{key}"
     h = digest([op, d])
     with transaction.atomic():
-        Account.objects.select_for_update().get(pk=u.pk)
+        current = Account.objects.select_for_update().get(pk=u.pk)
+        require(current.epoch == u.epoch)
         e = Event.objects.filter(key=key).first()
         if e:
             check(e.digest == h, "Ключ операции уже использован", "KEY_REUSED")
+            if "sealedToken" in e.result:
+                return {"token": read(e.result["sealedToken"])}
             return e.result
         e = Event(key=key, actor=u, digest=h, kind=op)
         out = fn(e) or {}
-        e.result = out
+        e.result = {"sealedToken": seal(out["token"])} if "token" in out else out
         e.save()
         return out

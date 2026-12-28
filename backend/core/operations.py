@@ -55,7 +55,11 @@ def replacement(t, d):
     st = t.state
     if d.get("abort"):
         check(st.get("replacement"))
-        st["freeze"] = st.pop("replacement")["previousFreeze"]
+        st["freeze"] = (
+            st.pop("replacement")["previousFreeze"]
+            or st.get("handover", 0) > st.get("received", 0)
+            or min(capacity(t, 0, len(t.spec["stops"]) - 1)) < 0
+        )
         return
     if d.get("apply"):
         project = st["replacement"]
@@ -114,8 +118,13 @@ def replacement(t, d):
         ]
         n = s.seat if s.seat in free else next(iter(free), None)
         used.append((s, n))
+        layout = signature(bus, n) if n is not None else None
         options.append(
             dict(
+                vehicleName=bus["name"],
+                row=layout[0] + 1 if layout else None,
+                lastRow=layout[3] if layout else None,
+                features=bus.get("features", ""),
                 manual=s.order.source in ("phone", "block") or emergency,
                 id=s.id,
                 old=s.seat,
@@ -130,6 +139,7 @@ def replacement(t, d):
     if limits:
         st["limits"] = limits
     st["replacement"] = dict(
+        revision=t.rev + 1,
         previousFreeze=st.get("replacement", {}).get(
             "previousFreeze", st.get("freeze", False)
         ),
@@ -148,7 +158,16 @@ def dispatch(t, u, d, op):
     if op == "decision":
         s = rows(t).get(pk=d["seatId"])
         require(u == s.person or u == s.order.buyer and not s.person)
-        o = next(z for z in x["replacement"]["offers"] if z["id"] == s.id)
+        project = x.get("replacement")
+        check(
+            project
+            and d.get("rev", t.rev) >= project.get("revision", t.rev)
+            and d.get("rev", t.rev) <= t.rev,
+            "Предложение изменилось. Проверьте замену",
+            "VERSION_CONFLICT",
+        )
+        o = next((z for z in project["offers"] if z["id"] == s.id), None)
+        check(o and type(d["accept"]) is bool)
         check(o["decision"] == "pending" and o["new"] and d["new"] == o["new"])
         o["decision"] = "yes" if d["accept"] else "no"
     else:
@@ -171,10 +190,14 @@ def dispatch(t, u, d, op):
                 "Нужно решение пассажира",
             )
             offer = next(o for o in x["replacement"]["offers"] if o["id"] == s.id)
-            check(offer["decision"] == "pending" and offer["new"])
+            check(
+                type(d["accept"]) is bool
+                and offer["decision"] == "pending"
+                and offer["new"]
+            )
             offer["decision"] = "yes" if d["accept"] else "no"
         elif op == "delay":
-            check(0 <= d["minutes"] <= 1440)
+            check(type(d["minutes"]) is int and 0 <= d["minutes"] <= 1440)
             x["delay"] = d["minutes"]
         elif op == "point":
             stop = t.spec["stops"][d["index"]]
@@ -194,6 +217,8 @@ def dispatch(t, u, d, op):
             t.device = ""
             x["freeze"] = True
             x["handover"] = t.rev + 1
+            if x.get("replacement"):
+                x["replacement"]["previousFreeze"] = True
             expire(t, all_holds=True)
             resources(t)
         elif op == "resume":
@@ -201,7 +226,10 @@ def dispatch(t, u, d, op):
                 not x.get("replacement") and d.get("reason"), "Укажите результат сверки"
             )
             check(
-                t.seen and t.device and x.get("received", 0) >= x.get("handover", 0),
+                t.seen
+                and t.device
+                and member(t.driver, t.carrier, "driver")
+                and x.get("received", 0) >= x.get("handover", 0),
                 "Дождитесь загрузки ведомости водителем",
             )
             check(min(capacity(t, 0, len(t.spec["stops"]) - 1)) >= 0, "Превышена квота")

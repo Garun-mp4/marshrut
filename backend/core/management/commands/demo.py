@@ -47,6 +47,7 @@ def seed():
             ]
         )
     ]
+    directory = []
     for city, addr, land, coords in [
         (
             "Астрахань",
@@ -58,7 +59,7 @@ def seed():
         ("Махачкала", "Северная станция, 3", "У синего навеса", "42.984,47.48"),
         ("Кизляр", "Улица Мира, 4", "Остановка напротив сквера", "43.84,46.71"),
     ]:
-        Directory.objects.create(
+        entry = Directory.objects.create(
             detail=dict(
                 city=city,
                 address=addr,
@@ -67,6 +68,7 @@ def seed():
                 zone="Europe/Astrakhan" if city == "Астрахань" else "Europe/Moscow",
             )
         )
+        directory.append(entry.pk)
     for j, name in enumerate(["Северный берег", "Каспийский путь"]):
         c = Carrier.objects.create(
             name=name,
@@ -117,7 +119,7 @@ def seed():
             )
 
         def stop(id, time, offset=0):
-            return dict(id=id, time=time, offset=offset)
+            return dict(id=directory[id - 1], time=time, offset=offset)
 
         for day in range(8):
             for r in range(3 if not j else 2):

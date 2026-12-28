@@ -1,6 +1,7 @@
-from datetime import timedelta
+from datetime import UTC, timedelta
 
-from django.db.models import Q
+from django.db.models import Case as Priority
+from django.db.models import Prefetch, Q, When
 from django.utils.timezone import localdate, now
 
 from .booking import allowed, outcome
@@ -74,19 +75,48 @@ def overview(t):
     )
 
 
+def availability(t, a, b):
+    bus = t.spec["bus"]
+    taken = {n: "offline" for n in seats(bus) if n not in bus["quota"]}
+    for s in t.seat_set.all():
+        if (
+            s.active
+            and s.span.lower < b
+            and a < s.span.upper
+            and (not s.order.expires or s.order.expires > now())
+        ):
+            taken[s.seat] = "hold" if s.order.status in ["hold", "waiting"] else "taken"
+    free = len(seats(bus)) - len(taken)
+    return taken, free
+
+
 def search(d, pk):
     result = []
     nearest = set()
     qs = Trip.objects.select_related("driver", "carrier").prefetch_related(
-        "seat_set__order"
+        Prefetch(
+            "seat_set",
+            queryset=Seat.objects.filter(active=True)
+            .select_related("order")
+            .only(
+                "trip_id", "active", "span", "seat", "order__expires", "order__status"
+            ),
+        )
     )
     if d.get("driver"):
         qs = qs.filter(driver_id=d["driver"])
+    candidates = qs
     if pk:
         qs = qs.filter(pk=pk)
     else:
+        from datetime import date, datetime, time
+
+        target = date.fromisoformat(d["date"]) if d.get("date") else localdate()
+        midnight = datetime.combine(target, time.min, tzinfo=UTC)
+        # UTC bounds include a full day of delay and all supported local offsets.
         qs = qs.filter(
-            end__gte=now() - timedelta(days=1), day__lte=d.get("date") or localdate()
+            end__gte=midnight - timedelta(hours=38),
+            start__lt=midnight + timedelta(hours=36),
         )
     for t in qs.order_by("start"):
         if t.state.get("cancel") or not live(t.carrier):
@@ -112,18 +142,7 @@ def search(d, pk):
             if error and not pk:
                 continue
             bus = t.spec["bus"]
-            taken = {n: "offline" for n in seats(bus) if n not in bus["quota"]}
-            for s in t.seat_set.all():
-                if (
-                    s.active
-                    and s.span.lower < b
-                    and a < s.span.upper
-                    and (not s.order.expires or s.order.expires > now())
-                ):
-                    taken[s.seat] = (
-                        "hold" if s.order.status in ["hold", "waiting"] else "taken"
-                    )
-            free = len(seats(bus)) - len(taken)
+            taken, free = availability(t, a, b)
             if not pk and min(free, bus.get("limit", 16)) < int(d.get("count", 1)):
                 continue
             result.append(
@@ -149,20 +168,26 @@ def search(d, pk):
         r.update(stats[r["company"]])
     if not result and not pk:
         for t in (
-            Trip.objects.filter(day__gte=d.get("date") or localdate())
+            candidates.filter(end__gte=midnight - timedelta(hours=38))
             .order_by("start")
-            .select_related("carrier")[:80]
+            .iterator(chunk_size=40)
         ):
             for pair in t.spec["fares"]:
                 a, b = map(int, pair.split("-"))
-                if t.spec["stops"][a]["city"] == d.get("from") and t.spec["stops"][b][
-                    "city"
-                ] == d.get("to"):
+                if t.spec["stops"][a]["city"] == d.get("from", "Астрахань") and t.spec[
+                    "stops"
+                ][b]["city"] == d.get("to", "Кизляр"):
                     try:
                         allowed(t, a)
                     except Fault:
                         continue
-                    nearest.add(str(local(t.spec["stops"][a]).date()))
+                    when = local(t.spec["stops"][a], t.state.get("delay", 0)).date()
+                    if (
+                        when > target
+                        and availability(t, a, b)[1] >= int(d.get("count", 1))
+                        and t.spec["bus"].get("limit", 16) >= int(d.get("count", 1))
+                    ):
+                        nearest.add(str(when))
     result.sort(key=lambda t: local(t["stops"][t["a"]], t["delay"]))
     return dict(items=result, nearest=sorted(nearest)[:4])
 
@@ -171,12 +196,13 @@ def card(o, u):
     t = o.trip
     owner = o.buyer == u
     people = []
-    for s in o.seat_set.all():
-        if not owner and s.person != u:
+    parts = list(o.seat_set.select_related("order", "review").order_by("pk"))
+    for s in parts:
+        if not owner and s.person_id != u.pk:
             continue
         p = line(s)
         p.update(
-            mine=s.person == u,
+            mine=s.person_id == u.pk,
             unclaimed=not s.person_id,
             active=s.active,
             reviewed=hasattr(s, "review"),
@@ -200,7 +226,11 @@ def card(o, u):
         )
     )
     return dict(
-        **{**outcome(o), "total": sum(s["fare"] for s in people if s["active"])},
+        **{
+            **outcome(o, parts),
+            "first": people[0]["id"],
+            "total": sum(s["fare"] for s in people if s["active"]),
+        },
         people=people,
         trip=overview(t),
         a=o.detail["a"],
@@ -324,7 +354,14 @@ def query(path, d, u):
         jobs=list(
             Job.objects.filter(**scope)
             .exclude(state__in=["done", "backup", "obsolete"])
-            .order_by("-state", "due")
+            .order_by(
+                Priority(
+                    When(state="failed", then=0),
+                    When(state="waiting", then=1),
+                    default=2,
+                ),
+                "due",
+            )
             .values(
                 "id",
                 "kind",

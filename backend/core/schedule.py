@@ -30,7 +30,10 @@ def vehicle(c, d):
     check(
         set(d["quota"]) <= set(ns)
         and d["name"].strip()
-        and all(0 <= d[k] <= 10000000 for k in ["units", "mass", "bagPrice"])
+        and all(
+            type(d[k]) is int and 0 <= d[k] <= 10000000
+            for k in ["units", "mass", "bagPrice"]
+        )
     )
     return Vehicle.objects.create(carrier=c, spec=d)
 
@@ -109,9 +112,12 @@ def publish(c, d, day, pattern=None, demo=True):
         a, b = map(int, pair.split("-"))
         check(
             0 <= a < b < len(stops)
+            and type(cost) is int
             and 0 < cost <= 100000000
             and stops[a]["city"] != stops[b]["city"]
         )
+    if pattern and start <= now():
+        return
     if demo and pattern is None and not d.get("seed"):
         check(start > now(), "Выберите будущее время отправления")
     if not demo and not c.trial:
