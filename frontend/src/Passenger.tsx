@@ -1,6 +1,7 @@
 import { useContext, useState, useEffect } from "react";
 import {
   Link,
+  useLocation,
   useNavigate,
   useParams,
   useSearchParams,
@@ -10,6 +11,8 @@ import {
   ArrowRight,
   ChevronRight,
   BadgeCheck,
+  BusFront,
+  Star,
   Armchair,
   MapPin,
   BriefcaseBusiness,
@@ -38,7 +41,7 @@ import {
   blank,
   phase,
 } from "./ui";
-import { criteria } from "./profileTools";
+import { criteria, plural } from "./profileTools";
 export function adjacent(t: Data, n: number) {
   for (const r of t.bus.rows) {
     let run: number[] = [];
@@ -50,13 +53,19 @@ export function adjacent(t: Data, n: number) {
   }
   return [];
 }
+// Keep only the last opened result, scoped to its search history entry.
+let returnToResult:
+  { key: string; filter: Data; id: string; top: number } | undefined;
 export function Search() {
+  const { key } = useLocation();
   const [p, set] = useSearchParams(),
     from = p.get("from") || "Астрахань",
     to = p.get("to") || "Кизляр",
     day = p.get("date") || today(),
     count = +(p.get("count") || 1);
-  const [filter, F] = useState<Data>({});
+  const [filter, F] = useState<Data>(() =>
+    returnToResult?.key === key ? returnToResult.filter : {},
+  );
   const q = useData(
     "trips?" +
       new URLSearchParams({
@@ -68,6 +77,19 @@ export function Search() {
       }),
     5000,
   );
+  useEffect(() => {
+    const saved = returnToResult;
+    if (!q.data || saved?.key !== key) return;
+    // Wait for the app's route scroll reset, then align the same stop pair.
+    const frame = requestAnimationFrame(() => {
+      returnToResult = undefined;
+      const card = document.getElementById(saved.id);
+      if (!card) return;
+      card.focus({ preventScroll: true });
+      window.scrollBy(0, card.getBoundingClientRect().top - saved.top);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [key, q.data]);
   const change = (x: Data) => {
     set(
       {
@@ -155,7 +177,7 @@ export function Search() {
           {["time", "max", "stop"].map((k, i) => (
             <Field
               key={k}
-              label={["Не раньше", "Цена до, ₽", "Посадка"][i]}
+              label={["Не раньше", "Цена за место до, ₽", "Посадка"][i]}
               type={i ? "number" : "time"}
               value={filter[k]}
               options={
@@ -196,92 +218,175 @@ export function Search() {
         </div>
       ) : (
         items.map((t, i) => (
-          <div key={t.id + "-" + t.a}>
-            {(!i ||
-              time(items[i - 1].stops[items[i - 1].a]) !==
-                time(t.stops[t.a])) && (
+          <div key={[t.id, t.a, t.b].join("-")}>
+            {(!i || period(items[i - 1]) !== period(t)) && (
               <small className="group">
-                {+time(t.stops[t.a], t.delay).slice(0, 2) < 12
-                  ? "Утро"
-                  : +time(t.stops[t.a], t.delay).slice(0, 2) < 18
-                    ? "День"
-                    : "Вечер"}{" "}
-                · {date(day)} · местное время
+                {period(t)} · {date(day)} · местное время
               </small>
             )}
-            <article className="panel result">
-              <div>
-                <h3>
-                  {t.carrier} <BadgeCheck size={18} color="#0066cc" />
-                </h3>
-                <small>
-                  {t.driver} · {t.bus.name}
-                </small>
-                <img
-                  className="mini"
-                  src="/media/bus480.webp"
-                  alt="Микроавтобус"
-                />
-              </div>
-              <div>
-                <Times t={t} />
-                <p className="muted">
-                  <MapPin size={16} /> {t.stops[t.a].landmark}
-                </p>
-                <small>
-                  {t.reviews.length
-                    ? average(t.reviews.map((r: Data) => r.score))
-                    : "Пока нет отзывов"}{" "}
-                  · {t.delay ? "Задержка " + t.delay + " мин" : phase[t.phase]}
-                </small>
-              </div>
-              <div className="stack">
-                <h2>{rub(t.price)}</h2>
-                <small>За человека · {t.free} свободно</small>
-                <Link
-                  className="btn"
-                  to={
-                    "/app/trip/" +
-                    t.id +
-                    "?pair=" +
-                    t.a +
-                    "-" +
-                    t.b +
-                    "&count=" +
-                    count +
-                    (p.has("linked") ? "&linked=" + p.get("linked") : "")
-                  }
-                >
-                  Выбрать места <ChevronRight size={18} />
-                </Link>
-              </div>
-            </article>
+            <TripResult
+              t={t}
+              count={count}
+              linked={p.get("linked")}
+              remember={(card) => {
+                returnToResult = {
+                  key,
+                  filter,
+                  id: card.id,
+                  top: card.getBoundingClientRect().top,
+                };
+              }}
+            />
           </div>
         ))
       )}
     </>
   );
 }
+function period(t: Data) {
+  const hour = Number(time(t.stops[t.a], t.delay).slice(0, 2));
+  return hour < 6 ? "Ночь" : hour < 12 ? "Утро" : hour < 18 ? "День" : "Вечер";
+}
+function TripResult({
+  t,
+  count,
+  linked,
+  remember,
+}: {
+  t: Data;
+  count: number;
+  linked: string | null;
+  remember: (card: HTMLAnchorElement) => void;
+}) {
+  const params = new URLSearchParams({
+    pair: t.a + "-" + t.b,
+    count: String(count),
+  });
+  if (linked) params.set("linked", linked);
+  const start = t.stops[t.a];
+  const reviews: Data[] = t.reviews;
+  const rating =
+    reviews.length &&
+    (
+      reviews.reduce((sum, r) => sum + r.score, 0) / reviews.length
+    ).toLocaleString("ru", {
+      minimumFractionDigits: 1,
+      maximumFractionDigits: 1,
+    });
+  return (
+    <article className="result">
+      <Link
+        className="panel trip-link"
+        id={["trip", t.id, t.a, t.b].join("-")}
+        onClick={(event) => {
+          if (
+            !event.metaKey &&
+            !event.ctrlKey &&
+            !event.shiftKey &&
+            !event.altKey
+          )
+            remember(event.currentTarget);
+        }}
+        to={"/app/trip/" + t.id + "?" + params}
+      >
+        <div className="itinerary">
+          <Times t={t} />
+          {start.landmark && (
+            <p className="pickup">
+              <MapPin size={16} aria-hidden />
+              {start.landmark}
+            </p>
+          )}
+        </div>
+        <div className="trip-operator">
+          <div className="operator-line">
+            <h3>
+              {t.carrier}{" "}
+              <BadgeCheck
+                size={17}
+                color="var(--blue)"
+                aria-label="Перевозчик проверен"
+              />
+            </h3>
+            <span className="trip-rating">
+              <Star
+                size={15}
+                aria-hidden
+                fill={reviews.length ? "currentColor" : "none"}
+              />
+              {reviews.length
+                ? rating +
+                  " · " +
+                  reviews.length +
+                  " " +
+                  plural(reviews.length, ["отзыв", "отзыва", "отзывов"])
+                : "Нет отзывов"}
+            </span>
+          </div>
+          <div className="bus-line">
+            {t.driver} · {t.bus.name}
+          </div>
+          <span className={t.delay ? "trip-state late" : "trip-state"}>
+            {t.delay ? "Задержка " + t.delay + " мин" : phase[t.phase]}
+          </span>
+        </div>
+        <div className="trip-fare">
+          <div className="fare-label">
+            <strong>{rub(t.price * count)}</strong>
+            <small>
+              {count === 1 ? "за человека" : count + " × " + rub(t.price)}
+            </small>
+          </div>
+          <span className="vacancy">
+            <Armchair size={17} aria-hidden />
+            {t.free}{" "}
+            {plural(t.free, [
+              "свободное место",
+              "свободных места",
+              "свободных мест",
+            ])}
+          </span>
+          <span className="btn">
+            Выбрать места <ChevronRight size={17} aria-hidden />
+          </span>
+        </div>
+      </Link>
+    </article>
+  );
+}
+
 function Times({ t }: any) {
   const a = t.stops[t.a],
     b = t.stops[t.b],
-    minutes = (Date.parse(b.at) - Date.parse(a.at)) / 60000;
+    minutes = Math.round((Date.parse(b.at) - Date.parse(a.at)) / 60000);
+  const localDay = (stop: Data) =>
+    new Date(Date.parse(stop.at) + (t.delay || 0) * 60000).toLocaleDateString(
+      "ru",
+      { day: "numeric", month: "long", timeZone: stop.zone },
+    );
+  const arrival = localDay(b);
   return (
     <div className="times">
-      <div>
-        <strong>{time(a, t.delay)}</strong>
-        <b>{a.city}</b>
-        <small>{a.address}</small>
-      </div>
+      {[a, b].map((stop, i) => (
+        <div key={i} className="endpoint">
+          <strong>{time(stop, t.delay)}</strong>
+          <b>{stop.city}</b>
+          {i === 1 && arrival !== localDay(a) && (
+            <small className="arrival-day">{arrival}</small>
+          )}
+          <small>{stop.address.replace(/, (?!.*,)/, ",\u00a0")}</small>
+        </div>
+      ))}
       <div className="duration">
-        {Math.floor(minutes / 60)} ч {minutes % 60} мин
-        <div />
-      </div>
-      <div>
-        <strong>{time(b, t.delay)}</strong>
-        <b>{b.city}</b>
-        {b.at.slice(0, 10) !== a.at.slice(0, 10) && <small>{date(b.at)}</small>}
-        <small>{b.address}</small>
+        {[
+          minutes >= 60 && Math.floor(minutes / 60) + " ч",
+          minutes % 60 > 0 && (minutes % 60) + " мин",
+        ]
+          .filter(Boolean)
+          .join(" ")}
+        <div className="route-line" aria-hidden>
+          <BusFront size={16} />
+        </div>
       </div>
     </div>
   );
@@ -768,10 +873,12 @@ export function Orders() {
           </Link>
         ))
       ) : (
-        <div className="panel stack">
+        <Link className="panel stack ticket" to="/app">
           <h2>Здесь появятся ваши брони</h2>
-          <Link to="/app">Найти рейс</Link>
-        </div>
+          <span className="action-text">
+            Найти рейс <ChevronRight size={17} />
+          </span>
+        </Link>
       )}
     </div>
   );

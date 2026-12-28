@@ -400,19 +400,19 @@ export function Garage({
               </button>
             </div>
           )}
-          {saved > 0 && (
-            <div className="note">
-              Версия № {saved} сохранена.{" "}
-              {driver && (
-                <Link
-                  state={{ fromCab: true }}
-                  to={"/app/driver/cab/schedule?vehicle=" + saved}
-                >
-                  Назначить на выезд →
-                </Link>
-              )}
-            </div>
-          )}
+          {saved > 0 &&
+            (driver ? (
+              <Link
+                className="note saved-vehicle"
+                state={{ fromCab: true }}
+                to={"/app/driver/cab/schedule?vehicle=" + saved}
+              >
+                Версия № {saved} сохранена.{" "}
+                <span className="action-text">Назначить на выезд →</span>
+              </Link>
+            ) : (
+              <div className="note">Версия № {saved} сохранена.</div>
+            ))}
           {editable ? (
             <>
               <small>

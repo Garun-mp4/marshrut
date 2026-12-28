@@ -287,20 +287,21 @@ export function TripName({ t }: any) {
 }
 export function Point({ stop: s }: any) {
   return (
-    <div className="point">
+    <a
+      className="point"
+      target="_blank"
+      rel="noreferrer"
+      href={"https://yandex.ru/maps/?text=" + encodeURIComponent(s.coords)}
+    >
       <img alt="Учебный ориентир" src="/media/stop320.webp" />
       <div>
         <b>{s.address}</b>
         <p>{s.landmark}</p>
-        <a
-          target="_blank"
-          rel="noreferrer"
-          href={"https://yandex.ru/maps/?text=" + encodeURIComponent(s.coords)}
-        >
+        <span className="action-text">
           <MapPin size={16} /> На карте · {s.coords}
-        </a>
+        </span>
       </div>
-    </div>
+    </a>
   );
 }
 const types: Data = {
