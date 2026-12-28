@@ -46,7 +46,7 @@ function App() {
     cachedPage.current = showCache ? pathname : "";
   }, [pathname, showCache]);
   useEffect(() => {
-    window.scrollTo(0, 0);
+    if (pathname !== "/") window.scrollTo(0, 0);
     if (
       import.meta.env.PROD &&
       "serviceWorker" in navigator &&
@@ -56,7 +56,14 @@ function App() {
   }, [pathname]);
   if (pathname === "/")
     return (
-      <Suspense fallback={<a href="/app">Найти рейс</a>}>
+      <Suspense
+        fallback={
+          <div className="wrap">
+            Учебная версия. Рейсы вымышлены, билеты не продаются.{" "}
+            <a href="/app">Найти рейс</a>
+          </div>
+        }
+      >
         <Landing />
       </Suspense>
     );

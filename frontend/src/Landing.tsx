@@ -1,181 +1,152 @@
-import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { useLayoutEffect, useRef, useState } from "react";
+import { Link, useLocation, useNavigationType } from "react-router-dom";
 import {
-  ArrowRight,
-  ChevronRight,
-  Pause,
-  Play,
-  ArrowLeft,
   ArrowLeftRight,
+  ArrowRight,
+  ChevronDown,
+  ChevronRight,
 } from "lucide-react";
 import { Brand, Navigation } from "./ui";
 import "./landing.css";
-const features = [
+
+const steps = [
+  {
+    image: "stop",
+    title: "Время и место посадки",
+    text: "Выберите дату и откройте раздел «О рейсе». Там указаны местное время, адрес и способы оплаты.",
+  },
+  {
+    image: "seat",
+    title: "Места рядом",
+    text: "Едете с ребёнком? Укажите двух пассажиров. На схеме видно, есть ли два свободных места рядом.",
+  },
+  {
+    image: "bag",
+    title: "Цена с багажом",
+    text: "На схеме нажмите «Багаж». Добавьте чемодан к своему месту и проверьте общую сумму до подтверждения.",
+  },
+];
+
+const questions = [
   [
-    "Кресло у окна. Третий ряд.",
-    "Видно весь салон, от двери до заднего ряда. Выберите № 7 или найдите два места рядом.",
-    "seat",
-    "Синее кресло у окна",
+    "Что делать, если мест нет?",
+    "Проверьте другую дату. Если у рейса есть «Лист ожидания», можно оставить заявку. Место не гарантировано. Если придёт предложение, завершите оформление до конца отсчёта.",
   ],
   [
-    "С чемоданом или налегке.",
-    "Добавьте багаж к каждому месту. Стоимость поездки обновится до подтверждения.",
-    "bag",
-    "Чемодан и дорожная сумка",
+    "Где проверить задержку или замену автобуса?",
+    "Проверьте время в билете и уведомления в приложении. Если перевозчик предложил другое место, откройте поездку и примите предложение или откажитесь. До замены действует прежняя бронь.",
   ],
   [
-    "Встречаемся у синего навеса.",
-    "Адрес, ориентир и точка на карте помогут найти место посадки. Проверьте номер автобуса в карточке поездки.",
-    "stop",
-    "Павильон остановки",
+    "Как отменить поездку?",
+    "Проверьте срок отмены в разделе «О рейсе». В «Моих поездках» откройте заказ и нажмите «Отменить» у нужного места. Если перевозчик уже выдал билет, он должен подтвердить возврат. Если отмена недоступна, контакты диспетчера есть в билете.",
   ],
 ];
-function Photo({ name, alt, main = false }: any) {
+
+function SearchLink() {
   return (
-    <img
-      alt={alt}
-      loading={main ? "eager" : "lazy"}
-      fetchPriority={main ? "high" : "auto"}
-      decoding="async"
-      src={"/media/" + name + (name === "bus" ? 960 : 800) + ".webp"}
-      srcSet={(name === "bus" ? [480, 960, 1760] : [320, 800])
-        .map((w) => "/media/" + name + w + ".webp " + w + "w")
-        .join(",")}
-      sizes={
-        main
-          ? "(max-width: 900px) 85vw, 820px"
-          : "(max-width: 700px) 66vw, 440px"
-      }
-    />
+    <Link className="btn" to="/app">
+      Найти рейс <ArrowRight size={18} aria-hidden />
+    </Link>
   );
 }
-function Phone({ screen, alt, main = false }: any) {
+
+function Preview() {
+  const [bus, showBus] = useState(true);
+  const [cabin, showCabin] = useState(true);
+  if (!bus && !cabin) return null;
   return (
-    <div className="phone">
+    <div className="product">
+      {bus && (
+        <img
+          src="/media/bus960.webp"
+          srcSet="/media/bus480.webp 480w, /media/bus960.webp 960w, /media/bus1760.webp 1760w"
+          sizes="(max-width: 900px) 82vw, 760px"
+          fetchPriority="high"
+          alt=""
+          onError={() => showBus(false)}
+        />
+      )}
+      {cabin && (
+        <div className="phone">
+          <img
+            src="/media/cabin.webp"
+            width="568"
+            height="960"
+            alt="Пример схемы салона. Выбраны соседние места 7 и 8."
+            onError={() => showCabin(false)}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function TicketExample() {
+  const [available, show] = useState(true);
+  return available ? (
+    <figure>
       <img
-        src={"/media/" + screen + ".webp"}
-        width="390"
-        height="844"
-        loading={main ? "eager" : "lazy"}
-        alt={alt}
+        src="/media/ticket.webp"
+        width="724"
+        height="1120"
+        loading="lazy"
+        alt="Бронь подтверждена. У мест 7 и 8 разные коды пассажиров."
+        onError={() => show(false)}
       />
-    </div>
-  );
+      <figcaption>
+        Учебный пример. Места 7 и 8, один чемодан. У каждого пассажира свой код.
+      </figcaption>
+    </figure>
+  ) : null;
 }
-function Carousel() {
-  const [active, A] = useState(0),
-    [auto, P] = useState(
-      !matchMedia("(prefers-reduced-motion: reduce)").matches,
-    );
-  const ref = useRef<HTMLDivElement>(null);
-  function go(i: number) {
-    const el = ref.current!;
-    el.scrollTo({
-      left: el.clientWidth * ((i + 3) % 3),
-      behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
-        ? "instant"
-        : "smooth",
-    });
-  }
-  useEffect(() => {
-    if (!auto) return;
-    const h = setInterval(() => {
-      const slides = ref.current;
-      if (!slides || document.hidden) return;
-      if (
-        matchMedia("(hover: hover)").matches &&
-        slides.closest(".gallery:hover")
-      )
-        return;
-      const rect = slides.getBoundingClientRect();
-      if (rect.top < innerHeight && rect.bottom > 0) go(active + 1);
-    }, 6400);
-    return () => clearInterval(h);
-  }, [auto, active]);
-  return (
-    <div className="gallery" aria-label="Как проходит поездка">
-      <div
-        className="slides"
-        ref={ref}
-        tabIndex={0}
-        onPointerDown={() => P(false)}
-        onKeyDown={(e) => {
-          if (["ArrowRight", "ArrowLeft"].includes(e.key)) {
-            e.preventDefault();
-            P(false);
-            go(active + (e.key === "ArrowRight" ? 1 : -1));
-          }
-        }}
-        onScroll={(e) =>
-          A(
-            Math.round(
-              e.currentTarget.scrollLeft / e.currentTarget.clientWidth,
-            ),
-          )
-        }
-      >
-        {features.map(([heading, body, media, alt], i) => (
-          <article key={media} aria-label={String(i + 1) + " из 3"}>
-            <div>
-              <h3>{heading}</h3>
-              <p>{body}</p>
-            </div>
-            <Photo name={media} alt={alt} />
-          </article>
-        ))}
-      </div>
-      <div className="playback">
-        <button aria-label="Назад" onClick={() => go(active - 1)}>
-          <ArrowLeft />
-        </button>
-        {features.map(([title], i) => (
-          <button
-            onClick={() => go(i)}
-            aria-label={title}
-            aria-current={active === i}
-            key={i}
-          >
-            <i />
-          </button>
-        ))}
-        <button aria-label="Далее" onClick={() => go(active + 1)}>
-          <ArrowRight />
-        </button>
-        <button
-          aria-label={auto ? "Пауза" : "Воспроизвести"}
-          onClick={() => P(!auto)}
-        >
-          {auto ? <Pause /> : <Play />}
-        </button>
-      </div>
-    </div>
-  );
-}
+
 export default function Landing() {
-  useEffect(() => {
-    const root = document.querySelector<HTMLElement>(".landing")!;
-    const observer = new IntersectionObserver(
-      (entries) =>
-        entries.forEach((x) => {
-          if (x.isIntersecting) x.target.classList.add("visible");
-        }),
-      { threshold: 0.12 },
-    );
-    root.querySelectorAll(".reveal").forEach((el) => observer.observe(el));
-    const scroll = () => {
-      root.style.setProperty("--shift", Math.min(scrollY * 0.04, 34) + "px");
-      root.classList.toggle("scrolled", scrollY > 45);
-    };
-    scroll();
-    window.addEventListener("scroll", scroll, { passive: true });
-    return () => {
-      observer.disconnect();
-      window.removeEventListener("scroll", scroll);
-    };
-  }, []);
+  const { hash, key, state } = useLocation();
+  const navigation = useNavigationType();
+  const previous = useRef("");
+  useLayoutEffect(() => {
+    // The lazy route can mount after the browser has looked for the fragment.
+    if (state?.navigation) return;
+    const target = ["#ride", "#ticket", "#crew"].includes(hash)
+      ? document.getElementById(hash.slice(1))
+      : null;
+    if (target) {
+      target.focus({ preventScroll: true });
+      target.scrollIntoView();
+      previous.current = hash;
+      // Fonts can change the height above a direct link. On Back the browser
+      // can also restore an old scroll offset after React has committed.
+      let cancelled = false;
+      document.fonts.ready.then(() => {
+        requestAnimationFrame(() => {
+          if (!cancelled && document.activeElement === target)
+            target.scrollIntoView();
+        });
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
+    if (navigation === "POP") {
+      // Back from a section should return keyboard users to its link.
+      if (previous.current)
+        document
+          .querySelector<HTMLAnchorElement>(
+            `.anchors a[href$="${previous.current}"]`,
+          )
+          ?.focus({ preventScroll: true });
+    } else {
+      window.scrollTo(0, 0);
+    }
+    previous.current = "";
+  }, [hash, key, state, navigation]);
+
   return (
     <div className="landing">
-      <div className="global">
+      <div className="demo-note">
+        <strong>Учебная версия.</strong> Рейсы вымышлены, билеты не продаются.
+      </div>
+      <header className="global">
         <div className="band row">
           <Brand />
           <Navigation
@@ -184,125 +155,149 @@ export default function Landing() {
               ["Мои поездки", "/app/orders"],
               ["Водителю", "/app/driver"],
               ["Перевозчикам", "/app/business"],
-              ["Войти", "/app/profile"],
+              ["Профиль", "/app/profile"],
             ]}
           />
         </div>
-      </div>
-      <div className="localnav">
+      </header>
+      <nav className="localnav" aria-label="Пассажирам">
         <div className="band row">
           <b>Междугородние поездки</b>
-          <Link className="outline" to="/app/business">
-            Перевозчикам
+          <Link className="orders-link" to="/app/orders">
+            Мои поездки
           </Link>
           <Link className="btn" to="/app">
             Найти рейс
           </Link>
         </div>
-      </div>
+      </nav>
       <main>
         <section className="hero">
-          <div className="heroText">
-            <div className="kicker">
-              Астрахань <ArrowLeftRight size={20} /> Кизляр
+          <div className="route-label">
+            Астрахань <ArrowLeftRight size={20} aria-label="в обе стороны" />{" "}
+            Кизляр
+          </div>
+          <h1>Выберите места в маршрутке</h1>
+          <p>Сравните рейсы, найдите места рядом и узнайте цену с багажом.</p>
+          <Preview />
+          <div className="hero-action">
+            <b>Оплата при посадке</b>
+            <SearchLink />
+          </div>
+        </section>
+        <nav className="anchors band" aria-label="На этой странице">
+          <Link to="#ride">Как забронировать</Link>
+          <Link to="#ticket">Билет</Link>
+          <Link to="#crew">Для работы</Link>
+        </nav>
+        <section className="mist" id="ride" tabIndex={-1}>
+          <div className="band">
+            <h2>Как забронировать места</h2>
+            <div className="ride-steps">
+              {steps.map(({ image, title, text }) => (
+                <article key={image}>
+                  <img
+                    src={`/media/${image}320.webp`}
+                    alt=""
+                    loading="lazy"
+                    onError={(e) => {
+                      e.currentTarget.hidden = true;
+                    }}
+                  />
+                  <h3>{title}</h3>
+                  <p>{text}</p>
+                </article>
+              ))}
             </div>
-            <h1>Бронируйте места у водителей онлайн</h1>
-            <p>Выберите междугородний рейс и место в салоне. Без звонков.</p>
+            <div className="booking-time">
+              <h3>Как подтвердить бронь</h3>
+              <p>
+                Выбор на схеме ещё не закрепляет места. Нажмите «Продолжить» и
+                войдите по коду с экрана. Когда появится таймер, места будут
+                закреплены за вами на время оформления — до 5 минут.
+              </p>
+              <p>
+                Укажите вымышленные данные, проверьте сумму и подтвердите заказ.
+                Дождитесь статуса <strong>«Бронь подтверждена»</strong>.
+              </p>
+            </div>
           </div>
-          <div className="product">
-            <Photo
-              main
-              name="bus"
-              alt="Серебристый междугородний микроавтобус"
-            />
-            <Phone main screen="cabin" alt="Выбрано место 7 на схеме салона" />
-          </div>
-          <div className="callout">
-            <span>
-              <b>Оплата при посадке</b>
-              <small>Учебная версия</small>
-            </span>
-            <Link className="btn" to="/app">
-              Выбрать рейс <ChevronRight size={14} />
+        </section>
+        <section className="band" id="ticket" tabIndex={-1}>
+          <div>
+            <h2>Где найти билет</h2>
+            <p>
+              После подтверждения откройте «Мои поездки» под тем же номером
+              телефона. В билете есть адрес и ориентир для посадки, данные
+              автобуса и имя водителя.
+            </p>
+            <p>
+              Покажите водителю QR-код или код пассажира у своего места. Код
+              брони для этого не подходит.
+            </p>
+            <p>
+              Скачайте билет в PDF, чтобы открыть его без сети. Перед выездом
+              проверьте изменения онлайн.
+            </p>
+            <Link className="btn" to="/app/orders">
+              Открыть мои поездки <ChevronRight size={18} aria-hidden />
             </Link>
           </div>
+          <TicketExample />
         </section>
-        <nav className="anchors">
-          <a href="#ride">Поездка</a>
-          <a href="#ticket">Бронь</a>
-          <a href="#crew">Водителю</a>
-        </nav>
-        <section className="mist" id="ride">
+        <section className="questions band">
+          <h2>Вопросы о поездке</h2>
+          {questions.map(([title, text]) => (
+            <details key={title}>
+              <summary>
+                {title}
+                <ChevronDown size={20} aria-hidden />
+              </summary>
+              <p>{text}</p>
+            </details>
+          ))}
+        </section>
+        <section
+          className="mist"
+          id="crew"
+          tabIndex={-1}
+          aria-label="Для работы"
+        >
           <div className="band">
-            <div className="row sectionTitle">
-              <h2>До отправления.</h2>
-              <Link to="/app">
-                Найти рейс <ChevronRight size={17} />
-              </Link>
-            </div>
-            <Carousel />
-          </div>
-        </section>
-        <section id="ticket">
-          <div className="editorial band reveal">
             <div>
-              <div className="kicker">Мои поездки</div>
-              <h2>
-                Все детали
-                <br />
-                под рукой.
-              </h2>
+              <h2>Водителю</h2>
               <p>
-                Место № 7, один чемодан и время отправления. Покажите водителю
-                код пассажира и оплатите поездку при посадке.
-              </p>
-              <Link to="/app/orders">
-                Открыть мои поездки <ChevronRight size={18} />
-              </Link>
-            </div>
-            <Phone
-              screen="ticket"
-              alt="Подтверждённая учебная бронь места 7 с багажом"
-            />
-          </div>
-        </section>
-        <section className="mist" id="crew">
-          <div className="editorial band reverse reveal">
-            <div>
-              <div className="kicker">Водителю</div>
-              <h2>
-                Это же место.
-                <br />В вашем списке.
-              </h2>
-              <p>
-                Брони с сайта и по телефону попадают в одну ведомость. На
-                стоянке отметьте посадку, оплату и выдачу багажа. Если сеть
-                пропадёт, отметки сохранятся на телефоне.
+                Войдите как водитель и выберите назначенный рейс. В ведомости
+                можно сверить код пассажира, отметить посадку и оплату.
               </p>
               <Link to="/app/driver">
-                Открыть ведомость <ChevronRight size={18} />
+                Рейсы водителя <ChevronRight size={18} aria-hidden />
               </Link>
             </div>
-            <Phone screen="driver" alt="Место 7 в списке посадки водителя" />
+            <div>
+              <h2>Перевозчикам</h2>
+              <p>
+                После входа подайте заявку на подключение вымышленной компании
+                или откройте кабинет, если у вас уже есть доступ.
+              </p>
+              <Link to="/app/business">
+                Подключить компанию <ChevronRight size={18} aria-hidden />
+              </Link>
+            </div>
           </div>
         </section>
-        <section className="closing band reveal">
-          <div className="kicker">Перевозчикам</div>
-          <h2>Весь рейс на виду.</h2>
-          <p>
-            Настройте свой салон, назначьте водителя и откройте нужные места для
-            пассажиров.
-          </p>
-          <Link className="btn" to="/app/business">
-            Кабинет перевозчика
-          </Link>
+        <section className="closing band">
+          <h2>На какую дату ищете рейс?</h2>
+          <SearchLink />
         </section>
       </main>
       <footer>
         <div className="band row">
           <Brand />
-          <small>Демонстрация · все рейсы и организации вымышлены</small>
-          <Link to="/app">Поиск рейсов</Link>
+          <small>
+            Учебная версия. Используйте только вымышленные данные. Реальных
+            платежей нет.
+          </small>
         </div>
       </footer>
     </div>

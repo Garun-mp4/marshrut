@@ -10,7 +10,7 @@ assert(
     !base.endsWith(":5173"),
 );
 mkdirSync("../docs/screens", { recursive: true });
-const shot = async (p, id, height = 0) => {
+const shot = async (p, id) => {
   await p.evaluate(() => document.fonts.ready);
   await p.waitForTimeout(300);
   const image = await p.screenshot({ fullPage: true });
@@ -25,11 +25,6 @@ const shot = async (p, id, height = 0) => {
     .resize({ width: Math.min(920, p.viewportSize().width) })
     .png()
     .toFile("../.local/" + id + ".png");
-  if (height)
-    await sharp(image)
-      .extract({ left: 0, top: 0, width: 390 * 2, height: height * 2 })
-      .webp({ quality: 95 })
-      .toFile("public/media/" + id + ".webp");
 };
 let last;
 function observe(p) {
@@ -83,7 +78,7 @@ try {
   await p.getByRole("button", { name: "Готово", exact: true }).click();
   await p.mouse.move(0, 0);
   const tripId = new URL(p.url()).pathname.split("/").at(-1);
-  await shot(p, "cabin", 844);
+  await shot(p, "cabin");
   await click(p, "Продолжить");
   const form = p.locator(".booking-login");
   await form.waitFor();
@@ -181,20 +176,44 @@ try {
     "MARSHRUT-" + confirmation.code + ".pdf",
   );
   assert.equal(await pdf.failure(), null);
-  await shot(p, "ticket", 844);
+  await shot(p, "ticket");
   console.log("order OK");
+  if (process.argv.includes("landing")) {
+    await p.locator(".appbar .brand").click();
+    await p.locator(".localnav .orders-link").click();
+    await p.locator(`.journey[href="${ticketPath}"]`).click();
+    assert.equal(
+      await p.locator(".code strong").textContent(),
+      confirmation.code,
+    );
+
+    const returning = await page("/#ticket");
+    await returning.locator("#ticket a").click();
+    await login(returning, 0);
+    await returning.locator(`.journey[href="${ticketPath}"]`).click();
+    await returning.getByText(code, { exact: true }).waitFor();
+    await returning.locator(".appbar .brand").click();
+    await returning.locator('#crew a[href="/app/driver"]').click();
+    await returning.getByText("Нужно приглашение", { exact: true }).waitFor();
+    await returning.context().close();
+  }
   const driver = await page("/app/driver/" + tripId);
   await login(driver, 2);
   await driver.getByText(code, { exact: false }).first().waitFor();
+  if (process.argv.includes("landing")) {
+    await driver.locator(".appbar .brand").click();
+    await driver.locator('#crew a[href="/app/driver"]').click();
+    await driver.getByRole("heading", { name: "Мои рейсы" }).waitFor();
+    await driver.locator(`.duty[href="/app/driver/${tripId}"]`).click();
+    await driver.getByText(code, { exact: false }).first().waitFor();
+  }
   await shot(driver, "driver");
   await driver
     .locator(".person")
     .filter({ hasText: code })
     .first()
     .evaluate((el) => el.scrollIntoView({ block: "center" }));
-  await sharp(await driver.screenshot())
-    .webp({ quality: 95 })
-    .toFile("public/media/driver.webp");
+  await shot(driver, "driver-passenger");
   const disp = await page("/app/company/1", 1440);
   await login(disp, 3);
   await disp.getByLabel("Календарь").fill(date);
@@ -208,6 +227,13 @@ try {
   ]) {
     const q = await page("/app/" + path, width);
     await login(q, role);
+    if (role === 4 && process.argv.includes("landing")) {
+      await q.getByText(title, { exact: true }).first().waitFor();
+      await q.locator(".appbar .brand").click();
+      await q.locator('#crew a[href="/app/business"]').click();
+      await q.getByRole("heading", { name: "Подключить компанию" }).waitFor();
+      await q.locator('main a[href="/app/company/1"]').click();
+    }
     panels[role] = q;
     await click(q, title);
     await shot(q, role === 4 ? "fleet" : "admin");

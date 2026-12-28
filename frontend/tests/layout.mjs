@@ -4,9 +4,12 @@ import sharp from "sharp";
 const b = await (process.argv.includes("webkit") ? webkit : chromium).launch();
 const url = process.env.MR_BASE || "http://localhost:5173";
 try {
-  for (const width of [1440, 820, 390, 320]) {
+  for (const width of [1440, 820, 768, 390, 320]) {
     const ctx = await b.newContext({
-      viewport: { width, height: width > 500 ? 960 : 844 },
+      viewport: {
+        width,
+        height: width === 320 ? 568 : width > 500 ? 960 : 844,
+      },
       isMobile: width < 500,
       hasTouch: width < 500,
       reducedMotion: width === 320 ? "reduce" : "no-preference",
@@ -38,69 +41,99 @@ try {
       await p.locator("nav.open").waitFor();
       await p.getByLabel("Меню").click();
     }
+    const note = await p.locator(".demo-note").boundingBox();
+    const search = await p.locator(".localnav .btn").boundingBox();
+    assert(
+      note.y >= 0 &&
+        note.y + note.height <= search.y &&
+        search.y + search.height <= 568,
+    );
+    assert.match(
+      await p.locator(".demo-note").innerText(),
+      /билеты не продаются/,
+    );
+    const aligned = (id) => {
+      const top = document.getElementById(id).getBoundingClientRect().top;
+      const height = document
+        .querySelector(".localnav")
+        .getBoundingClientRect().height;
+      // The last section may reach the end of the page before the sticky bar.
+      const atEnd =
+        Math.abs(
+          document.documentElement.scrollHeight - innerHeight - scrollY,
+        ) < 2;
+      return (
+        location.hash === "#" + id &&
+        top >= height &&
+        (top < height + 12 || (atEnd && top < innerHeight))
+      );
+    };
     for (const id of ["ticket", "crew", "ride"]) {
-      await p.locator('.anchors a[href="#' + id + '"]').click();
-      await p.waitForFunction((id) => {
-        const top = document.getElementById(id).getBoundingClientRect().top;
-        const height = document
-          .querySelector(".localnav")
-          .getBoundingClientRect().height;
-        return location.hash === "#" + id && top >= height && top < height + 12;
-      }, id);
+      const link = p.locator('.anchors a[href$="#' + id + '"]');
+      if (width === 390) await link.tap();
+      else await link.press("Enter");
+      await p.waitForFunction(aligned, id);
+      assert.equal(await p.evaluate(() => document.activeElement.id), id);
+      await p.reload();
+      await p.locator("#" + id).waitFor();
+      await p.evaluate(() => document.fonts.ready);
+      await p.waitForFunction(aligned, id);
     }
-    if (width !== 320) await p.getByLabel("Пауза").click();
-    await p.getByLabel("Далее").click();
-    await p.waitForFunction(
-      () =>
-        document
-          .querySelectorAll(".playback button")[2]
-          .getAttribute("aria-current") === "true",
-    );
-    await capture("gallery", false);
-    if (width === 390 && !process.argv.includes("webkit")) {
-      const cdp = await ctx.newCDPSession(p);
-      const box = await p.locator(".slides").boundingBox();
-      const touch = (type, x) =>
-        cdp.send("Input.dispatchTouchEvent", {
-          type,
-          touchPoints: type === "touchEnd" ? [] : [{ x, y: box.y + 100 }],
-        });
-      await touch("touchStart", 75);
-      for (let x = 85; x < 330; x += 15) {
-        await touch("touchMove", x);
-        await p.waitForTimeout(15);
-      }
-      await touch("touchEnd", 0);
-      await p.waitForFunction(
-        () =>
-          document
-            .querySelectorAll(".playback button")[1]
-            .getAttribute("aria-current") === "true",
-      );
-      await p.getByLabel("Далее").click();
-      await p.waitForFunction(
-        () =>
-          document
-            .querySelectorAll(".playback button")[2]
-            .getAttribute("aria-current") === "true",
-      );
-      console.log("touch swipe OK");
+    const ride = p.locator("#ride");
+    for (const text of [
+      "Время и место посадки",
+      "Места рядом",
+      "Цена с багажом",
+      "до 5 минут",
+      "Бронь подтверждена",
+    ]) {
+      const part = ride.getByText(text).first();
+      await part.scrollIntoViewIfNeeded();
+      const box = await part.boundingBox();
+      assert(box.x >= 0 && box.x + box.width <= width + 1, text);
     }
-    await p.waitForTimeout(500);
-    await p.locator(".slides").press("ArrowRight");
-    await p.waitForFunction(
-      () =>
-        document
-          .querySelectorAll(".playback button")[3]
-          .getAttribute("aria-current") === "true",
+    assert.equal(await ride.locator("button").count(), 0);
+    await capture("conditions", false);
+    const answers = [/Лист ожидания/, /уведомления/, /подтвердить возврат/];
+    const items = p.locator("details");
+    assert.equal(await items.count(), answers.length);
+    for (const [index, pattern] of answers.entries()) {
+      const item = items.nth(index);
+      const summary = item.locator("summary");
+      await summary.press("Enter");
+      const answer = item.locator("p");
+      await answer.waitFor();
+      assert.match(await answer.innerText(), pattern);
+      await summary.press("Space");
+      assert(await answer.isHidden());
+    }
+    assert.equal(await p.locator(".closing .btn").getAttribute("href"), "/app");
+    assert.equal(
+      await p.locator(".localnav .orders-link").getAttribute("href"),
+      "/app/orders",
     );
+    assert.match(await p.locator("#ticket").innerText(), /код пассажира/);
+    assert.match(await p.locator("#ticket img").getAttribute("alt"), /7 и 8/);
     if (width === 320) {
-      await p.getByLabel("Воспроизвести").click();
-      await p.mouse.move(1, 1);
-      await p
-        .locator(".playback button:nth-child(2)[aria-current=true]")
-        .waitFor({ timeout: 11000 });
-      await p.getByLabel("Пауза").click();
+      const larger = await p.addStyleTag({
+        content: "html{font-size:34px!important}",
+      });
+      assert.equal(
+        await p.locator("html").evaluate((el) => getComputedStyle(el).fontSize),
+        "34px",
+      );
+      await p.locator('.anchors a[href$="#ticket"]').press("Enter");
+      await p.waitForFunction(() => {
+        const title = document
+          .querySelector("#ticket h2")
+          .getBoundingClientRect();
+        const bar = document.querySelector(".localnav").getBoundingClientRect();
+        return title.top >= bar.bottom && title.top < innerHeight;
+      });
+      await capture("landing-large", false);
+      await larger.evaluate((e) => e.remove());
+      await p.goBack();
+      await p.waitForFunction(aligned, "ride");
     }
     await p.evaluate(async () => {
       for (let i = 0; i < 100; i++) {
@@ -124,6 +157,19 @@ try {
     await capture("seats", false);
     await ctx.close();
   }
+  const failed = await b.newPage({
+    viewport: { width: 320, height: 568 },
+    serviceWorkers: "block",
+  });
+  await failed.route("**/media/*", (r) => r.abort());
+  await failed.goto(url);
+  await failed.locator(".hero h1").waitFor();
+  await failed.locator(".product").waitFor({ state: "detached" });
+  await failed.locator("#ticket").scrollIntoViewIfNeeded();
+  await failed.locator("#ticket img").waitFor({ state: "detached" });
+  await failed.locator(".hero-action a").click();
+  await failed.getByLabel("Дата отправления").waitFor();
+  await failed.close();
   const p = await b.newPage();
   await p.route("**/media/*", async (r) => {
     await new Promise((resolve) => setTimeout(resolve, 3000));
