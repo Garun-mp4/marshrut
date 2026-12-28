@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useImperativeHandle } from "react";
 import { Link } from "react-router-dom";
 import {
+  ArrowLeft,
   ArrowUp,
   ArrowDown,
   Plus,
@@ -268,6 +269,7 @@ export function Garage({
   editable = true,
   start = 1,
   driver = false,
+  backRef,
 }: any) {
   const [uploading, busyUpload] = useState(false);
   const draftKey = "garage:" + c + ":" + driver;
@@ -275,23 +277,34 @@ export function Garage({
     driver ? JSON.parse(sessionStorage.getItem(draftKey) || "null") : null,
   );
   const action = useAction(),
-    [step, T] = useState(-1),
+    [path, setPath] = useState<number[]>([]),
+    [dirty, setDirty] = useState(false),
     [s, S] = useState<Data>({}),
     [image, I] = useState(""),
     [saved, V] = useState(0);
+  const step = path.at(-1) ?? -1;
+  function back() {
+    if (!uploading && !action.busy) setPath(path.slice(0, -1));
+  }
+  useImperativeHandle(backRef, () => (step >= 0 ? back : null));
   useEffect(() => {
-    if (!driver || !editable || step <= 0) return;
+    if (!driver || !editable || !dirty || step <= 0) return;
+    const next = { s, step, image, path };
+    D(next);
     try {
-      sessionStorage.setItem(draftKey, JSON.stringify({ s, step, image }));
+      sessionStorage.setItem(draftKey, JSON.stringify(next));
     } catch {
       /* Draft is optional when storage is full. */
     }
-  }, [driver, editable, step, s, image, draftKey]);
+  }, [driver, editable, dirty, step, s, image, draftKey, path]);
   function clearDraft() {
     sessionStorage.removeItem(draftKey);
     D(null);
   }
-  const edit = (x: Data) => S((prev) => ({ ...prev, ...x }));
+  const edit = (x: Data) => {
+    setDirty(true);
+    S((prev) => ({ ...prev, ...x }));
+  };
   const steps = [
     "Выберите модель",
     "Ваша машина",
@@ -303,8 +316,9 @@ export function Garage({
   ];
   const top = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (step >= 0) top.current?.scrollIntoView({ block: "start" });
-  }, [step]);
+    if (driver) window.scrollTo(0, 0);
+    else if (step >= 0) top.current?.scrollIntoView({ block: "start" });
+  }, [step, driver]);
   function open(v: Data) {
     const [model, plate] = v.name.split(" · ");
     S({
@@ -317,7 +331,8 @@ export function Garage({
       payments: v.payments || "",
     });
     I(d.photos?.[v.photo] || "");
-    T(editable && !v.plate && !plate ? 1 : start);
+    setDirty(false);
+    setPath([editable && !v.plate && !plate ? 1 : start]);
   }
   function pick(model: string, count: number) {
     const rows = layout(count);
@@ -337,7 +352,8 @@ export function Garage({
       payments: "",
     });
     I("");
-    T(1);
+    setDirty(true);
+    setPath([0, 1]);
   }
   const valid =
     step === 1
@@ -373,7 +389,8 @@ export function Garage({
                 onClick={() => {
                   S(draft.s);
                   I(draft.image);
-                  T(draft.step);
+                  setDirty(true);
+                  setPath(draft.path || [draft.step]);
                 }}
               >
                 Продолжить настройку
@@ -387,7 +404,10 @@ export function Garage({
             <div className="note">
               Версия № {saved} сохранена.{" "}
               {driver && (
-                <Link to={"/app/driver/cab/schedule?vehicle=" + saved}>
+                <Link
+                  state={{ fromCab: true }}
+                  to={"/app/driver/cab/schedule?vehicle=" + saved}
+                >
                   Назначить на выезд →
                 </Link>
               )}
@@ -399,7 +419,7 @@ export function Garage({
                 Выберите основу для новой версии. Уже опубликованные рейсы
                 останутся без изменений.
               </small>
-              <button onClick={() => T(0)}>
+              <button onClick={() => setPath([0])}>
                 <Plus />
                 Добавить автобус
               </button>
@@ -438,17 +458,30 @@ export function Garage({
       ) : (
         <>
           <div className="row">
+            {!driver && (
+              <button
+                className="round"
+                type="button"
+                onClick={back}
+                aria-label="Назад"
+                title="Назад"
+              >
+                <ArrowLeft size={22} aria-hidden />
+              </button>
+            )}
             <small>{step === 0 ? "Каталог" : s.model}</small>
             <button
               className="plain"
+              disabled={uploading || action.busy}
               onClick={() => {
                 if (
                   step === 0 ||
+                  !dirty ||
                   !editable ||
                   confirm("Закрыть без сохранения?")
                 ) {
-                  if (step > 0) clearDraft();
-                  T(-1);
+                  if (step > 0 && dirty) clearDraft();
+                  setPath([]);
                 }
               }}
             >
@@ -532,7 +565,11 @@ export function Garage({
                       </Tick>
                     ))}
                   </div>
-                  <button className="plain" onClick={() => T(0)}>
+                  <button
+                    className="plain"
+                    disabled={uploading}
+                    onClick={() => setPath([...path, 0])}
+                  >
                     Другая модель
                   </button>
                 </>
@@ -598,7 +635,10 @@ export function Garage({
                     Резерв только для перевозчика · {s.count - s.quota.length}.
                     Для изменения нажмите кресло в схеме салона.
                   </small>
-                  <button className="soft" onClick={() => T(2)}>
+                  <button
+                    className="soft"
+                    onClick={() => setPath([...path, 2])}
+                  >
                     Изменить резерв
                   </button>
                 </>
@@ -653,7 +693,11 @@ export function Garage({
               {action.feedback}
               <div className="actions work-next">
                 {step > 1 && (
-                  <button className="soft" onClick={() => T(step - 1)}>
+                  <button
+                    className="soft"
+                    disabled={action.busy}
+                    onClick={back}
+                  >
                     Назад
                   </button>
                 )}
@@ -661,7 +705,7 @@ export function Garage({
                   disabled={!valid || action.busy || uploading}
                   onClick={() =>
                     step < 6
-                      ? T(step + 1)
+                      ? setPath([...path, step + 1])
                       : action.run(
                           "company/vehicle",
                           {
@@ -674,7 +718,7 @@ export function Garage({
                           (x) => {
                             clearDraft();
                             V(x.id);
-                            T(-1);
+                            setPath([]);
                             window.scrollTo(0, 0);
                           },
                           "",

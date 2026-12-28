@@ -1,4 +1,4 @@
-import { useContext, useState } from "react";
+import { useContext, useState, useImperativeHandle } from "react";
 import { useParams } from "react-router-dom";
 import { Garage } from "./Garage";
 import { type Data } from "./net";
@@ -313,7 +313,7 @@ const drivers = (d: Data) =>
   d.members
     .filter((m: Data) => m.role === "driver")
     .map((m: Data) => [m.user_id, m.user__name]);
-export function Schedule({ d, c, user, vehicle }: any) {
+export function Schedule({ d, c, user, vehicle, backRef }: any) {
   const [stage, G] = useState(0);
   const go = (v: number) => {
     G(v);
@@ -332,6 +332,13 @@ export function Schedule({ d, c, user, vehicle }: any) {
       ],
       fares: { "0-1": 145000 },
     });
+  useImperativeHandle(backRef, () =>
+    stage > 0
+      ? () => {
+          if (!a.busy) go(stage - 1);
+        }
+      : null,
+  );
   const change = (x: Data) => S({ ...s, ...x });
   const routes = new Map<string, Data>();
   if (user)

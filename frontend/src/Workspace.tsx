@@ -1,9 +1,16 @@
-import { useContext, useState, useEffect } from "react";
+import {
+  useContext,
+  useState,
+  useEffect,
+  useRef,
+  useImperativeHandle,
+} from "react";
 import {
   Link,
   useParams,
   useSearchParams,
   useNavigate,
+  useLocation,
 } from "react-router-dom";
 import {
   BusFront,
@@ -22,6 +29,7 @@ import {
   ChevronRight,
   Settings2,
   ArrowRight,
+  ArrowLeft,
   LogOut,
 } from "lucide-react";
 import {
@@ -72,7 +80,12 @@ function Menu({ keys }: { keys: string[] }) {
       {keys.map((key) => {
         const [label, Icon] = pages[key];
         return (
-          <Link key={key} className="work-link" to={url(key)}>
+          <Link
+            key={key}
+            className="work-link"
+            to={url(key)}
+            state={{ fromCab: true }}
+          >
             <Icon size={20} />
             <span className="grow">{label}</span>
             <ChevronRight size={17} />
@@ -165,7 +178,7 @@ function Security({ c }: { c: number }) {
     </div>
   );
 }
-function Settings({ d, c, section }: any) {
+function Settings({ d, c, section, backRef }: any) {
   const u = useContext(Session),
     a = useAction(),
     nav = useNavigate();
@@ -209,6 +222,13 @@ function Settings({ d, c, section }: any) {
     T(n);
     window.scrollTo(0, 0);
   };
+  useImperativeHandle(backRef, () =>
+    first && step > 0
+      ? () => {
+          if (!a.busy) go(step - 1);
+        }
+      : null,
+  );
   const save = () =>
     a.run(
       "work",
@@ -302,7 +322,11 @@ function Settings({ d, c, section }: any) {
       {screen === "contacts" && (
         <>
           <Contacts p={p} edit={edit} phone={u.phone} />
-          {!first && <Link to={url("security")}>Изменить номер входа →</Link>}
+          {!first && (
+            <Link to={url("security")} state={{ fromCab: true }}>
+              Изменить номер входа →
+            </Link>
+          )}
         </>
       )}
       {screen === "alerts" && <Notifications p={p} edit={edit} />}
@@ -364,13 +388,13 @@ function Alerts({ items }: any) {
     </div>
   );
 }
-function Planner({ c, u, vehicle }: any) {
+function Planner({ c, u, vehicle, backRef }: any) {
   const q = useData("company?id=" + c);
   if (!q.data) return <Wait q={q} />;
   const d = q.data;
   if (!d.vehicles.length)
     return (
-      <Link className="btn" to={url("garage")}>
+      <Link className="btn" to={url("garage")} state={{ fromCab: true }}>
         Сначала добавьте автобус
       </Link>
     );
@@ -378,6 +402,7 @@ function Planner({ c, u, vehicle }: any) {
     return <p>Попросите администратора добавить остановки.</p>;
   return (
     <Schedule
+      backRef={backRef}
       user={u.id}
       c={c}
       vehicle={vehicle}
@@ -393,6 +418,9 @@ export function Workspace() {
     { section = "trips" } = useParams(),
     [params] = useSearchParams(),
     nav = useNavigate();
+  const location = useLocation();
+  const panelBack = useRef<(() => void) | null>(null);
+  const scheduleBack = useRef<(() => void) | null>(null);
   const roles = (u.roles || []).filter((r: Data) => r.role === "driver");
   const [cid, choose] = useState(
     Number(params.get("carrier") || sessionStorage.getItem("work:" + u.id)),
@@ -435,6 +463,15 @@ export function Workspace() {
       : section === "trips"
         ? "trips"
         : "profile";
+  function back() {
+    // The fares page can contain both the vehicle editor and the planner.
+    const previousStep = panelBack.current ?? scheduleBack.current;
+    if (previousStep) return previousStep();
+    if (location.state?.fromCab) return nav(-1);
+    nav(section === tab || section === "setup" ? home : url("profile"), {
+      replace: true,
+    });
+  }
   return (
     <div className="work narrow stack" key={section + c}>
       <nav aria-label="Кабинет водителя" className="work-tabs">
@@ -444,6 +481,8 @@ export function Workspace() {
             <Link
               key={k}
               to={url(k)}
+              state={section === k ? location.state : { fromCab: true }}
+              replace={section === k}
               aria-current={tab === k ? "page" : undefined}
             >
               <Icon size={22} />
@@ -464,19 +503,29 @@ export function Workspace() {
         />
       )}
       {section !== "trips" && (
-        <Title
-          small={role.carrier__name}
-          back={
-            section === tab || section === "setup" ? undefined : url("profile")
-          }
-        >
-          {pages[section]?.[0] || "Кабинет"}
-        </Title>
+        <div className="work-heading">
+          <button
+            type="button"
+            className="round work-back"
+            onClick={back}
+            aria-label="Назад"
+            title="Назад"
+          >
+            <ArrowLeft size={23} aria-hidden />
+          </button>
+          <Title small={role.carrier__name}>
+            {pages[section]?.[0] || "Кабинет"}
+          </Title>
+        </div>
       )}
       {section === "trips" && (
         <>
           {d && !d.p.ready && (
-            <Link to={url("setup")} className="work-intro">
+            <Link
+              to={url("setup")}
+              state={{ fromCab: true }}
+              className="work-intro"
+            >
               <span>
                 <small>{role.carrier__name}</small>
                 <b>Настроить кабинет</b>
@@ -486,7 +535,11 @@ export function Workspace() {
             </Link>
           )}
           {d?.alerts.length > 0 && (
-            <Link to={url("alerts")} className="work-link">
+            <Link
+              to={url("alerts")}
+              state={{ fromCab: true }}
+              className="work-link"
+            >
               <Bell />
               <span className="grow">События рейсов · {d.alerts.length}</span>
               <ChevronRight />
@@ -497,7 +550,11 @@ export function Workspace() {
       )}
       {section === "profile" && (
         <>
-          <Link className="work-link" to={url("personal")}>
+          <Link
+            className="work-link"
+            to={url("personal")}
+            state={{ fromCab: true }}
+          >
             <div className="avatar">
               {d.public.avatar ? (
                 <img src={jpeg(d.public.avatar)} alt="" />
@@ -515,7 +572,7 @@ export function Workspace() {
             <ChevronRight />
           </Link>
           {!d.p.ready && (
-            <Link className="btn" to={url("setup")}>
+            <Link className="btn" to={url("setup")} state={{ fromCab: true }}>
               Начать настройку
             </Link>
           )}
@@ -543,6 +600,7 @@ export function Workspace() {
       )}
       {fleet && (
         <Garage
+          backRef={panelBack}
           d={d}
           c={c}
           driver={u.id}
@@ -567,10 +625,21 @@ export function Workspace() {
                   Стоимость поездки задаётся на втором шаге для каждой пары
                   остановок.
                 </p>
-                <Garage d={d} c={c} driver={u.id} start={3} />
+                <Garage
+                  backRef={panelBack}
+                  d={d}
+                  c={c}
+                  driver={u.id}
+                  start={3}
+                />
               </>
             )}
-            <Planner c={c} u={u} vehicle={Number(params.get("vehicle"))} />
+            <Planner
+              backRef={scheduleBack}
+              c={c}
+              u={u}
+              vehicle={Number(params.get("vehicle"))}
+            />
           </>
         ) : (
           <>
@@ -582,7 +651,7 @@ export function Workspace() {
           </>
         ))}
       {["setup", "personal", "contacts", "alerts"].includes(section) && (
-        <Settings d={d} c={c} section={section} />
+        <Settings backRef={panelBack} d={d} c={c} section={section} />
       )}
       {section === "alerts" && <Alerts items={d.alerts} />}
       {section === "ratings" && (
@@ -593,7 +662,9 @@ export function Workspace() {
       {section === "preview" && (
         <div className="panel stack">
           <DriverCard data={d.public} />
-          <Link to={url("personal")}>Редактировать профиль</Link>
+          <Link to={url("personal")} state={{ fromCab: true }}>
+            Редактировать профиль
+          </Link>
         </div>
       )}
       {section === "security" && <Security c={c} />}

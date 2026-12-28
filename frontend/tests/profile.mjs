@@ -32,6 +32,27 @@ async function check(browser, width) {
             editor: true,
             public: { ...profile, reviews },
             alerts: [],
+            vehicles: [
+              {
+                id: 1,
+                spec: {
+                  name: "Комфорт · М103РТ",
+                  features: "USB · Кондиционер",
+                  count: 3,
+                  rows: [[1, 2, -1, 3]],
+                  quota: [1, 2, 3],
+                  units: 10,
+                  bagPrice: 10000,
+                  mass: 100000,
+                },
+              },
+            ],
+            stops: ["Астрахань", "Кизляр"].map((city, id) => ({
+              id: id + 1,
+              detail: { city, address: "Вокзал" },
+            })),
+            patterns: [],
+            trips: [],
           },
     }),
   );
@@ -160,6 +181,17 @@ async function check(browser, width) {
     "https://t.me/demo_test",
   );
   await shot("fourth");
+  const back = p
+    .locator(".work-heading")
+    .getByRole("button", { name: "Назад" });
+  await back.click();
+  await p.getByRole("switch", { name: "Отмена брони" }).waitFor();
+  assert.equal(
+    await p.getByRole("switch", { name: "Отмена брони" }).isChecked(),
+    false,
+  );
+  await back.click();
+  assert.equal(await input.inputValue(), "demo_test");
   for (const score of [5, 4, 4])
     reviews.push({
       text: "Проверка " + reviews.length,
@@ -174,6 +206,58 @@ async function check(browser, width) {
   assert.equal(await p.locator("blockquote").count(), 3);
   assert.equal(await p.locator(".score-head strong").innerText(), "4,3");
   await shot("reviews");
+  // A direct link has no in-cabinet history, so return to the profile.
+  await back.click();
+  await p.waitForURL(root + "profile");
+  await p.locator(".work-menu").getByText("Машины", { exact: true }).click();
+  const vehicle = p.getByRole("button", { name: /Комфорт · М103РТ/ });
+  await vehicle.click();
+  await p.getByLabel("Госномер").waitFor();
+  const arrow = await back.boundingBox();
+  assert(arrow.width >= 44 && arrow.height >= 44 && arrow.y >= 0);
+  assert(arrow.x < (await p.locator("h1").boundingBox()).x);
+  await shot("vehicle-back");
+  await back.click();
+  await vehicle.waitFor();
+  assert.equal(await p.getByText("Продолжить настройку").count(), 0);
+  await vehicle.click();
+  await p.getByLabel("Госномер").fill("К222ТТ");
+  await click("Далее");
+  await p.locator(".builder").waitFor();
+  await back.click();
+  assert.equal(await p.getByLabel("Госномер").inputValue(), "К222ТТ");
+  await back.click();
+  await click("Продолжить настройку");
+  assert.equal(await p.getByLabel("Госномер").inputValue(), "К222ТТ");
+  await back.click();
+  await click("Добавить автобус");
+  await p.getByLabel("Поиск модели").waitFor();
+  await back.click();
+  await vehicle.waitFor();
+  await back.click();
+  await p.waitForURL(root + "profile");
+  await p
+    .locator(".work-menu")
+    .getByText("Бронирование", { exact: true })
+    .click();
+  await vehicle.waitFor();
+  await shot("booking");
+  await vehicle.click();
+  await click("Изменить резерв");
+  await p.locator(".builder").waitFor();
+  await back.click();
+  await p.getByLabel("Максимум мест в онлайн-заказе").waitFor();
+  await back.click();
+  await vehicle.waitFor();
+  await p.locator(".work-tabs").getByText("График").click();
+  await click("К тарифам");
+  await click("К датам");
+  await back.click();
+  await p.getByText("К датам").waitFor();
+  await back.click();
+  await p.getByText("К тарифам").waitFor();
+  await back.click();
+  await p.waitForURL(root + "booking");
   await p.close();
   console.log(browser.browserType().name(), width, "OK");
 }

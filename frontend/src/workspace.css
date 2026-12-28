@@ -23,6 +23,25 @@
 .work .work-next {
   box-shadow: 0 -6px 6px #ffffffed;
 }
+.work-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.work-heading .work-back {
+  flex: none;
+  background: white;
+  color: var(--blue);
+}
+.work-heading .work-back:hover {
+  background: #e4efff;
+}
+.work-heading .work-back:active {
+  transform: scale(0.94);
+}
+.work-heading .heading {
+  min-width: 0;
+}
 .work .heading {
   margin: 8px 0;
 }
