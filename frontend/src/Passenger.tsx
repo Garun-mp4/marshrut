@@ -29,6 +29,9 @@ import { PassengerForm } from "./PassengerForm";
 import { Ticket } from "./Ticket";
 import { ticketData } from "./ticketData";
 import { OrderList } from "./OrderList";
+import { needsReply } from "./currentOrder";
+import { TripPlans } from "./TripPlans";
+import { leavesAfter, returnTime } from "./itinerary";
 import { Times } from "./Times";
 import { NoTrips, SearchTools, type TripFilters } from "./SearchTools";
 import { initialisePeople } from "./traveller";
@@ -73,6 +76,14 @@ export function Search() {
     to = p.get("to") || "Кизляр",
     day = p.get("date") || today(),
     count = +(p.get("count") || 1);
+  const cutoff = Number(p.get("after"));
+  const after =
+    Number.isSafeInteger(cutoff) &&
+    Number.isFinite(new Date(cutoff).getTime()) &&
+    cutoff > 0
+      ? cutoff
+      : 0;
+  const arrival = returnTime(after, p.get("zone"));
   const [filter, F] = useState<TripFilters>(() =>
     returnToResult?.key === key ? returnToResult.filter : {},
   );
@@ -82,6 +93,7 @@ export function Search() {
         from,
         to,
         date: day,
+        ...(after ? { after: String(after) } : {}),
         count: String(count),
         driver: p.get("driver") || "",
       }),
@@ -118,13 +130,19 @@ export function Search() {
         count: String(count),
         ...(p.has("driver") ? { driver: p.get("driver")! } : {}),
         ...(p.has("linked") ? { linked: p.get("linked")! } : {}),
+        ...(after && !x.from && !x.to
+          ? { after: String(after), zone: p.get("zone") || "" }
+          : {}),
         ...x,
       },
       { replace: true },
     );
   };
   const cities = useData("cities").data || ["Астрахань", "Кизляр", "Махачкала"];
-  const trips: Data[] = q.data?.items || [];
+  const available: Data[] = q.data?.items || [];
+  const trips = after
+    ? available.filter((t) => leavesAfter(t, after))
+    : available;
   const matching = (f: TripFilters) =>
     trips.filter(
       (t) =>
@@ -137,7 +155,35 @@ export function Search() {
   const selectDay = (d: string) => change({ date: d });
   return (
     <>
-      <Title small="Междугородние поездки">Куда поедем?</Title>
+      <Title small="Междугородние поездки">
+        {after ? "Обратный рейс" : "Куда поедем?"}
+      </Title>
+      {after > 0 && (
+        <div className="return-search">
+          <span>
+            {arrival ? (
+              <>
+                Прибытие в город отправления · <strong>{arrival}</strong>
+                <br />
+                Показаны только более поздние рейсы.
+              </>
+            ) : (
+              "Только рейсы после прибытия в пункт назначения."
+            )}
+          </span>
+          <button
+            className="plain"
+            onClick={() => {
+              const params = new URLSearchParams(p);
+              params.delete("after");
+              params.delete("zone");
+              set(params, { replace: true });
+            }}
+          >
+            Показать все
+          </button>
+        </div>
+      )}
       {p.has("driver") && (
         <div className="note row">
           Рейсы одного водителя <Link to="/app">Все водители</Link>
@@ -194,6 +240,7 @@ export function Search() {
           day={day}
           nearest={q.data.nearest || []}
           filtered={trips.length > 0}
+          afterArrival={!!after && !trips.length}
           reset={() => F({})}
           selectDay={selectDay}
         />
@@ -893,6 +940,27 @@ export function Orders() {
   const { id } = useParams(),
     q = useData(id ? "orders/" + id : "orders?summary=1", id ? 5000 : 15000),
     [copy, C] = useState<any>();
+  // A running demo server may predate the compact needsReply field.
+  const legacy =
+    !id &&
+    Array.isArray(q.data) &&
+    q.data.some(
+      (o: Data) =>
+        o.status === "confirmed" &&
+        o.people.some((p: Data) => !("needsReply" in p)),
+    );
+  const live = useData(legacy ? "orders?active=1" : "", 15000);
+  const [connected, connect] = useState(navigator.onLine);
+  useEffect(() => {
+    const update = () => connect(navigator.onLine);
+    window.addEventListener("online", update);
+    window.addEventListener("offline", update);
+    return () => {
+      window.removeEventListener("online", update);
+      window.removeEventListener("offline", update);
+    };
+  }, []);
+  const denied = [401, 403, 404].includes((q.error as any)?.status);
   useEffect(() => {
     const owner = localStorage.mrAccount;
     const key = "orders" + (id || "");
@@ -900,8 +968,24 @@ export function Orders() {
     C(undefined);
     if (!owner) return;
     db.then(async (d) => {
-      if (q.data && owner === localStorage.mrAccount)
-        await d.put("local", { owner, key, data: q.data, at: Date.now() }, key);
+      if (owner !== localStorage.mrAccount) return;
+      if (denied) {
+        // A confirmed loss of access also invalidates the offline list.
+        const tx = d.transaction("local", "readwrite");
+        for (const k of new Set([key, "orders"])) {
+          const entry = await tx.store.get(k);
+          if (entry?.owner === owner && entry.at <= q.errorUpdatedAt)
+            await tx.store.delete(k);
+        }
+        await tx.done;
+        return;
+      }
+      if (q.data && !q.isError)
+        await d.put(
+          "local",
+          { owner, key, data: q.data, at: q.dataUpdatedAt },
+          key,
+        );
       else {
         const v = await d.get("local", key);
         if (!cancelled && v?.owner === owner && Date.now() - v.at < 43200000)
@@ -911,20 +995,28 @@ export function Orders() {
     return () => {
       cancelled = true;
     };
-  }, [q.data, id]);
+  }, [q.data, id, denied, q.dataUpdatedAt, q.errorUpdatedAt, q.isError]);
   const x =
     q.data ||
     (copy?.owner === localStorage.mrAccount &&
     copy?.key === "orders" + (id || "")
       ? copy.data
       : undefined);
-  if (!x) return <Wait q={q} />;
+  if (!x || denied) return <Wait q={q} />;
+  const stale =
+    !q.data || q.isError || q.isPaused || !connected
+      ? q.dataUpdatedAt || copy?.at
+      : undefined;
   return (
     <div className="narrow">
       {id ? (
-        <Card key={x.id} o={x} cachedAt={q.data ? undefined : copy.at} />
+        <Card key={x.id} o={x} cachedAt={stale} />
       ) : (
-        <OrderList orders={x} cachedAt={q.data ? undefined : copy.at} />
+        <OrderList
+          orders={x}
+          cachedAt={stale}
+          replies={legacy && Array.isArray(live.data) ? live.data : undefined}
+        />
       )}
     </div>
   );
@@ -932,15 +1024,45 @@ export function Orders() {
 function Card({ o, cachedAt }: { o: Data; cachedAt?: number }) {
   const a = useAction({ hold: o.status === "hold" }),
     t = { ...o.trip, a: o.a, b: o.b };
+  const { hash } = useLocation();
+  const focusOffer = () => {
+    const panel = document.querySelector<HTMLElement>(
+      ".seat-actions.reply-needed",
+    );
+    panel?.focus({ preventScroll: true });
+    panel?.scrollIntoView({ block: "center" });
+  };
+  const reply =
+    !cachedAt &&
+    o.status === "confirmed" &&
+    t.phase !== "done" &&
+    o.people.some(needsReply);
+  useEffect(() => {
+    // The saved ticket may render first, before a live offer is available.
+    if (hash !== "#replacement" || !reply) return;
+    const handle = requestAnimationFrame(focusOffer);
+    return () => cancelAnimationFrame(handle);
+  }, [hash, reply]);
   return (
     <div className="ticket-page">
+      {reply && (
+        <button className="offer-jump" onClick={focusOffer}>
+          Замена автобуса · проверить места <ChevronRight size={17} />
+        </button>
+      )}
       <Ticket data={ticketData(o, cachedAt)}>
         <Times t={t} />
       </Ticket>
       <div className="ticket-actions stack">
-        {o.people.map((p: Data) => (
-          <Participant key={p.id} p={p} o={o} />
-        ))}
+        {cachedAt ? (
+          <p className="note">
+            Вы смотрите сохранённые данные. Для изменений и проверки статуса
+            подключитесь к сети.
+          </p>
+        ) : (
+          o.people.map((p: Data) => <Participant key={p.id} p={p} o={o} />)
+        )}
+        {!cachedAt && <TripPlans order={o} />}
         <div className="panel ticket-extras">
           <details>
             <summary>Профиль водителя</summary>
@@ -975,12 +1097,12 @@ function Card({ o, cachedAt }: { o: Data; cachedAt?: number }) {
               </p>
             ))}
           </details>
-          {o.code && (
+          {o.code && o.owner && !cachedAt && (
             <Link to={"/app?linked=" + o.id}>
               Добавить поездку на другом участке
             </Link>
           )}
-          {o.status === "hold" && (
+          {o.status === "hold" && !cachedAt && (
             <button
               onClick={() =>
                 a.run("orders/" + o.id + "/cancel", {
@@ -1020,23 +1142,33 @@ function Participant({ o, p }: any) {
     a.run("orders/" + o.id + "/" + op, { seatId: p.id, ...x });
   }
   return (
-    <div className="panel stack seat-actions">
+    <div
+      className={
+        "panel stack seat-actions" + (needsReply(p) ? " reply-needed" : "")
+      }
+      tabIndex={needsReply(p) ? -1 : undefined}
+    >
       {o.people.length > 1 && <h3>Место № {p.seat}</h3>}
-      {o.status === "confirmed" && p.active && !p.board && !p.returning && (
-        <div className="row">
-          <button disabled={p.coming} onClick={() => run("attendance")}>
-            Поеду
-          </button>
-          <button
-            className="plain"
-            onClick={() =>
-              run("cancel", { reason: "Пассажир отменил поездку" })
-            }
-          >
-            Отменить
-          </button>
-        </div>
-      )}
+      {o.status === "confirmed" &&
+        o.trip.phase !== "done" &&
+        !p.offer &&
+        p.active &&
+        !p.board &&
+        !p.returning && (
+          <div className="row">
+            <button disabled={p.coming} onClick={() => run("attendance")}>
+              Поеду
+            </button>
+            <button
+              className="plain"
+              onClick={() =>
+                run("cancel", { reason: "Пассажир отменил поездку" })
+              }
+            >
+              Отменить
+            </button>
+          </div>
+        )}
       {p.offer && (
         <>
           <b>
@@ -1053,9 +1185,7 @@ function Participant({ o, p }: any) {
               {p.offer.features && " · " + p.offer.features}
             </small>
           )}
-          {p.offer.decision === "pending" &&
-          p.offer.new &&
-          (p.mine || p.unclaimed) ? (
+          {needsReply(p) ? (
             <div className="row">
               {[true, false].map((v) => (
                 <button
@@ -1080,7 +1210,9 @@ function Participant({ o, p }: any) {
                 ? "Место согласовано"
                 : p.offer.decision === "no"
                   ? "Вы отказались. Прежняя бронь сохранена. Свяжитесь с диспетчером."
-                  : "Нужна сверка"}
+                  : p.offer.new && !p.mine && !p.unclaimed
+                    ? "Ответ должен дать сам пассажир."
+                    : "Нужна сверка"}
             </p>
           )}
         </>

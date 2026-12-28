@@ -1,3 +1,75 @@
+.reply-link,
+.offer-jump,
+.return-search {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  background: #fff2db;
+  color: #773600;
+  border: 1px solid #f1d6ab;
+  border-radius: 18px;
+  padding: 14px 16px;
+  font-size: 15px;
+  line-height: 1.35;
+}
+.reply-link:hover,
+.offer-jump:hover {
+  background: #ffe5ba;
+  text-decoration: none;
+}
+.reply-link > span {
+  display: grid;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+.reply-link small {
+  color: #754117;
+}
+.reply-link strong {
+  font-size: 16px;
+}
+.return-search {
+  background: #fff;
+  color: var(--ink);
+  border: none;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+  gap: 6px;
+}
+.return-search .plain {
+  padding: 0;
+}
+.ticket-actions .seat-actions.reply-needed {
+  border: 2px solid #eba63f;
+  scroll-margin-top: 20px;
+}
+.seat-actions.reply-needed .row button:last-child {
+  background: #fff0eb;
+  color: #9c2919;
+}
+.trip-plans a,
+.trip-plans button.plain {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 0;
+  font-size: 15px;
+  font-weight: 550;
+  min-height: 46px;
+  color: var(--blue);
+}
+.trip-plans a + a,
+.trip-plans button + a {
+  border-top: 1px solid #e4e6eb;
+}
+.trip-plans small {
+  margin-top: 6px;
+  font-size: 13px;
+}
 .ticket-page {
   --edge: clamp(14px, 4.6vw, 28px);
   display: grid;
@@ -372,6 +444,7 @@ button.stub-qr {
       .appbar,
       .ticket-actions,
       .ticket-tools,
+      .offer-jump,
       .ticket-page > .alert,
       .trip-sheet
     ) {

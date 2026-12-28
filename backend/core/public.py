@@ -92,6 +92,7 @@ def availability(t, a, b):
 
 def search(d, pk):
     result = []
+    after = int(d.get("after", 0))
     nearest = set()
     qs = Trip.objects.select_related("driver", "carrier").prefetch_related(
         Prefetch(
@@ -133,6 +134,8 @@ def search(d, pk):
                 continue
             when = local(start, t.state.get("delay", 0))
             if not pk and str(when.date()) != d.get("date", str(localdate())):
+                continue
+            if not pk and when.timestamp() * 1000 <= after:
                 continue
             error = ""
             try:
@@ -181,9 +184,11 @@ def search(d, pk):
                         allowed(t, a)
                     except Fault:
                         continue
-                    when = local(t.spec["stops"][a], t.state.get("delay", 0)).date()
+                    departure = local(t.spec["stops"][a], t.state.get("delay", 0))
+                    when = departure.date()
                     if (
                         when > target
+                        and departure.timestamp() * 1000 > after
                         and availability(t, a, b)[1] >= int(d.get("count", 1))
                         and t.spec["bus"].get("limit", 16) >= int(d.get("count", 1))
                     ):
@@ -275,6 +280,12 @@ def order_summaries(qs, user):
             continue
         t = order.trip
         stops = t.spec["stops"]
+        project = t.state.get("replacement") or {}
+        pending = {
+            offer["id"]
+            for offer in project.get("offers", [])
+            if offer["decision"] == "pending" and offer["new"]
+        }
         result.append(
             {
                 "id": order.pk,
@@ -294,6 +305,12 @@ def order_summaries(qs, user):
                     {
                         "seat": s.seat,
                         "active": s.active,
+                        "needsReply": s.active
+                        and s.pk in pending
+                        and (
+                            s.person_id == user.pk
+                            or (s.person_id is None and order.buyer_id == user.pk)
+                        ),
                         **{
                             k: bool(s.state.get(k))
                             for k in (

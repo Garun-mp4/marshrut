@@ -56,6 +56,9 @@ group.people.push(
   { ...group.people[0], seat: 15, id: 3, cancelled: true, active: false },
 );
 group.total = 290000;
+group.people[0].needsReply = true;
+group.people[0].mine = true;
+group.people[0].offer = { decision: "pending", new: 7 };
 group.trip.delay = 30;
 const orders = [
   group,
@@ -101,6 +104,10 @@ for (const engine of [chromium, webkit, firefox]) {
       await p.goto(base + "/app/orders");
       const first = p.locator(".journey.featured");
       assert.equal(await first.getAttribute("href"), "/app/orders/1");
+      assert.equal(
+        await p.locator(".reply-link").getAttribute("href"),
+        "/app/orders/3#replacement",
+      );
       assert.match(await p.locator(".journey").last().innerText(), /12, 14/);
       await view(width, "active");
       await p.getByRole("link", { name: /^История/ }).click();
@@ -115,6 +122,11 @@ for (const engine of [chromium, webkit, firefox]) {
       await p.locator(".ticket-tools h1 a").click();
       await p.locator(".past-trip").first().waitFor();
     }
+    await p.goto(base + "/app/orders/3");
+    await p.locator(".seat-actions.reply-needed").waitFor();
+    await p.goto(base + "/app/orders");
+    await p.locator(".reply-link").click();
+    await p.locator(".seat-actions.reply-needed:focus").waitFor();
     const overnight = make(6, 2);
     const [start, finish] = overnight.trip.stops;
     start.city = "Петропавловск-Камчатский";

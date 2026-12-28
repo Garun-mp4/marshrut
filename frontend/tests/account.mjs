@@ -46,7 +46,28 @@ for (const engine of [chromium, webkit, firefox]) {
       profile: {},
     };
     const personal = { cases: [], grants: [] };
-    let orders = [order];
+    let orders = [
+      order,
+      {
+        ...order,
+        id: 8,
+        trip: { ...order.trip, delay: 60 },
+        people: [
+          {
+            active: true,
+            seat: 5,
+            mine: true,
+            offer: { decision: "pending", new: 8 },
+          },
+          {
+            active: true,
+            seat: 6,
+            mine: false,
+            offer: { decision: "pending", new: 9 },
+          },
+        ],
+      },
+    ];
     let change = "";
     await p.route("**/api/v1/**", (r) => {
       const req = r.request();
@@ -120,6 +141,12 @@ for (const engine of [chromium, webkit, firefox]) {
         await p.locator(".current-trip").getAttribute("href"),
         "/app/orders/7",
       );
+      const offer = p.locator(".reply-link");
+      assert.equal(
+        await offer.getAttribute("href"),
+        "/app/orders/8#replacement",
+      );
+      assert.match(await offer.innerText(), /№ 5$/);
       await shot("ticket" + width);
       await button(/^Данные пассажира/).click();
       await dialog.waitFor();

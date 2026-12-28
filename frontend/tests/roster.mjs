@@ -95,6 +95,27 @@ for (const engine of [chromium, webkit, firefox]) {
         m.rev++;
         return r.fulfill({ json: { rev: m.rev } });
       }
+      if (path === "orders/demo") {
+        return r.fulfill({
+          json: {
+            id: "demo",
+            trip: {
+              ...m,
+              carrier: "Северный берег",
+              driver: "Артём",
+              contact: "+7 000 000-00-02",
+            },
+            status: "confirmed",
+            a: 0,
+            b: 1,
+            code: "8A452E",
+            people: [{ ...m.people[0], active: true, mine: true }],
+            total: 160000,
+            history: [],
+            created: "2031-01-02T10:20:00Z",
+          },
+        });
+      }
       return r.fulfill({
         json:
           path === "me"
@@ -125,7 +146,9 @@ for (const engine of [chromium, webkit, firefox]) {
                       })),
                     })),
                   ]
-                : m,
+                : path.startsWith("driver-card")
+                  ? { reviews: [] }
+                  : m,
       });
     });
     async function shot(name) {
@@ -144,6 +167,9 @@ for (const engine of [chromium, webkit, firefox]) {
         .getByRole("button", { name, exact: typeof name === "string" })
         .first();
     const click = async (name) => button(name).click();
+    await page.goto(base + "/app/orders/demo");
+    await click(/Увеличить код пассажира/);
+    const qr = await page.locator(".large-qr").screenshot();
     await page.goto(base + "/app/driver");
     await page.locator(".duty").first().waitFor();
     await shot("trips");
@@ -172,7 +198,69 @@ for (const engine of [chromium, webkit, firefox]) {
     }
     await click("QR рейса");
     await page.getByRole("dialog").locator(".r-qr > svg").waitFor();
+    const tripCode = await page.locator(".r-qr").screenshot();
     await click("Закрыть");
+    await click("Сканировать билет");
+    await shot("scan");
+    async function scan(buffer) {
+      await page
+        .getByLabel("Фото билета")
+        .setInputFiles({ name: "ticket.png", mimeType: "image/png", buffer });
+    }
+    await scan(tripCode);
+    await page.getByText(/Это не код пассажира/).waitFor();
+    await scan(qr);
+    await page.getByRole("dialog").waitFor({ state: "detached" });
+    assert.equal(await page.getByLabel(/Номер места,/).inputValue(), "7A15B2");
+    assert.equal(await page.locator(".person").count(), 1);
+    assert.equal(posts.length, 0);
+    await shot("match");
+    await click("Очистить поиск");
+    if (
+      engine === chromium &&
+      (await page.evaluate(() => !!navigator.mediaDevices))
+    ) {
+      // Feed the real passenger QR into a synthetic camera. No device access.
+      await page.evaluate(
+        async (data) => {
+          const image = new Image();
+          image.src = data;
+          await image.decode();
+          const canvas = document.createElement("canvas");
+          canvas.width = image.width;
+          canvas.height = image.height;
+          navigator.mediaDevices.getUserMedia = async () => {
+            const stream = canvas.captureStream(6);
+            window.testTrack = stream.getVideoTracks()[0];
+            canvas.getContext("2d").drawImage(image, 0, 0);
+            return stream;
+          };
+        },
+        "data:image/png;base64," + qr.toString("base64"),
+      );
+      await click("Сканировать билет");
+      await click("Включить камеру");
+      await page.getByRole("dialog").waitFor({ state: "detached" });
+      assert.equal(
+        await page.evaluate(() => window.testTrack.readyState),
+        "ended",
+      );
+      assert.equal(
+        await page.getByLabel(/Номер места,/).inputValue(),
+        "7A15B2",
+      );
+      await click("Очистить поиск");
+      await page.evaluate(() => {
+        navigator.mediaDevices.getUserMedia = async () => {
+          throw new Error("Denied");
+        };
+      });
+      await click("Сканировать билет");
+      await click("Включить камеру");
+      await page.getByText(/Камера недоступна/).waitFor();
+      await click("Ввести код вручную");
+      assert.equal(posts.length, 0);
+    }
     await click("Бронь по звонку");
     await page.getByRole("dialog").getByLabel("Имя", { exact: true }).waitFor();
     await page.keyboard.press("Escape");

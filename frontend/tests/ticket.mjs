@@ -15,7 +15,7 @@ const trip = {
   delay: 0,
   stops: [
     {
-      at: "2027-01-03T05:30:00Z",
+      at: "2031-01-03T05:30:00Z",
       city: "Астрахань",
       zone: "Europe/Astrakhan",
       address: "Вокзальная площадь, 1",
@@ -23,7 +23,7 @@ const trip = {
       coords: "46.363,48.056",
     },
     {
-      at: "2027-01-03T10:20:00Z",
+      at: "2031-01-03T10:20:00Z",
       city: "Кизляр",
       zone: "Europe/Moscow",
       address: "Привокзальная площадь, 2",
@@ -118,6 +118,14 @@ for (const engine of [chromium, webkit, firefox]) {
     await dialog.waitFor({ state: "hidden" });
     assert(await qr.evaluate((el) => document.activeElement === el));
     await save("single");
+    const [file] = await Promise.all([
+      p.waitForEvent("download"),
+      p.getByRole("button", { name: "Сохранить в календарь" }).click(),
+    ]);
+    assert.equal(file.suggestedFilename(), "MARSHRUT.ics");
+    const event = await readFile(await file.path(), "utf8");
+    assert.match(event, /DTSTART:20310103T053000Z/);
+    assert(!event.includes(person.code) && !event.includes(order.code));
     await p.getByRole("button", { name: "Печать" }).click();
     assert(await p.evaluate(() => window.printCalled));
     await p.emulateMedia({ media: "print" });
@@ -149,6 +157,26 @@ for (const engine of [chromium, webkit, firefox]) {
     assert.equal(await p.locator(".ticket-stub svg[role=img]").count(), 1);
     assert.equal(await p.locator(".arrival-day").textContent(), "4 января");
     await save("group");
+    const back = new URL(
+      await p
+        .getByRole("link", { name: "Найти обратный рейс" })
+        .getAttribute("href"),
+      base,
+    ).searchParams;
+    assert.equal(back.get("date"), "2031-01-04");
+    assert.equal(back.get("from"), "Кизляр");
+    assert.equal(Number(back.get("after")), Date.parse("2031-01-03T21:20:00Z"));
+    order = {
+      ...booking,
+      people: [{ ...person, returning: true, ticket: "Т-8D39E5" }],
+    };
+    await p.reload();
+    await p.locator(".ticket-stub").first().waitFor();
+    assert.match(await p.locator(".pass-total strong").innerText(), /^0\s*₽$/);
+    assert.equal(await p.locator(".ticket-stub svg[role=img]").count(), 0);
+    assert(
+      await p.getByRole("button", { name: "Сохранить в календарь" }).isHidden(),
+    );
     order = {
       ...booking,
       status: "cancelled",
@@ -159,6 +187,40 @@ for (const engine of [chromium, webkit, firefox]) {
     await view(320, 568, "cancel");
     assert.equal(await p.locator(".ticket-stub svg[role=img]").count(), 0);
     assert(await p.getByRole("button", { name: "Поеду" }).isHidden());
+    order = booking;
+    await p.reload();
+    await p.getByRole("button", { name: "Поеду" }).waitFor();
+    await p.context().setOffline(true);
+    await p.getByText(/Вы смотрите сохранённые данные/).waitFor();
+    assert(await p.getByRole("button", { name: "Поеду" }).isHidden());
+    assert(
+      await p.getByRole("button", { name: "Отменить", exact: true }).isHidden(),
+    );
+    assert.equal(await p.locator(".ticket-stub svg[role=img]").count(), 1);
+    const cached = (expected) =>
+      p.waitForFunction(async (expected) => {
+        const db = await new Promise((resolve) => {
+          const req = indexedDB.open("marshrut");
+          req.onsuccess = () => resolve(req.result);
+        });
+        const transaction = db.transaction("local");
+        const req = transaction.objectStore("local").get("orderstest");
+        db.close();
+        return new Promise((resolve) => {
+          req.onsuccess = () => resolve(!!req.result === expected);
+        });
+      }, expected);
+    await cached(true);
+    await p.route("**/api/v1/orders/test", (r) =>
+      r.fulfill({ status: 403, json: { error: "Доступ отозван" } }),
+    );
+    await p.context().setOffline(false);
+    await p
+      .getByText(/Не удалось загрузить данные/)
+      .first()
+      .waitFor();
+    await cached(false);
+    assert(await p.locator(".ticket-stub").first().isHidden());
     console.log(engine.name(), "ticket, PDF, print styles and cancellation OK");
   } finally {
     await b.close();

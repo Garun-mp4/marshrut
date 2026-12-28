@@ -232,6 +232,7 @@ export function SearchTools(props: Tools) {
 }
 
 export function NoTrips({
+  afterArrival,
   day,
   nearest,
   filtered,
@@ -240,11 +241,14 @@ export function NoTrips({
 }: {
   day: string;
   nearest: string[];
+  afterArrival?: boolean;
   filtered: boolean;
   reset: () => void;
   selectDay: (day: string) => void;
 }) {
-  const message = "На " + date(day) + " рейсов нет";
+  const message = afterArrival
+    ? "На " + date(day) + " нет рейсов после прибытия"
+    : "На " + date(day) + " рейсов нет";
   if (!filtered && nearest.length) {
     return (
       <section className="alternative-dates">

@@ -89,6 +89,12 @@ try {
   await click(d, "Выехал");
   await acceptDecision(d);
   await d.getByText("Прибыл", { exact: true }).waitFor();
+  // The next action is optimistic. Wait for the server acknowledgement
+  // before taking the driver offline and creating connecting bookings.
+  await d
+    .getByRole("button", { name: /Очередь пуста/ })
+    .first()
+    .waitFor();
   assert.equal((await manifest()).state.phase, "road");
   await d.context().setOffline(true);
   const a = await buy(3),
@@ -220,6 +226,12 @@ try {
       .getByRole("button", { name: "Перенести", exact: true })
       .isDisabled(),
   );
+  await p.goto(base + "/app/orders");
+  const change = p.locator(
+    'a.reply-link[href="/app/orders/' + h.id + '#replacement"]',
+  );
+  await change.click();
+  await p.locator(".seat-actions.reply-needed:focus").waitFor();
   await p.getByText(/Компакт.*ряд 3 .*последний/).waitFor();
   await click(p, "Отказаться");
   await acceptDecision(p);

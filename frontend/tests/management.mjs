@@ -74,7 +74,8 @@ async function previousBookings(buyer) {
         t.stops[0].city === "Астрахань" &&
         t.bus.name.startsWith("Стандарт"),
     )
-    .at(-1);
+    // Keep this booking separate from the replacement exercised in road.mjs.
+    .at(-2);
   await buyer.goto(base + "/app/trip/" + trip.id + "?pair=0-1&count=1");
   await click(buyer, "Выбрать место");
   const chair = buyer
@@ -179,6 +180,7 @@ try {
   await acceptDecision(buyer, "Выйти");
   await buyer.waitForURL(base + "/app");
   assert.equal(await buyer.evaluate(() => localStorage.mrAccount), "");
+  await buyer.close();
   const owner = await sign(4, "company/1");
   for (const p of [owner, admin]) {
     for (const tab of await p.locator(".tabs button").allTextContents()) {
@@ -201,6 +203,7 @@ try {
   console.log(
     "WebKit profile, application, verification, company and admin tabs OK",
   );
+  await admin.close();
   const data = await (await owner.request.get(api + "company?id=1")).json();
   const seats = Array.from({ length: 80 }, (_, i) => i + 1);
   const rows = Array.from({ length: 20 }, (_, i) => [
@@ -249,6 +252,7 @@ try {
       phone: "70000000000",
       name: "Тест",
     });
+  await owner.close();
   const driver = await sign(1, "driver");
   await driver.locator(".ticket").first().waitFor();
   const requests = [];

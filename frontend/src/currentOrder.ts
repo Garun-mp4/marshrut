@@ -1,5 +1,19 @@
 import type { Data } from "./net";
 
+export function needsReply(p: Data) {
+  return !!(
+    p.active &&
+    !p.cancelled &&
+    !p.returning &&
+    !p.absent &&
+    !p.exit &&
+    (p.needsReply ||
+      (p.offer?.decision === "pending" &&
+        p.offer.new &&
+        (p.mine || p.unclaimed)))
+  );
+}
+
 export function orderLeg(order: Data, now: number) {
   const { trip, a, b, status, people } = order;
   const delay = (trip.delay || 0) * 60000;
@@ -8,9 +22,9 @@ export function orderLeg(order: Data, now: number) {
   const seats = (people as Data[]).filter(
     (p) => p.active && !p.cancelled && !p.returning && !p.absent && !p.exit,
   );
-  const finished = trip.phase === "done" || arrival <= now;
-  const active = status === "confirmed" && !finished && seats.length > 0;
   const boarded = seats.some((p) => p.board);
+  const finished = trip.phase === "done" || (arrival <= now && !boarded);
+  const active = status === "confirmed" && !finished && seats.length > 0;
   return { order, seats, departure, arrival, active, boarded, finished };
 }
 export type OrderLeg = ReturnType<typeof orderLeg>;

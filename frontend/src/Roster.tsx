@@ -10,6 +10,7 @@ import {
   ChevronRight,
   Ellipsis,
   QrCode,
+  ScanLine,
   RefreshCw,
   Search,
   Luggage as Suitcase,
@@ -23,6 +24,7 @@ import {
 import { type Data, onlineOnly } from "./net";
 import { phase, time, stamp, rub, localDate, TripName } from "./ui";
 import { Sheet } from "./Sheet";
+import { PassengerScanner } from "./PassengerScanner";
 import { findPeople, manifestRows, type View } from "./manifest";
 
 const events: Record<string, string> = {
@@ -75,7 +77,9 @@ export function Roster({
   const rows = manifestRows(m);
   const [tab, select] = useState<View>();
   const [query, search] = useState("");
-  const [selected, open] = useState<number | "qr" | "sync" | null>(null);
+  const [selected, open] = useState<number | "qr" | "sync" | "scan" | null>(
+    null,
+  );
   const row = rows.all.find((p) => p.id === selected);
   const bar = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
@@ -406,6 +410,14 @@ export function Roster({
             )}
           </label>
           <button
+            className="scan-open"
+            aria-label="Сканировать билет"
+            title="Сканировать билет"
+            onClick={() => open("scan")}
+          >
+            <ScanLine size={22} />
+          </button>
+          <button
             className={
               "r-network" + (error || !online || pending.length ? " warn" : "")
             }
@@ -582,6 +594,26 @@ export function Roster({
           </div>
           {more(row)}
         </Sheet>
+      )}
+      {selected === "scan" && (
+        <PassengerScanner
+          close={close}
+          manual={() => {
+            close();
+            requestAnimationFrame(() => field.current?.focus());
+          }}
+          find={(code) => {
+            if (
+              !rows.all.some((p) => p.status === "confirmed" && p.code === code)
+            )
+              return false;
+            close();
+            reset("all");
+            search(code);
+            bar.current?.previousElementSibling?.scrollIntoView();
+            return true;
+          }}
+        />
       )}
       {selected === "qr" && (
         <Sheet title="Ссылка на рейс" close={close}>

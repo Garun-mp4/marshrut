@@ -169,6 +169,22 @@ for (const engine of [chromium, webkit, firefox]) {
       await modal.getByText("Сбросить", { exact: true }).click();
       await submit();
       assert.equal(await p.locator(".trip-link").count(), 2);
+      const arrival = Date.parse("2031-01-01T09:00:00+04:00");
+      await p.goto(
+        base + "/app?date=2031-01-01&zone=Europe/Astrakhan&after=" + arrival,
+      );
+      await p.locator(".trip-link").first().waitFor();
+      assert.equal(await p.locator(".trip-link").count(), 1);
+      assert.match(
+        await p.locator(".return-search strong").innerText(),
+        /1 января.*09:00/,
+      );
+      await capture("return");
+      await p
+        .getByRole("button", { name: "Показать все", exact: true })
+        .click();
+      await p.locator(".trip-link").nth(1).waitFor();
+      assert(!new URL(p.url()).searchParams.has("after"));
       console.log(engine.name(), width, "calendar and filters OK");
     }
     alternatives = ["2031-09-29"];

@@ -15,6 +15,7 @@ import { type Data } from "./net";
 import { localDate, rub, stamp, time, TripName } from "./ui";
 import { splitOrders, type OrderLeg } from "./currentOrder";
 import { Times } from "./Times";
+import { ReplyLinks } from "./ReplyLinks";
 import "./orderList.css";
 
 function departureLabel({ order, departure }: OrderLeg, now: number) {
@@ -186,9 +187,11 @@ function History({ items }: { items: OrderLeg[] }) {
 
 export function OrderList({
   orders,
+  replies,
   cachedAt,
 }: {
   orders: Data[];
+  replies?: Data[];
   cachedAt?: number;
 }) {
   const [params] = useSearchParams();
@@ -228,6 +231,9 @@ export function OrderList({
         </Link>
       </nav>
       {cachedAt && <small>Сохранённая копия · {stamp(cachedAt)}</small>}
+      {!archived && !cachedAt && (
+        <ReplyLinks orders={replies ?? active.map((leg) => leg.order)} />
+      )}
       {empty ? (
         <div className="panel order-empty">
           <Tickets size={36} />

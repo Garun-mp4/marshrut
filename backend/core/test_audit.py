@@ -5,7 +5,7 @@ from datetime import timedelta
 import pytest
 from django.utils.timezone import now
 
-from .common import Fault
+from .common import Fault, local
 from .models import Event, Job, Order, Seat, Vehicle
 from .public import query, search
 from .test_acceptance import act, book, race, visit
@@ -237,6 +237,15 @@ def test_delay_past_midnight(env):
     day = str(t.day + timedelta(days=1))
     found = search({"from": "Кизляр", "to": "Астрахань", "date": day}, None)
     assert len(found["items"]) == 2
+    last = found["items"][-1]
+    departure = local(last["stops"][last["a"]], last["delay"])
+    criteria = {
+        "from": "Кизляр",
+        "to": "Астрахань",
+        "after": int(departure.timestamp() * 1000),
+    }
+    assert not search({**criteria, "date": day}, None)["items"]
+    assert not search({**criteria, "date": str(t.day)}, None)["nearest"]
     nearest = search({"from": "Кизляр", "to": "Астрахань", "date": str(t.day)}, None)
     assert nearest["nearest"] == [day]
     book(t, u, 1, 3)
@@ -477,6 +486,8 @@ def test_transfer_information_and_refusal(env):
     offer = query("orders/" + h["id"], {}, u)["people"][0]["offer"]
     assert offer["vehicleName"] == "Компакт" and offer["lastRow"] and offer["row"] == 3
     assert offer["decision"] == "pending"
+    assert query("orders", {"summary": "1"}, u)[0]["people"][0]["needsReply"]
+    assert not query("orders", {"summary": "1"}, other)[0]["people"][0]["needsReply"]
     act(
         u,
         t,
@@ -486,6 +497,7 @@ def test_transfer_information_and_refusal(env):
         new=7,
         accept=False,
     )
+    assert not query("orders", {"summary": "1"}, u)[0]["people"][0]["needsReply"]
     snap = loaded(t, d)
     assert [z["decision"] for z in snap["state"]["replacement"]["offers"]] == [
         "yes",

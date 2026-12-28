@@ -62,6 +62,8 @@ docker compose stop db
 
 ## Разработка и проверка
 
+[Что проверить на телефоне и что развивать дальше](docs/next-steps.md) · [Ведомость и сканирование билета](docs/driver.md#проверка-билета)
+
 [Аудит и приёмка](docs/audit/README.md) · [12 испытаний](docs/audit/matrix.md) · [Шапка](docs/audit/navigation.md)
 
 Для полного прогона нужен работающий Docker Desktop. Из корня в PowerShell 7 выполните

@@ -81,7 +81,11 @@ export function ticketData(o: Data, cachedAt?: number) {
     done = t.phase === "done";
   const seats = (o.people as Data[]).map((p) => ticketSeat(p, confirmed, done));
   const due = (o.people as Data[]).reduce(
-    (sum, p) => sum + (p.active && !p.paid ? p.fare : 0),
+    (sum, p) =>
+      sum +
+      (p.active && !p.paid && !p.returning && !p.cancelled && !p.absent
+        ? p.fare
+        : 0),
     0,
   );
   const active = seats.some((p) => p.active);
@@ -89,7 +93,11 @@ export function ticketData(o: Data, cachedAt?: number) {
     confirmed && done
       ? "Рейс завершён"
       : confirmed && !active
-        ? "Нет действующих мест"
+        ? o.people.some((p: Data) => p.returning)
+          ? "Ожидает возврата"
+          : o.people.some((p: Data) => p.exit)
+            ? "Поездка завершена"
+            : "Нет действующих мест"
         : states[o.status];
   return {
     from,
