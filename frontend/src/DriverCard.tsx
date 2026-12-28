@@ -63,7 +63,11 @@ export function PhotoInput({ image, on, carrier, label, uploading }: any) {
 }
 function Stars({ score }: { score: number }) {
   return (
-    <span className="stars" role="img" aria-label={format(score) + " из 5"}>
+    <span
+      className="stars"
+      role="img"
+      aria-label={formatScore(score) + " из 5"}
+    >
       {[1, 2, 3, 4, 5].map((i) => (
         <span key={i}>
           <Star size={16} />
@@ -82,11 +86,16 @@ function Stars({ score }: { score: number }) {
     </span>
   );
 }
-const format = (v: number) =>
+export const formatScore = (v: number) =>
   v.toLocaleString("ru", {
     minimumFractionDigits: 1,
     maximumFractionDigits: 1,
   });
+const mean = (numbers: number[]) =>
+  numbers.reduce((v, n) => v + n, 0) / numbers.length;
+export function driverScore(list: Data[]) {
+  return list.length ? mean(list.map((r) => r.score)) : null;
+}
 export function Reviews({ data }: any) {
   const list = data.reviews as Data[];
   const [expanded, expand] = useState(false);
@@ -102,14 +111,12 @@ export function Reviews({ data }: any) {
         </div>
       </div>
     );
-  const mean = (numbers: number[]) =>
-    numbers.reduce((v, n) => v + n, 0) / numbers.length;
-  const score = mean(list.map((r) => r.score));
+  const score = driverScore(list)!;
   const comments = list.filter((x) => x.text?.trim());
   return (
     <section className="driver-reviews">
       <div className="score-head">
-        <strong>{format(score)}</strong>
+        <strong>{formatScore(score)}</strong>
         <div>
           <Stars score={score} />
           <small>
@@ -136,7 +143,7 @@ export function Reviews({ data }: any) {
               >
                 <span style={{ width: avg * 20 + "%" }} />
               </span>
-              <b>{format(avg)}</b>
+              <b>{formatScore(avg)}</b>
             </div>
           );
         })}

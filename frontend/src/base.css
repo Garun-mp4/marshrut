@@ -250,14 +250,6 @@ details[open] summary {
 .actions button {
   flex: 1;
 }
-.mobile-next {
-  display: none;
-}
-@media (max-width: 820px) {
-  .mobile-next {
-    display: inline-flex;
-  }
-}
 .stack {
   display: flex;
   flex-direction: column;

@@ -74,7 +74,11 @@ try {
   await shot(p, "search");
   await click(p, "Выбрать места");
   await p.getByRole("button", { name: /Место 7,/ }).click();
-  await p.getByRole("combobox", { name: "Чемодан" }).selectOption("1");
+  await p.getByRole("button", { name: "Багаж", exact: true }).click();
+  await p
+    .getByRole("button", { name: "Добавить чемодан · место 7", exact: true })
+    .click();
+  await p.getByRole("button", { name: "Готово", exact: true }).click();
   await p.mouse.move(0, 0);
   const tripId = new URL(p.url()).pathname.split("/").at(-1);
   await shot(p, "cabin", 844);

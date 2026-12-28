@@ -204,6 +204,7 @@ def main():
             for case in (
                 "brand",
                 "cards",
+                "trip",
                 "layout",
                 "layout webkit",
                 "navigation",

@@ -91,10 +91,11 @@ try {
     .waitFor({ state: "attached" });
   await guest.goto(base + "/app/trip/" + id + "?pair=0-1&count=2");
   await click(guest, "Выбрать рядом");
+  await guest.getByRole("button", { name: "Багаж", exact: true }).click();
   await guest
-    .getByRole("combobox", { name: "Чемодан" })
-    .first()
-    .selectOption("1");
+    .getByRole("button", { name: "Добавить чемодан · место 1", exact: true })
+    .click();
+  await guest.getByRole("button", { name: "Готово", exact: true }).click();
   await click(guest, "Удержать на 5 минут");
   await guest.getByText("Заполнить пример").first().click();
   await guest.getByText("Заполнить пример").last().click();
