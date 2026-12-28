@@ -13,7 +13,19 @@ const Landing = lazy(() => import("./Landing"));
 const client = new QueryClient();
 function App() {
   const { pathname } = useLocation();
-  const q = useData(pathname === "/" ? "" : "me");
+  const q = useData(pathname === "/" ? "" : "me", 30000);
+  const context = pathname.startsWith("/app/trip/") ? location.search : "";
+  useEffect(() => {
+    function changed(e: StorageEvent) {
+      if (e.key !== "mrAccount") return;
+      sessionStorage.clear();
+      client.removeQueries({ predicate: (q) => q.queryKey[0] !== "me" });
+      client.setQueryData(["me"], {});
+      client.invalidateQueries({ queryKey: ["me"] });
+    }
+    window.addEventListener("storage", changed);
+    return () => window.removeEventListener("storage", changed);
+  }, []);
   const offline =
     pathname.startsWith("/app/driver/") || pathname.startsWith("/app/orders");
   useEffect(() => {
@@ -63,7 +75,10 @@ function App() {
               }
             />
             <Route path="/app" element={<Search />} />
-            <Route path="/app/trip/:id" element={<Trip />} />
+            <Route
+              path="/app/trip/:id"
+              element={<Trip key={pathname + context} />}
+            />
             <Route
               path="/app/orders/:id?"
               element={
@@ -92,7 +107,7 @@ function App() {
               path="/app/company/:id"
               element={
                 <Gate>
-                  <Company />
+                  <Company key={pathname} />
                 </Gate>
               }
             />

@@ -175,9 +175,6 @@
   font-weight: 500;
   color: var(--ink);
 }
-.landing section[id] {
-  scroll-margin-top: 54px;
-}
 .mist,
 footer {
   background: var(--mist);

@@ -185,6 +185,7 @@ function Settings({ d, c, section, backRef }: any) {
   const first = section === "setup";
   const [uploading, busyUpload] = useState(false);
   const keyName = "setup:" + u.id + ":" + c + ":" + (d.p.revision || 0);
+  const [warning, warn] = useState(false);
   const [draft] = useState(() =>
     first ? JSON.parse(sessionStorage.getItem(keyName) || "null") : null,
   );
@@ -201,7 +202,7 @@ function Settings({ d, c, section, backRef }: any) {
       try {
         sessionStorage.setItem(keyName, JSON.stringify({ step, p, photo }));
       } catch {
-        /* Continue even if session storage is full. */
+        warn(true);
       }
     }
   }, [first, step, keyName, p, photo, a.busy]);
@@ -261,6 +262,11 @@ function Settings({ d, c, section, backRef }: any) {
     );
   return (
     <div className="panel stack driver-settings">
+      {warning && (
+        <p role="alert">
+          Черновик не сохранён. Не закрывайте вкладку до завершения.
+        </p>
+      )}
       {first && (
         <>
           <div className="row">
@@ -425,10 +431,16 @@ export function Workspace() {
   const [cid, choose] = useState(
     Number(params.get("carrier") || sessionStorage.getItem("work:" + u.id)),
   );
-  const role = roles.find((r: Data) => r.carrier_id === cid) || roles[0],
+  const role =
+      roles.find(
+        (r: Data) => r.carrier_id === (Number(params.get("carrier")) || cid),
+      ) || roles[0],
     c = role?.carrier_id;
   useEffect(() => {
-    if (c) sessionStorage.setItem("work:" + u.id, String(c));
+    if (c) {
+      sessionStorage.setItem("work:" + u.id, String(c));
+      choose(c);
+    }
   }, [c, u.id]);
   const needsFleet = [
     "garage",
@@ -439,7 +451,7 @@ export function Workspace() {
   ].includes(section);
   const q = useData(
     c ? "work?carrier=" + c + (needsFleet ? "&fleet=1" : "") : "",
-    needsFleet ? 0 : 30000,
+    15000,
   );
   if (!role)
     return (
@@ -498,7 +510,7 @@ export function Workspace() {
           options={roles.map((r: Data) => [r.carrier_id, r.carrier__name])}
           on={(v: string) => {
             choose(+v);
-            nav(url(section));
+            nav(url(section) + "?carrier=" + v);
           }}
         />
       )}

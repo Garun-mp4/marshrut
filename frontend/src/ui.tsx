@@ -3,9 +3,10 @@ import {
   useContext,
   useState,
   useRef,
+  useLayoutEffect,
   type ReactNode,
 } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import blackLogo from "./assets/logo-black-no-bg.svg";
 import whiteLogo from "./assets/logo-white-no-bg.svg";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -22,16 +23,20 @@ import {
   MoveUp,
   MapPin,
 } from "lucide-react";
-import { api, db, device, type Data } from "./net";
+import { api, db, device, purgeCopies, type Data } from "./net";
 export const Session = createContext<Data>({});
 export function useData(key: string, interval = 0) {
-  return useQuery<Data>({
+  const q = useQuery<Data>({
     queryKey: [key],
     queryFn: () => api(key),
     enabled: !!key,
-    retry: 1,
+    retry: (count, error: any) =>
+      count < 1 && ![401, 403].includes(error.status),
     refetchInterval: interval || false,
   });
+  return q.isError && [401, 403].includes((q.error as any).status)
+    ? { ...q, data: undefined }
+    : q;
 }
 export function useAction() {
   const [error, setError] = useState(""),
@@ -120,58 +125,163 @@ export function Brand() {
     </Link>
   );
 }
+export function Navigation({
+  links,
+  account,
+}: {
+  links: string[][];
+  account?: ReactNode;
+}) {
+  const location = useLocation(),
+    navigate = useNavigate();
+  const open = location.state?.navigation === true;
+  const trigger = useRef<HTMLButtonElement>(null),
+    panel = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (!open) return;
+    const button = trigger.current!,
+      menu = panel.current!;
+    const header = button.closest(".appbar,.global")!;
+    const background = Array.from(header.parentElement!.children).filter(
+      (el): el is HTMLElement =>
+        el !== header && el instanceof HTMLElement && !el.inert,
+    );
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    background.forEach((el) => (el.inert = true));
+    const desktop = matchMedia("(min-width:821px)");
+    const close = () => navigate(-1);
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        close();
+      }
+      if (e.key !== "Tab") return;
+      const controls = [...menu.querySelectorAll("a"), button];
+      const i = controls.indexOf(document.activeElement as HTMLAnchorElement);
+      e.preventDefault();
+      controls[
+        (i + (e.shiftKey ? -1 : 1) + controls.length) % controls.length
+      ].focus();
+    };
+    menu.querySelector("a")?.focus({ preventScroll: true });
+    window.addEventListener("keydown", key);
+    desktop.addEventListener("change", close);
+    if (desktop.matches) close();
+    return () => {
+      window.removeEventListener("keydown", key);
+      desktop.removeEventListener("change", close);
+      document.body.style.overflow = previous;
+      background.forEach((el) => (el.inert = false));
+      if (button.isConnected) button.focus({ preventScroll: true });
+    };
+  }, [open, navigate]);
+  const active = links
+    .filter(
+      ([, url]) =>
+        (location.pathname === url.split("?")[0] ||
+          (url !== "/app" && location.pathname.startsWith(url + "/"))) &&
+        (!url.includes("?") || url.split("?")[1] === location.search.slice(1)),
+    )
+    .at(-1);
+  return (
+    <>
+      {open && (
+        <div
+          className="menu-dismiss"
+          onClick={() => navigate(-1)}
+          aria-hidden="true"
+        />
+      )}
+      <nav
+        ref={panel}
+        id="primary-links"
+        aria-label="Основные разделы"
+        className={open ? "open" : ""}
+      >
+        {links.map(([name, url]) => (
+          <Link
+            key={name + url}
+            replace={open}
+            aria-current={active?.[1] === url ? "page" : undefined}
+            to={url}
+          >
+            {name}
+          </Link>
+        ))}
+      </nav>
+      {account}
+      <button
+        type="button"
+        ref={trigger}
+        className="burger plain"
+        aria-label="Меню"
+        aria-expanded={open}
+        aria-controls="primary-links"
+        onClick={() =>
+          open
+            ? navigate(-1)
+            : navigate(location, {
+                state: { ...location.state, navigation: true },
+              })
+        }
+      >
+        {open ? <X /> : <Menu />}
+      </button>
+    </>
+  );
+}
 export function Header() {
-  const u = useContext(Session),
-    [open, set] = useState(false);
+  const u = useContext(Session);
+  const roles: Data[] = u.roles || [];
+  const driver = roles.some((r) => r.role === "driver");
+  const companies = new Set(roles.map((r) => r.carrier_id));
+  const work = new Map<string, string>();
+  for (const r of roles) {
+    if (r.role === "driver" && !r.editor) continue;
+    const url =
+      r.role === "driver"
+        ? "/app/driver/cab/schedule?carrier=" + r.carrier_id
+        : "/app/company/" + r.carrier_id;
+    const title =
+      r.role === "driver"
+        ? "Расписание"
+        : r.role === "owner"
+          ? "Управление"
+          : "Диспетчерская";
+    if (!work.has(url) || r.role === "owner")
+      work.set(
+        url,
+        title + (companies.size > 1 ? " · " + r.carrier__name : ""),
+      );
+  }
   const links = [
     ["Поиск", "/app"],
     ["Мои поездки", "/app/orders"],
     ["Перевозчикам", "/app/business"],
-    ...(u.roles?.some((r: Data) => r.role === "driver")
-      ? [["Водитель", "/app/driver"]]
-      : []),
-    ...(u.roles || [])
-      .filter((r: Data) => r.role !== "driver" || r.editor)
-      .map((r: Data) => [
-        r.role === "owner"
-          ? "Управление"
-          : r.role === "driver"
-            ? "Расписание"
-            : "Диспетчерская",
-        r.role === "driver"
-          ? "/app/driver/cab/schedule?carrier=" + r.carrier_id
-          : "/app/company/" + r.carrier_id,
-      ]),
+    ...(driver ? [["Водитель", "/app/driver"]] : []),
+    ...Array.from(work, ([url, title]) => [title, url]),
     ...(u.admin ? [["Платформа", "/app/admin"]] : []),
   ];
   return (
-    <header className="appbar">
+    <header
+      className={
+        "appbar" + (companies.size > 1 || links.length > 6 ? " many" : "")
+      }
+    >
       <div className="row wrap">
         <Brand />
-        <nav className={open ? "open" : ""}>
-          {links.map(([name, url]) => (
-            <Link key={name + url} onClick={() => set(false)} to={url}>
-              {name}
+        <Navigation
+          links={links}
+          account={
+            <Link
+              className="account"
+              to={driver ? "/app/driver/cab/profile" : "/app/profile"}
+            >
+              {u.name || (!navigator.onLine ? "Офлайн" : "Войти")}
             </Link>
-          ))}
-        </nav>
-        <Link
-          className="account"
-          to={
-            u.roles?.some((r: Data) => r.role === "driver")
-              ? "/app/driver/cab/profile"
-              : "/app/profile"
           }
-        >
-          {u.name || (!navigator.onLine ? "Офлайн" : "Войти")}
-        </Link>
-        <button
-          className="burger plain"
-          aria-label="Меню"
-          onClick={() => set(!open)}
-        >
-          {open ? <X /> : <Menu />}
-        </button>
+        />
       </div>
     </header>
   );
@@ -254,7 +364,17 @@ export function Tick({ value, on, children }: any) {
 }
 export const rub = (n: number) => (n / 100).toLocaleString("ru") + " ₽";
 export const date = (s: string) =>
-  new Date(s).toLocaleDateString("ru", { day: "numeric", month: "long" });
+  new Date(s).toLocaleDateString("ru", {
+    day: "numeric",
+    month: "long",
+    timeZone: "UTC",
+  });
+export const localDate = (s: Data, delay = 0) =>
+  new Date(Date.parse(s.at) + delay * 60000).toLocaleDateString("ru", {
+    day: "numeric",
+    month: "long",
+    timeZone: s.zone,
+  });
 export const today = (n = 0) =>
   new Date(Date.now() + n * 86400000 + 14400000).toISOString().slice(0, 10);
 export const time = (s: Data, delay = 0) =>
@@ -561,11 +681,14 @@ export async function logout() {
   const store = await db;
   if (
     (await store.getAll("local")).some((x) => x.pending?.length) &&
-    !confirm("Остались неотправленные отметки. Выйти и удалить их?")
+    !confirm(
+      "Остались неотправленные отметки. Выйти? Они останутся до повторного входа этого водителя.",
+    )
   )
     return;
   await api("auth/logout", {});
-  await store.clear("local");
+  localStorage.mrAccount = "";
+  await purgeCopies("");
   sessionStorage.clear();
   location.assign("/app");
 }

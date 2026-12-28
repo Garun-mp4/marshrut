@@ -3,14 +3,12 @@ import { Link } from "react-router-dom";
 import {
   ArrowRight,
   ChevronRight,
-  Menu,
-  X,
   Pause,
   Play,
   ArrowLeft,
   ArrowLeftRight,
 } from "lucide-react";
-import { Brand } from "./ui";
+import { Brand, Navigation } from "./ui";
 import "./landing.css";
 const features = [
   [
@@ -68,8 +66,7 @@ function Carousel() {
   const [active, A] = useState(0),
     [auto, P] = useState(
       !matchMedia("(prefers-reduced-motion: reduce)").matches,
-    ),
-    [hover, H] = useState(false);
+    );
   const ref = useRef<HTMLDivElement>(null);
   function go(i: number) {
     const el = ref.current!;
@@ -81,24 +78,22 @@ function Carousel() {
     });
   }
   useEffect(() => {
-    if (!auto || hover) return;
+    if (!auto) return;
     const h = setInterval(() => {
+      const slides = ref.current;
+      if (!slides || document.hidden) return;
       if (
-        !document.hidden &&
-        ref.current?.getBoundingClientRect().top! < innerHeight &&
-        ref.current?.getBoundingClientRect().bottom! > 0
+        matchMedia("(hover: hover)").matches &&
+        slides.closest(".gallery:hover")
       )
-        go(active + 1);
+        return;
+      const rect = slides.getBoundingClientRect();
+      if (rect.top < innerHeight && rect.bottom > 0) go(active + 1);
     }, 6400);
     return () => clearInterval(h);
-  }, [auto, hover, active]);
+  }, [auto, active]);
   return (
-    <div
-      className="gallery"
-      aria-label="Как проходит поездка"
-      onMouseEnter={() => H(true)}
-      onMouseLeave={() => H(false)}
-    >
+    <div className="gallery" aria-label="Как проходит поездка">
       <div
         className="slides"
         ref={ref}
@@ -157,7 +152,6 @@ function Carousel() {
   );
 }
 export default function Landing() {
-  const [menu, M] = useState(false);
   useEffect(() => {
     const root = document.querySelector<HTMLElement>(".landing")!;
     const observer = new IntersectionObserver(
@@ -184,20 +178,15 @@ export default function Landing() {
       <div className="global">
         <div className="band row">
           <Brand />
-          <nav className={menu ? "open" : ""} onClick={() => M(false)}>
-            <Link to="/app">Расписание</Link>
-            <Link to="/app/orders">Мои поездки</Link>
-            <Link to="/app/driver">Водителю</Link>
-            <Link to="/app/business">Перевозчикам</Link>
-            <Link to="/app/profile">Войти</Link>
-          </nav>
-          <button
-            className="burger plain"
-            aria-label="Меню"
-            onClick={() => M(!menu)}
-          >
-            {menu ? <X /> : <Menu />}
-          </button>
+          <Navigation
+            links={[
+              ["Расписание", "/app"],
+              ["Мои поездки", "/app/orders"],
+              ["Водителю", "/app/driver"],
+              ["Перевозчикам", "/app/business"],
+              ["Войти", "/app/profile"],
+            ]}
+          />
         </div>
       </div>
       <div className="localnav">
@@ -254,26 +243,28 @@ export default function Landing() {
             <Carousel />
           </div>
         </section>
-        <section className="editorial band reveal" id="ticket">
-          <div>
-            <div className="kicker">Мои поездки</div>
-            <h2>
-              Все детали
-              <br />
-              под рукой.
-            </h2>
-            <p>
-              Место № 7, один чемодан и время отправления. Покажите водителю код
-              пассажира и оплатите поездку при посадке.
-            </p>
-            <Link to="/app/orders">
-              Открыть мои поездки <ChevronRight size={18} />
-            </Link>
+        <section id="ticket">
+          <div className="editorial band reveal">
+            <div>
+              <div className="kicker">Мои поездки</div>
+              <h2>
+                Все детали
+                <br />
+                под рукой.
+              </h2>
+              <p>
+                Место № 7, один чемодан и время отправления. Покажите водителю
+                код пассажира и оплатите поездку при посадке.
+              </p>
+              <Link to="/app/orders">
+                Открыть мои поездки <ChevronRight size={18} />
+              </Link>
+            </div>
+            <Phone
+              screen="ticket"
+              alt="Подтверждённая учебная бронь места 7 с багажом"
+            />
           </div>
-          <Phone
-            screen="ticket"
-            alt="Подтверждённая учебная бронь места 7 с багажом"
-          />
         </section>
         <section className="mist" id="crew">
           <div className="editorial band reverse reveal">

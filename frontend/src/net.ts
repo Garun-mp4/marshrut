@@ -26,6 +26,13 @@ export async function api(
       status: r.status,
       code: result.code,
     });
+  if (path === "me" || path === "auth/verify" || path === "auth/change") {
+    const uid = String(result.id || "");
+    if (uid !== localStorage.mrAccount) {
+      localStorage.mrAccount = uid;
+      await purgeCopies(uid);
+    }
+  }
   return result;
 }
 export const db = openDB("marshrut", 1, {
@@ -33,23 +40,54 @@ export const db = openDB("marshrut", 1, {
     d.createObjectStore("local");
   },
 });
+// A failed session must never erase the only copy of a boarding event.
+function journal(item: Data) {
+  return {
+    driver: item.driver,
+    assignment: item.assignment,
+    pending: item.pending,
+  };
+}
+export async function purgeCopies(uid: string) {
+  const store = await db;
+  const tx = store.transaction("local", "readwrite");
+  let cursor = await tx.store.openCursor();
+  while (cursor) {
+    const item = cursor.value;
+    if (
+      cursor.key !== "key" &&
+      (!uid ||
+        String(item.driver || item.owner || "") !== uid ||
+        Date.now() - (item.saved || item.at || 0) >= 43200000)
+    ) {
+      if (item.pending?.length) await cursor.update(journal(item));
+      else await cursor.delete();
+    }
+    cursor = await cursor.continue();
+  }
+  await tx.done;
+}
 export async function cached(id: number) {
+  const owner = localStorage.mrAccount;
   const item = await (await db).get("local", "trip" + id);
-  if (item && Date.now() - item.saved < 43200000) return item;
-  if (item) await (await db).delete("local", "trip" + id);
+  if (!item || item.driver !== Number(owner)) return;
+  if (Date.now() - item.saved < 43200000) return item;
+  if (item.saved) await purgeCopies(owner);
 }
 async function contactKey() {
-  const store = await db;
-  let key = await store.get("local", "key");
-  if (!key) {
-    key = await crypto.subtle.generateKey(
-      { name: "AES-GCM", length: 256 },
-      false,
-      ["encrypt", "decrypt"],
-    );
-    await store.put("local", key, "key");
-  }
-  return key;
+  return navigator.locks.request("contactKey", async () => {
+    const store = await db;
+    let key = await store.get("local", "key");
+    if (!key) {
+      key = await crypto.subtle.generateKey(
+        { name: "AES-GCM", length: 256 },
+        false,
+        ["encrypt", "decrypt"],
+      );
+      await store.put("local", key, "key");
+    }
+    return key;
+  });
 }
 async function protect(action: Data) {
   if (action.kind !== "phone") return action;
@@ -80,6 +118,8 @@ export function projection(m: Data) {
       if (d.kind === "undo") delete person[d.field];
       else person[d.kind] = true;
     }
+    if (d.kind === "depart" && copy.state.index === copy.stops.length - 1)
+      copy.state.phase = "done";
     if (d.kind === "arrive") copy.state.phase = "arrived";
     if (d.kind === "close") copy.state.phase = "closed";
     if (d.kind === "depart" && copy.state.index < copy.stops.length - 1) {
@@ -93,6 +133,11 @@ export async function queue(id: number, action: Data) {
   return navigator.locks.request("trip" + id, async () => {
     const m = await cached(id);
     if (!m) throw Error("Сначала загрузите рейс");
+    if (
+      action.index !== projection(m).state.index ||
+      action.assignment !== m.assignment
+    )
+      throw Error("Список изменился. Сверьте остановку");
     const event = {
       ...(await protect(action)),
       device,
@@ -101,7 +146,12 @@ export async function queue(id: number, action: Data) {
       rev: m.rev,
       index: projection(m).state.index || 0,
       key: crypto.randomUUID(),
-      seq: Number(localStorage.seq || 0) + 1,
+      seq:
+        Math.max(
+          Number(localStorage.seq || 0),
+          m.state.seq || 0,
+          m.pending.at(-1)?.seq || 0,
+        ) + 1,
       at: Date.now(),
     };
     localStorage.seq = event.seq;
@@ -110,13 +160,33 @@ export async function queue(id: number, action: Data) {
     return m;
   });
 }
+export async function discardConflict(id: number, expected: string) {
+  return navigator.locks.request("trip" + id, async () => {
+    const saved = await (await db).get("local", "trip" + id);
+    if (
+      saved?.driver !== Number(localStorage.mrAccount) ||
+      saved?.pending?.[0]?.key !== expected
+    )
+      return;
+    saved.pending.shift();
+    await (await db).put("local", saved, "trip" + id);
+  });
+}
 export async function sync(id: number) {
   return navigator.locks.request("trip" + id, async () => {
     const store = await db,
       key = "trip" + id,
-      m = await cached(id);
+      owner = Number(localStorage.mrAccount),
+      m = await store.get("local", key);
+    if (!owner) throw Object.assign(Error("Войдите снова"), { status: 401 });
+    if (m?.pending?.length && m.driver !== owner)
+      throw Error(
+        "Есть несверенные отметки прежнего водителя. Нужна передача смены.",
+      );
     try {
       while (m?.pending.length) {
+        if (owner !== Number(localStorage.mrAccount))
+          throw Object.assign(Error("Сеанс изменился"), { status: 401 });
         const d = await restore(m.pending[0]);
         await api(
           d.kind === "phone" ? "trips/" + id + "/phone-orders" : "sync",
@@ -124,24 +194,40 @@ export async function sync(id: number) {
           d.key,
         );
         m.pending.shift();
-        await store.put("local", m, key);
+        await store.put(
+          "local",
+          owner === Number(localStorage.mrAccount) ? m : journal(m),
+          key,
+        );
       }
-      const snapshot: components["schemas"]["Manifest"] & Data = await api(
-        "trips/" + id + "/manifest?device=" + device,
-      );
-      snapshot.pending = [];
-      await store.put("local", snapshot, key);
+      const download = async () => {
+        const snapshot: components["schemas"]["Manifest"] & Data = await api(
+          "trips/" + id + "/manifest?device=" + device,
+        );
+        if (
+          snapshot.driver !== owner ||
+          owner !== Number(localStorage.mrAccount)
+        )
+          throw Object.assign(Error("Сеанс изменился"), { status: 401 });
+        snapshot.pending = [];
+        await store.put("local", snapshot, key);
+        return snapshot;
+      };
+      let snapshot = await download();
       if (
         (snapshot.state as Data).handover >
         ((snapshot.state as Data).received || 0)
-      )
+      ) {
         await api("ack", {
           trip: id,
           device,
           assignment: snapshot.assignment,
           rev: snapshot.rev,
         });
+        snapshot = await download();
+      }
       for (const p of (snapshot.state as Data).waiting || []) {
+        if (!(snapshot.state as Data).waiting?.includes(p)) continue;
         await api("manifest-receipts", {
           trip: id,
           device,
@@ -149,10 +235,19 @@ export async function sync(id: number) {
           rev: snapshot.rev,
           order: p,
         });
+        snapshot = await download();
       }
       return snapshot;
     } catch (e: any) {
-      if (e.status === 403) await store.delete("local", key);
+      if (e.status === 401 || e.status === 403) {
+        if (m?.pending?.length) await store.put("local", journal(m), key);
+        else await store.delete("local", key);
+      }
+      if (
+        [400, 409].includes(e.status) ||
+        (e.status === 403 && e.code === "DENIED")
+      )
+        e.rejected = m?.pending?.[0]?.key;
       throw e;
     }
   });

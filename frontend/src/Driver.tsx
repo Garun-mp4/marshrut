@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { QRCodeSVG } from "qrcode.react";
@@ -9,7 +9,16 @@ import {
   Phone,
   ArrowRight,
 } from "lucide-react";
-import { type Data, api, cached, queue, sync, db, projection } from "./net";
+import {
+  type Data,
+  api,
+  cached,
+  queue,
+  sync,
+  db,
+  projection,
+  discardConflict,
+} from "./net";
 import {
   Field,
   Cabin,
@@ -19,7 +28,7 @@ import {
   Wait,
   phase,
   time,
-  date,
+  localDate,
   stamp,
   rub,
   Feedback,
@@ -57,7 +66,8 @@ export function Driver({
               to={"/app/driver/" + t.id}
             >
               <small>
-                {date(t.day)} · {time(t.stops[0], t.delay)} · {phase[t.phase]}
+                {localDate(t.stops[0], t.delay)} · {time(t.stops[0], t.delay)} ·{" "}
+                {phase[t.phase]}
               </small>
               <h2>
                 <TripName t={t} />
@@ -81,35 +91,57 @@ export function Driver({
 }
 export function Manifest({ id, dispatch = false }: any) {
   const client = useQueryClient();
-  const [m, M] = useState<Data>(),
+  const shared = useData(dispatch ? "trips/" + id + "/manifest" : "");
+  const [copy, M] = useState<Data>(),
     [error, E] = useState(""),
     [notice, N] = useState(""),
     [phone, P] = useState(false),
     [busy, B] = useState(false),
+    [rejected, R] = useState(""),
+    active = useRef(false),
     [online, O] = useState(navigator.onLine);
+  const m = dispatch ? shared.data : copy;
   const reload = useCallback(async () => {
+    if (active.current) return false;
+    active.current = true;
     O(navigator.onLine);
     try {
       if (!dispatch) {
         const saved = await cached(id);
-        if (saved) M(saved);
+        M(saved);
       }
-      if (!navigator.onLine) return;
+      if (!navigator.onLine) return false;
       const x = dispatch
-        ? await api("trips/" + id + "/manifest")
+        ? await client.fetchQuery({
+            queryKey: ["trips/" + id + "/manifest"],
+            queryFn: () => api("trips/" + id + "/manifest"),
+          })
         : await sync(id);
-      if (dispatch) client.setQueryData(["trips/" + id + "/manifest"], x);
-      M(x);
+      if (!dispatch) M(x);
       E("");
+      R("");
       if (!dispatch && x.state.phase === "done" && !x.pending.length)
         await (await db).delete("local", "trip" + id);
+      return true;
     } catch (e: any) {
-      if (e.status === 403) M(undefined);
-      E(e.status ? e.message : "Связи нет. Показываем сохранённую ведомость.");
+      if ([401, 403].includes(e.status)) {
+        M(undefined);
+        await client.invalidateQueries({ queryKey: ["me"] });
+      } else if (!dispatch) M(await cached(id));
+      R(e.rejected || "");
+      N("");
+      E(
+        e.status || (navigator.onLine && e.name === "Error")
+          ? e.message
+          : "Нет подтверждения связи. Сверьте список.",
+      );
+      return false;
+    } finally {
+      active.current = false;
     }
   }, [id, dispatch, client]);
   useEffect(() => {
-    reload();
+    if (!dispatch) reload();
     const h = setInterval(reload, 5000);
     const names = ["online", "offline", "focus", "pageshow"];
     names.forEach((n) => window.addEventListener(n, reload));
@@ -117,11 +149,35 @@ export function Manifest({ id, dispatch = false }: any) {
       clearInterval(h);
       names.forEach((n) => window.removeEventListener(n, reload));
     };
-  }, [reload]);
+  }, [reload, dispatch]);
+  const resolveConflict = error &&
+    rejected &&
+    online &&
+    (!m || rejected === m.pending?.[0]?.key) && (
+      <button
+        className="plain"
+        onClick={async () => {
+          if (
+            confirm(
+              "После сверки с диспетчером убрать первое отклонённое действие с устройства?",
+            )
+          ) {
+            await discardConflict(id, rejected);
+            await reload();
+          }
+        }}
+      >
+        Разобрать расхождение
+      </button>
+    );
   if (!m)
     return (
       <div className="panel stack">
-        {error || (!online ? "Нет сохранённого рейса" : "Загрузка ведомости…")}
+        <span role={error ? "alert" : "status"}>
+          {error ||
+            (!online ? "Нет сохранённого рейса" : "Загрузка ведомости…")}
+        </span>
+        {resolveConflict}
         <button onClick={reload}>Обновить</button>
       </div>
     );
@@ -143,9 +199,11 @@ export function Manifest({ id, dispatch = false }: any) {
           kind === "phone" ? "trips/" + id + "/phone-orders" : "stop-events",
           { ...action, trip: id, index: i, rev: m.rev },
         );
-      else M(await queue(id, action));
+      else
+        M(await queue(id, { ...action, index: i, assignment: m.assignment }));
       if (kind === "phone") P(false);
-      await reload();
+      const delivered = await reload();
+      if (!delivered && navigator.onLine) return;
       N(
         !navigator.onLine
           ? "На устройстве · не отправлено"
@@ -222,16 +280,18 @@ export function Manifest({ id, dispatch = false }: any) {
           {p.reason} {p.ticket ? " · Билет " + p.ticket : ""}
           {p.returning ? " · Возврат" : ""}
         </small>
-        {p.status === "confirmed" && (
+        {p.status === "confirmed" && st.phase !== "done" && (
           <>
             <div className="actions">
-              {p.b === i && p.board && (
-                <>
-                  {action("exit", "Вышел", p.exit)}
-                  {p.units > 0 && action("bag", "Багаж выдан", p.bag)}
-                </>
-              )}
-              {p.a === i && (
+              {p.b === i &&
+                p.board &&
+                ["arrived", "closed"].includes(st.phase) && (
+                  <>
+                    {action("exit", "Вышел", p.exit)}
+                    {p.units > 0 && action("bag", "Багаж выдан", p.bag)}
+                  </>
+                )}
+              {p.a === i && !p.returning && (
                 <>
                   {!p.board &&
                     st.phase === "closed" &&
@@ -240,15 +300,21 @@ export function Manifest({ id, dispatch = false }: any) {
                     action("board", "Сел", p.board)}
                 </>
               )}
-              {p.a <= i && action("paid", "Оплачено", p.paid)}
+              {p.a <= i && !p.returning && action("paid", "Оплачено", p.paid)}
             </div>
             <details>
               <summary>Действия</summary>
               <div className="stack">
-                {!p.ticket && action("ticket", "Выдать учебный билет")}
+                {!p.ticket &&
+                  p.a <= i &&
+                  action("ticket", "Выдать учебный билет")}
                 {["board", "paid", "exit", "bag"].map(
                   (k, j) =>
-                    p[k] && (
+                    p[k] &&
+                    (k === "paid" ||
+                      (k === "board"
+                        ? p.a === i && !p.exit && !p.extended
+                        : p.b === i)) && (
                       <button
                         key={k}
                         className="white"
@@ -283,9 +349,12 @@ export function Manifest({ id, dispatch = false }: any) {
                 >
                   Передать диспетчеру
                 </button>
-                {p.board && !p.exit && p.b < m!.stops.length - 1 && (
-                  <Extend m={m} p={p} />
-                )}
+                {p.board &&
+                  !p.exit &&
+                  !p.extended &&
+                  online &&
+                  !pending.length &&
+                  p.b < m!.stops.length - 1 && <Extend m={m} p={p} />}
                 {p.returning && dispatch && (
                   <CommandButton
                     path="return-ticket"
@@ -315,21 +384,22 @@ export function Manifest({ id, dispatch = false }: any) {
   }
   return (
     <div className="stack driver">
+      <div role="status" className={online && !error ? "connection" : "alert"}>
+        {online && !error ? <CheckCircle2 size={18} /> : <WifiOff size={18} />}{" "}
+        {online && !error
+          ? "Версия " + m.rev
+          : online
+            ? "Нужна сверка"
+            : "Без сети"}{" "}
+        · {stamp(m.saved)} ·{" "}
+        {pending.length ? "Не отправлено " + pending.length : "Очередь пуста"}
+      </div>
       <div className="panel stack">
         <div className="row">
           <h2>
             <TripName t={m} />
           </h2>
           <small>№ {id}</small>
-        </div>
-        <div className={online && !error ? "connection" : "alert"}>
-          {online && !error ? (
-            <CheckCircle2 size={18} />
-          ) : (
-            <WifiOff size={18} />
-          )}{" "}
-          {online ? "Версия " + m.rev : "Без сети"} · {stamp(m.saved)} ·{" "}
-          {pending.length ? "Не отправлено " + pending.length : "Очередь пуста"}
         </div>
         <button className="soft" onClick={reload}>
           <RefreshCw size={17} /> Синхронизировать
@@ -353,24 +423,7 @@ export function Manifest({ id, dispatch = false }: any) {
           </small>
         ))}
         <Feedback error={error} notice={notice} />
-        {error && pending.length > 0 && online && (
-          <button
-            className="plain"
-            onClick={async () => {
-              if (
-                confirm(
-                  "После сверки убрать первое отклонённое действие с устройства?",
-                )
-              ) {
-                m.pending.shift();
-                await (await db).put("local", m, "trip" + id);
-                reload();
-              }
-            }}
-          >
-            Разобрать расхождение
-          </button>
-        )}
+        {resolveConflict}
         <div>
           <small>
             {phase[st.phase]} · {m.bus.name}
@@ -435,8 +488,9 @@ export function Manifest({ id, dispatch = false }: any) {
             <Phone size={18} /> {phone ? "Скрыть форму" : "Бронь по звонку"}
           </button>
         )}
-        {phone && (
+        {phone && i < m.stops.length - 1 && (
           <PhoneForm
+            key={i}
             m={view}
             submit={(x: Data) => mark("phone", undefined, x)}
             dispatch={dispatch}
@@ -572,6 +626,7 @@ function PhoneForm({ m, submit, dispatch }: any) {
     name,
     phone,
     price: m.fares[pair],
+    total: m.fares[pair] + bags * m.bus.bagPrice,
   };
   return (
     <div className="stack">

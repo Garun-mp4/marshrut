@@ -22,7 +22,7 @@ import { Manifest, CommandButton } from "./Driver";
 export function Company({ platform = false }: any) {
   const { id } = useParams(),
     q = useData(platform ? "platform" : "company?id=" + id, 5000),
-    [tab, T] = useState(0),
+    [tab, T] = useState(""),
     [trip, I] = useState(0),
     [day, D] = useState(today());
   const roles = useContext(Session).roles || [],
@@ -55,7 +55,7 @@ export function Company({ platform = false }: any) {
           "Доставка",
           "Журнал",
         ];
-  const name = tabs[tab],
+  const name = tabs.includes(tab) ? tab : tabs[0],
     items = d.trips?.filter((t: Data) => t.day === day) || [],
     t = items.find((x: Data) => x.id === trip) || items[0];
   return (
@@ -70,11 +70,12 @@ export function Company({ platform = false }: any) {
         {platform ? "Платформа" : owner ? "Управление" : "Диспетчерская"}
       </Title>
       <div className="tabs row">
-        {tabs.map((x, i) => (
+        {tabs.map((x) => (
           <button
             key={x}
-            className={i === tab ? "dark" : "white"}
-            onClick={() => T(i)}
+            aria-pressed={x === name}
+            className={x === name ? "dark" : "white"}
+            onClick={() => T(x)}
           >
             {x}
           </button>
@@ -87,6 +88,7 @@ export function Company({ platform = false }: any) {
             {items.map((x: Data) => (
               <button
                 key={x.id}
+                aria-pressed={t.id === x.id}
                 className={"triptab " + (t.id === x.id ? "dark" : "white")}
                 onClick={() => I(x.id)}
               >
@@ -116,7 +118,7 @@ export function Company({ platform = false }: any) {
             <Schedule d={d} c={c} />
           ) : (
             <Manage
-              key={tab}
+              key={name}
               name={name}
               d={d}
               c={c}
@@ -130,7 +132,7 @@ export function Company({ platform = false }: any) {
   );
 }
 function Control({ t, d }: any) {
-  const q = useData("trips/" + t.id + "/manifest", 5000),
+  const q = useData("trips/" + t.id + "/manifest"),
     a = useAction(),
     [driver, D] = useState(t.driverId),
     [vehicle, V] = useState(t.vehicleId),
@@ -204,22 +206,27 @@ function Control({ t, d }: any) {
                     ? "Отказ"
                     : "Ждём ответа"}
                 {o.manual && o.decision === "pending" && o.new && (
-                  <button
-                    className="plain"
-                    onClick={() =>
-                      reason("manual-decision", {
-                        seatId: o.id,
-                        accept: confirm("Согласие пассажира получено?"),
-                      })
-                    }
-                  >
-                    Записать ответ
-                  </button>
+                  <div className="row">
+                    {[true, false].map((accept) => (
+                      <button
+                        key={String(accept)}
+                        disabled={a.busy}
+                        className="plain"
+                        onClick={() =>
+                          reason("manual-decision", { seatId: o.id, accept })
+                        }
+                      >
+                        {accept ? "Записать согласие" : "Записать отказ"}
+                      </button>
+                    ))}
+                  </div>
                 )}
               </div>
             ))}
             <button
-              disabled={r.short}
+              disabled={
+                r.short || r.offers.some((o: Data) => o.decision !== "yes")
+              }
               onClick={() => run("replacement", { apply: true })}
             >
               Перенести
@@ -1032,6 +1039,13 @@ function Manage({ name, d, c, platform, owner }: any) {
             </h3>
             <p>
               {x.detail.reason} {x.detail.appeal}
+              {x.trip_id && <small> · Рейс № {x.trip_id}</small>}
+              {x.detail.action && (
+                <small>
+                  {" "}
+                  · {statusName(x.detail.action)} · событие {x.detail.seq}
+                </small>
+              )}
             </p>
             {x.closed ? (
               <p>{x.detail.resolution}</p>
@@ -1087,7 +1101,8 @@ function Manage({ name, d, c, platform, owner }: any) {
           {list(d.jobs, (x: Data) => (
             <>
               <b>
-                № {x.id} · {x.kind === "sms" ? "СМС" : "Билетная система"} ·{" "}
+                № {x.id} · {x.trip_id && "Рейс № " + x.trip_id + " · "}
+                {x.kind === "sms" ? "СМС" : "Билетная система"} ·{" "}
                 {statusName(x.state)} {x.receipt}
               </b>
               <small>

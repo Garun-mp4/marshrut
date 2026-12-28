@@ -98,7 +98,7 @@ function Editor({ s, change }: any) {
           Добавить ряд
         </button>
       )}
-      <dialog className="cell-sheet" ref={modal}>
+      <dialog aria-label="Редактор ряда" className="cell-sheet" ref={modal}>
         <div className="stack">
           <div className="row">
             <h3>
@@ -155,11 +155,16 @@ function Editor({ s, change }: any) {
                 ))}
               </div>
               <div className="actions">
-                <button disabled={i === 0} onClick={() => move(-1)}>
+                <button
+                  aria-label="Переместить ряд вверх"
+                  disabled={i === 0}
+                  onClick={() => move(-1)}
+                >
                   <ArrowUp size={16} />
                   Ряд
                 </button>
                 <button
+                  aria-label="Переместить ряд вниз"
                   disabled={i === rows.length - 1}
                   onClick={() => move(1)}
                 >
@@ -273,6 +278,7 @@ export function Garage({
 }: any) {
   const [uploading, busyUpload] = useState(false);
   const draftKey = "garage:" + c + ":" + driver;
+  const [warning, warn] = useState(false);
   const [draft, D] = useState<Data | null>(() =>
     driver ? JSON.parse(sessionStorage.getItem(draftKey) || "null") : null,
   );
@@ -294,7 +300,7 @@ export function Garage({
     try {
       sessionStorage.setItem(draftKey, JSON.stringify(next));
     } catch {
-      /* Draft is optional when storage is full. */
+      warn(true);
     }
   }, [driver, editable, dirty, step, s, image, draftKey, path]);
   function clearDraft() {
@@ -320,6 +326,14 @@ export function Garage({
     else if (step >= 0) top.current?.scrollIntoView({ block: "start" });
   }, [step, driver]);
   function open(v: Data) {
+    if (
+      draft &&
+      editable &&
+      !confirm(
+        "Открыть другую версию? При редактировании она заменит черновик.",
+      )
+    )
+      return;
     const [model, plate] = v.name.split(" · ");
     S({
       ...v,
@@ -335,6 +349,7 @@ export function Garage({
     setPath([editable && !v.plate && !plate ? 1 : start]);
   }
   function pick(model: string, count: number) {
+    if (draft && !confirm("Выбрать модель и заменить черновик?")) return;
     const rows = layout(count);
     S({
       model: model === "Своя модель" ? "" : model,
@@ -378,6 +393,12 @@ export function Garage({
   const features = (s.features || "").split(" · ").filter(Boolean);
   return (
     <div className="panel stack" ref={top}>
+      {warning && (
+        <p role="alert">
+          Не удалось сохранить черновик. Завершите настройку до закрытия
+          страницы.
+        </p>
+      )}
       {step < 0 ? (
         <>
           <h2>{editable ? "Автопарк" : "Назначенные машины"}</h2>
