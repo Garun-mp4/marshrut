@@ -937,35 +937,13 @@ details[open] summary {
 .triptab.dark small {
   color: white;
 }
-.driver button {
-  min-height: 48px;
-  font-size: 16px;
-}
-.driver .panel,
 .controls .panel {
   padding: 20px;
 }
-.driver details.panel > summary {
-  padding: 0;
-  font-size: 19px;
-}
-.person,
 .listitem {
   border-top: 1px solid var(--line);
   padding-top: 16px;
   margin-top: 12px;
-}
-.person > small {
-  margin: 12px 0;
-}
-.person .number {
-  font-size: 26px;
-  min-width: 48px;
-  text-align: center;
-  border-radius: 12px;
-  background: #e6f1ff;
-  color: var(--blue);
-  padding: 6px;
 }
 .editrow {
   gap: 4px;
@@ -1129,12 +1107,6 @@ details[open] summary {
     top: 2px;
     right: 2px;
   }
-  .driver .panel {
-    padding: 16px;
-  }
-  .driver button {
-    padding: 10px 12px;
-  }
   .stack {
     gap: 14px;
   }
@@ -1248,15 +1220,5 @@ html:has(.work) {
   html:has(.landing),
   html:has(.work) {
     scroll-padding: 8px;
-  }
-}
-@media (min-height: 580px) {
-  .driver > [role="status"] {
-    position: sticky;
-    top: 0;
-    z-index: 1;
-    background: var(--paper);
-    padding: 10px 16px;
-    border-radius: 16px;
   }
 }

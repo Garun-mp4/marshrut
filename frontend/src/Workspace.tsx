@@ -571,7 +571,7 @@ export function Workspace() {
             <Link
               to={url("setup")}
               state={{ fromCab: true }}
-              className="work-intro"
+              className="work-intro duty-setup"
             >
               <span>
                 <small>{role.carrier__name}</small>

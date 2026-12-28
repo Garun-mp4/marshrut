@@ -2,18 +2,17 @@ import { useDecision } from "./Decision";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { QRCodeSVG } from "qrcode.react";
-import {
-  RefreshCw,
-  WifiOff,
-  CheckCircle2,
-  Phone,
-  ArrowRight,
-} from "lucide-react";
+import { ChevronLeft, Phone } from "lucide-react";
+import { Roster } from "./Roster";
+import { DriverTrips } from "./DriverTrips";
+import { Sheet } from "./Sheet";
+import "./driver.css";
 import {
   type Data,
   api,
   cached,
+  device,
+  onlineOnly,
   queue,
   sync,
   db,
@@ -23,14 +22,9 @@ import {
 import {
   Field,
   Cabin,
-  Title,
-  TripName,
   useData,
   Wait,
-  phase,
   time,
-  localDate,
-  stamp,
   rub,
   Feedback,
   useAction,
@@ -47,47 +41,23 @@ export function Driver({
     q = useData(id ? "" : "driver", 10000);
   if (id)
     return (
-      <div className="narrow">
-        <Title back="/app/driver">Ведомость</Title>
+      <div className="manifest-page">
+        <div className="r-nav">
+          <Link to="/app/driver">
+            <ChevronLeft size={18} />
+            Рейсы
+          </Link>
+          <h1>Ведомость</h1>
+        </div>
         <Manifest key={id} id={+id} />
       </div>
     );
+  if (!q.data) return <Wait q={q} />;
   return (
-    <div className="narrow">
-      <Title small="Водитель">Мои рейсы</Title>
-      {!q.data ? (
-        <Wait q={q} />
-      ) : q.data.some((t: Data) => !carrier || t.company === carrier) ? (
-        q.data
-          .filter((t: Data) => !carrier || t.company === carrier)
-          .map((t: Data) => (
-            <Link
-              key={t.id}
-              className="panel stack ticket"
-              to={"/app/driver/" + t.id}
-            >
-              <small>
-                {localDate(t.stops[0], t.delay)} · {time(t.stops[0], t.delay)} ·{" "}
-                {phase[t.phase]}
-              </small>
-              <h2>
-                <TripName t={t} />
-              </h2>
-              <span>
-                {t.bus.name} <ArrowRight />
-              </span>
-              {details && (
-                <small>
-                  {t.stops.map((x: Data) => x.city).join(" → ")} · от{" "}
-                  {rub(Math.min(...(Object.values(t.fares) as number[])))}
-                </small>
-              )}
-            </Link>
-          ))
-      ) : (
-        <p>Нет назначенных рейсов</p>
-      )}
-    </div>
+    <DriverTrips
+      items={q.data.filter((t: Data) => !carrier || t.company === carrier)}
+      details={details}
+    />
   );
 }
 export function Manifest({ id, dispatch = false }: any) {
@@ -100,15 +70,18 @@ export function Manifest({ id, dispatch = false }: any) {
     [phone, P] = useState(false),
     [busy, B] = useState(false),
     [rejected, R] = useState(""),
-    active = useRef(false),
+    active = useRef<Promise<boolean> | null>(null),
     [online, O] = useState(navigator.onLine);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => N(""), 2400);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+  const direct = !dispatch && onlineOnly();
   const m = dispatch ? shared.data : copy;
-  const reload = useCallback(async () => {
-    if (active.current) return false;
-    active.current = true;
-    O(navigator.onLine);
+  const refresh = useCallback(async () => {
     try {
-      if (!dispatch) {
+      if (!dispatch && !direct) {
         const saved = await cached(id);
         M(saved);
       }
@@ -129,7 +102,7 @@ export function Manifest({ id, dispatch = false }: any) {
       if ([401, 403].includes(e.status)) {
         M(undefined);
         await client.invalidateQueries({ queryKey: ["me"] });
-      } else if (!dispatch) M(await cached(id));
+      } else if (!dispatch && !direct) M(await cached(id));
       R(e.rejected || "");
       N("");
       E(
@@ -138,10 +111,15 @@ export function Manifest({ id, dispatch = false }: any) {
           : "Нет подтверждения связи. Сверьте список.",
       );
       return false;
-    } finally {
-      active.current = false;
     }
-  }, [id, dispatch, client]);
+  }, [id, dispatch, client, direct]);
+  const reload = useCallback(() => {
+    O(navigator.onLine);
+    active.current ??= refresh().finally(() => {
+      active.current = null;
+    });
+    return active.current;
+  }, [refresh]);
   useEffect(() => {
     if (!dispatch) reload();
     const h = setInterval(reload, 5000);
@@ -191,10 +169,9 @@ export function Manifest({ id, dispatch = false }: any) {
     st = view.state,
     i = st.index || 0,
     s = m.stops[i],
-    pending = m.pending || [],
-    url = location.origin + "/app/trip/" + id;
+    pending = m.pending || [];
   async function mark(kind: string, p?: Data, extra: Data = {}) {
-    if (!m || busy) return;
+    if (!m || busy || (!navigator.onLine && (direct || dispatch))) return;
     const finalStop = i === m.stops.length - 1;
     const phone = kind === "phone";
     const [title, accept] = (
@@ -249,362 +226,213 @@ export function Manifest({ id, dispatch = false }: any) {
     ]
       .filter(Boolean)
       .join("\n");
-    if (
-      !(await decide({
-        title,
-        accept,
-        message: "Рейс № " + id + " · " + time(s, st.delay) + " · " + s.city,
-        detail: details,
-        danger:
-          ["absent", "undo", "close"].includes(kind) ||
-          (kind === "depart" && finalStop),
-      }))
-    )
+    const answer = await decide({
+      input:
+        kind === "undo"
+          ? "Причина исправления"
+          : kind === "dispute"
+            ? "Что нужно сверить?"
+            : undefined,
+      title,
+      accept,
+      message: "Рейс № " + id + " · " + time(s, st.delay) + " · " + s.city,
+      detail: details,
+      danger:
+        ["absent", "undo", "close"].includes(kind) ||
+        (kind === "depart" && finalStop),
+    });
+    if (!answer) return;
+    if (kind === "undo" || kind === "dispute")
+      extra = { ...extra, reason: answer };
+    if ((dispatch || direct) && !navigator.onLine) {
+      E("Нет связи. Повторите действие после подключения.");
       return;
+    }
     B(true);
     E("");
     N("");
     try {
       const action = { kind, seatId: p?.id, ...extra };
-      if (dispatch)
+      if (dispatch || direct)
         await api(
-          kind === "phone" ? "trips/" + id + "/phone-orders" : "stop-events",
-          { ...action, trip: id, index: i, rev: m.rev },
+          kind === "phone"
+            ? "trips/" + id + "/phone-orders"
+            : direct
+              ? "sync"
+              : "stop-events",
+          {
+            ...action,
+            trip: id,
+            index: i,
+            rev: m.rev,
+            ...(direct
+              ? {
+                  device,
+                  assignment: m.assignment,
+                  seq: (st.seq ?? 0) + 1,
+                  at: Date.now(),
+                }
+              : {}),
+          },
         );
       else
         M(await queue(id, { ...action, index: i, assignment: m.assignment }));
       if (kind === "phone") P(false);
+      // A poll started before the write can still return the old seat state.
+      if (active.current) await active.current;
       const delivered = await reload();
       if (!delivered && navigator.onLine) return;
       N(
-        !navigator.onLine
+        !navigator.onLine && !direct && !dispatch
           ? "На устройстве · не отправлено"
           : kind === "phone"
             ? "Запрос сохранён. Проверьте строку в ведомости."
             : "Отметка сохранена",
       );
     } catch (e: any) {
-      E(e.message);
+      E(
+        e.status || !direct
+          ? e.message
+          : "Нет ответа. Синхронизируйте ведомость и проверьте отметку.",
+      );
     } finally {
       B(false);
     }
   }
-  const people = view.people.filter(
-    (p: Data) => p.status !== "hold" && !p.absent,
-  );
-  const groups: [string, Data[]][] = [
-    ["Выходят", people.filter((p: Data) => p.b === i && p.board)],
-    ["Садятся", people.filter((p: Data) => p.a === i && p.status !== "block")],
-    [
-      "К выдаче",
-      people.filter((p: Data) => p.b === i && p.board && p.units && !p.bag),
-    ],
-    ["Не оплачено", people.filter((p: Data) => p.board && !p.paid)],
-    ["Весь рейс", people],
-  ];
-  function person(p: Data) {
-    const awaiting = p.status === "waiting";
-    function action(k: string, label: string, done = false) {
-      return (
-        <button
-          key={k}
-          className={done ? "soft" : ""}
-          disabled={
-            busy ||
-            done ||
-            pending.some((d: Data) => d.seatId === p.id && d.kind === k)
-          }
-          onClick={() => mark(k, p)}
-        >
-          {done ? "✓ " : ""}
-          {!done && k === "paid" ? "Принять оплату" : label}
-        </button>
-      );
-    }
-    return (
-      <article className="person" key={p.id}>
-        <div className="row">
-          <strong className="number">{p.seat}</strong>
-          <div className="grow">
-            <b>
-              {p.status === "block" ? "Блокировка" : p.code}{" "}
-              {awaiting
-                ? "· Сверить"
-                : p.exit
-                  ? "· Вышел"
-                  : p.board
-                    ? "· В салоне"
-                    : p.coming
-                      ? "· Поедет"
-                      : ""}
-            </b>
-            <small>
-              {m!.stops[p.a].city} → {m!.stops[p.b].city}
-            </small>
-          </div>
-          <b>{rub(p.fare)}</b>
-        </div>
-        <small>
-          {p.units
-            ? "Чемоданы · " + p.bags + " обычных, " + p.large + " больших"
-            : "Без чемодана"}
-          {p.hand ? " · ручная кладь" : ""}
-          {p.reason} {p.ticket ? " · Билет " + p.ticket : ""}
-          {p.returning ? " · Возврат" : ""}
-        </small>
-        {p.status === "confirmed" && st.phase !== "done" && (
-          <>
-            <div className="actions">
-              {p.b === i &&
-                p.board &&
-                ["arrived", "closed"].includes(st.phase) && (
-                  <>
-                    {action("exit", "Вышел", p.exit)}
-                    {p.units > 0 && action("bag", "Багаж выдан", p.bag)}
-                  </>
-                )}
-              {p.a === i && !p.returning && (
-                <>
-                  {!p.board &&
-                    st.phase === "closed" &&
-                    action("absent", "Неявка")}
-                  {["arrived", "closed"].includes(st.phase) &&
-                    action("board", "Сел", p.board)}
-                </>
+
+  return (
+    <Roster
+      key={i}
+      m={view}
+      busy={busy}
+      dispatch={dispatch}
+      online={online}
+      error={error}
+      notice={notice}
+      reload={reload}
+      mark={mark}
+      conflict={resolveConflict}
+      phone={
+        <>
+          <button
+            disabled={busy || (!online && (dispatch || direct))}
+            onClick={() => {
+              N("");
+              P(true);
+            }}
+          >
+            <Phone size={17} />
+            Бронь по звонку
+          </button>
+          {phone && (
+            <Sheet title="Бронь по звонку" close={() => P(false)}>
+              <PhoneForm
+                key={i}
+                m={view}
+                submit={(x: Data) => mark("phone", undefined, x)}
+                dispatch={dispatch}
+              />
+              {error && (
+                <p role="alert" className="alert">
+                  {error}
+                </p>
               )}
-              {p.a <= i && !p.returning && action("paid", "Оплачено", p.paid)}
-            </div>
-            <details>
-              <summary>Действия</summary>
-              <div className="stack">
-                {!p.ticket &&
-                  p.a <= i &&
-                  action("ticket", "Выдать учебный билет")}
-                {["board", "paid", "exit", "bag"].map(
-                  (k, j) =>
-                    p[k] &&
-                    (k === "paid" ||
-                      (k === "board"
-                        ? p.a === i && !p.exit && !p.extended
-                        : p.b === i)) && (
-                      <button
-                        key={k}
-                        className="white"
-                        onClick={() => {
-                          const reason = prompt("Причина исправления");
-                          if (reason) mark("undo", p, { field: k, reason });
-                        }}
-                      >
-                        Отменить · {["посадка", "оплата", "выход", "багаж"][j]}
-                      </button>
-                    ),
-                )}
-                {p.source === "phone" && !p.board && !p.returning && online && (
-                  <CommandButton
-                    seat={p.seat}
-                    ticket={!!p.ticket}
-                    path="cancel"
-                    body={{
-                      trip: id,
-                      seatId: p.id,
-                      reason: "Отмена по звонку",
-                    }}
-                  >
-                    Отменить по звонку
-                  </CommandButton>
-                )}
-                {online && <Contact seat={p.id} />}
-                <button
-                  className="plain"
-                  onClick={() => {
-                    const reason = prompt("Что нужно сверить?");
-                    if (reason) mark("dispute", p, { reason });
-                  }}
-                >
-                  Передать диспетчеру
-                </button>
-                {p.board &&
-                  !p.exit &&
-                  !p.extended &&
-                  online &&
-                  !pending.length &&
-                  p.b < m!.stops.length - 1 && <Extend m={m} p={p} />}
-                {p.returning && dispatch && (
-                  <CommandButton
-                    seat={p.seat}
-                    path="return-ticket"
-                    body={{
-                      trip: id,
-                      seatId: p.id,
-                      reason: "Возврат подтверждён",
-                    }}
-                  >
-                    Подтвердить возврат
-                  </CommandButton>
-                )}
-              </div>
-            </details>
-          </>
-        )}
-        {dispatch && p.status === "block" && (
+            </Sheet>
+          )}
+        </>
+      }
+      more={(p) =>
+        p.status === "block" ? (
           <CommandButton
             seat={p.seat}
             path="unblock"
-            body={{ trip: id, rev: m!.rev, seatId: p.id }}
+            body={{ trip: id, rev: m.rev, seatId: p.id }}
           >
             Снять блокировку
           </CommandButton>
-        )}
-      </article>
-    );
-  }
-  return (
-    <div className="stack driver">
-      <div role="status" className={online && !error ? "connection" : "alert"}>
-        {online && !error ? <CheckCircle2 size={18} /> : <WifiOff size={18} />}{" "}
-        {online && !error
-          ? "Версия " + m.rev
-          : online
-            ? "Нужна сверка"
-            : "Без сети"}{" "}
-        · {stamp(m.saved)} ·{" "}
-        {pending.length ? "Не отправлено " + pending.length : "Очередь пуста"}
-      </div>
-      <div className="panel stack">
-        <div className="row">
-          <h2>
-            <TripName t={m} />
-          </h2>
-          <small>№ {id}</small>
-        </div>
-        <button className="soft" onClick={reload}>
-          <RefreshCw size={17} /> Синхронизировать
-        </button>
-        {pending.map((e: Data) => (
-          <small key={e.key}>
-            {e.kind === "phone"
-              ? "Черновик звонка · место " + e.items[0].seat
-              : "Ожидает отправки · " +
-                ((
-                  {
-                    board: "посадка",
-                    paid: "оплата",
-                    bag: "багаж",
-                    arrive: "прибытие",
-                    close: "закрытие",
-                    depart: "отправление",
-                    exit: "выход",
-                  } as Data
-                )[e.kind] || e.kind)}
-          </small>
-        ))}
-        <Feedback error={error} notice={notice} />
-        {resolveConflict}
-        <div>
-          <small>
-            {phase[st.phase]} · {m.bus.name}
-          </small>
-          <h2>
-            {time(s, st.delay)} · {s.city}
-          </h2>
-          <p>
-            {s.address} · {s.landmark}
-          </p>
-        </div>
-        {st.phase !== "done" && (
-          <div className="actions">
-            {st.phase === "ready" && !st.checked && (
-              <button
-                disabled={busy || pending.length > 0}
-                onClick={() =>
-                  mark(
-                    "ready",
-                    undefined,
-                    dispatch ? { reason: "Сверка диспетчера" } : {},
-                  )
-                }
-              >
-                Сверить список
+        ) : (
+          <fieldset
+            className="r-secondary stack"
+            disabled={busy || (!online && (dispatch || onlineOnly()))}
+          >
+            {!p.ticket && !p.returning && p.a <= i && (
+              <button onClick={() => mark("ticket", p)}>
+                Выдать учебный билет
               </button>
             )}
+            {["board", "paid", "exit", "bag"].map(
+              (k, j) =>
+                p[k] &&
+                (k === "paid" ||
+                  (k === "board"
+                    ? p.a === i && !p.exit && !p.extended
+                    : p.b === i)) && (
+                  <button
+                    key={k}
+                    className="white"
+                    onClick={() => mark("undo", p, { field: k })}
+                  >
+                    Отменить · {["посадка", "оплата", "выход", "багаж"][j]}
+                  </button>
+                ),
+            )}
+            {p.source === "phone" && !p.board && !p.returning && online && (
+              <CommandButton
+                seat={p.seat}
+                ticket={!!p.ticket}
+                path="cancel"
+                body={{
+                  trip: id,
+                  seatId: p.id,
+                  reason: "Отмена по звонку",
+                }}
+              >
+                Отменить по звонку
+              </CommandButton>
+            )}
+            {online && <Contact seat={p.id} />}
             <button
-              disabled={busy}
-              onClick={() =>
-                mark(
-                  (
-                    {
-                      ready: "arrive",
-                      road: "arrive",
-                      arrived: "close",
-                      closed: "depart",
-                    } as Data
-                  )[st.phase],
-                )
-              }
+              className="plain"
+              disabled={!!p.dispute}
+              onClick={() => mark("dispute", p)}
             >
-              {
-                (
-                  {
-                    ready: "На посадке",
-                    road: "Прибыл",
-                    arrived: "Закрыть посадку",
-                    closed:
-                      i === m.stops.length - 1 ? "Завершить рейс" : "Выехал",
-                  } as Data
-                )[st.phase]
-              }
+              Передать диспетчеру
             </button>
-          </div>
-        )}
-        {st.freeze && (
-          <p className="alert">Продажи остановлены · нужна сверка</p>
-        )}
-        {i < m.stops.length - 1 && (
-          <button className="dark" onClick={() => P(!phone)}>
-            <Phone size={18} /> {phone ? "Скрыть форму" : "Бронь по звонку"}
-          </button>
-        )}
-        {phone && i < m.stops.length - 1 && (
-          <PhoneForm
-            key={i}
-            m={view}
-            submit={(x: Data) => mark("phone", undefined, x)}
-            dispatch={dispatch}
-          />
-        )}
-      </div>
-      {groups.map(([name, ps], idx) => (
-        <details key={name} className="panel" open={idx < 2 && ps.length > 0}>
-          <summary>
-            {name} · {ps.length}
-          </summary>
-          {ps.map(person)}
-        </details>
-      ))}
-      <details className="panel">
-        <summary>Ссылка и QR рейса</summary>
-        <div className="stack">
-          <QRCodeSVG value={url} size={160} />
-          <Link to={"/app/trip/" + id}>{url}</Link>
-          <Link
-            to={
-              "/app?driver=" +
-              m.driver +
-              "&from=" +
-              m.stops[0].city +
-              "&to=" +
-              m.stops.at(-1).city
-            }
-          >
-            Моя страница рейсов
-          </Link>
-        </div>
-      </details>
-    </div>
+            {p.board &&
+              !p.exit &&
+              !p.extended &&
+              online &&
+              !pending.length &&
+              p.b < m!.stops.length - 1 && (
+                <details>
+                  <summary>Продлить поездку</summary>
+                  <Extend m={m} p={p} />
+                </details>
+              )}
+            {p.returning && dispatch && (
+              <CommandButton
+                seat={p.seat}
+                path="return-ticket"
+                body={{
+                  trip: id,
+                  seatId: p.id,
+                  reason: "Возврат подтверждён",
+                }}
+              >
+                Подтвердить возврат
+              </CommandButton>
+            )}
+
+            <Feedback error={error} notice={notice} />
+          </fieldset>
+        )
+      }
+    />
   );
 }
 function Contact({ seat }: { seat: number }) {
   const a = useAction();
+  const [contact, show] = useState<Data>();
   return (
     <>
       <button
@@ -613,13 +441,19 @@ function Contact({ seat }: { seat: number }) {
           a.run(
             "contact",
             { seatId: seat, reason: "Сверка на стоянке" },
-            (x) => alert(x.name + " · +" + x.phone),
+            show,
             "",
           )
         }
       >
         Сверить контакт
       </button>
+      {contact && (
+        <p className="r-overview">
+          {contact.name} ·{" "}
+          <a href={"tel:+" + contact.phone}>+{contact.phone}</a>
+        </p>
+      )}
       {a.feedback}
     </>
   );

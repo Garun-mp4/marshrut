@@ -275,10 +275,12 @@ try {
   await ctx.setOffline(false);
   await loss;
   assert(lost);
-  await offline.getByText("Синхронизировать", { exact: true }).click();
+  await offline
+    .getByRole("button", { name: "Синхронизировать", exact: true })
+    .click();
   offline.setDefaultTimeout(12500);
   await offline
-    .getByText(/Очередь пуста/)
+    .getByRole("button", { name: /Очередь пуста/ })
     .first()
     .waitFor();
   await person(offline)

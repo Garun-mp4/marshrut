@@ -256,12 +256,12 @@ try {
     if (r.url().includes("/manifest")) requests.push(Date.now());
   });
   await driver.goto(base + "/app/driver/" + id);
-  const people = driver.locator(".driver details[open] .person");
+  const people = driver.locator(".driver .r-people .person");
   await people.nth(79).waitFor();
   assert.equal(await people.count(), 80);
   const ms = await driver.evaluate(() => Math.round(performance.now()));
   await people.nth(79).scrollIntoViewIfNeeded();
-  const status = driver.locator(".driver > [role=status]");
+  const status = driver.locator(".driver .r-bar");
   assert.equal((await status.boundingBox()).y, 0);
   assert(
     await driver.evaluate(
@@ -277,6 +277,30 @@ try {
     await status.evaluate((el) => getComputedStyle(el).position),
     "static",
   );
+  // Simulate a phone on an HTTP LAN origin without the secure-context APIs.
+  await driver.addInitScript(() => {
+    Object.defineProperty(navigator, "locks", { value: undefined });
+    Object.defineProperty(crypto, "randomUUID", { value: undefined });
+  });
+  await driver.setViewportSize({ width: 320, height: 568 });
+  await driver.reload();
+  await driver.getByText("Только онлайн", { exact: true }).waitFor();
+  await driver.getByLabel(/Номер места,/).fill("80");
+  await people.getByText("80", { exact: true }).waitFor();
+  assert.equal(await people.count(), 1);
+  for (const name of ["На посадке", "Сел", "Принять оплату"]) {
+    await click(driver, name);
+    await acceptDecision(driver);
+  }
+  await people.getByText("✓ Оплачено").waitFor();
+  const verified = await (
+    await driver.request.get(api + "trips/" + id + "/manifest")
+  ).json();
+  assert.deepEqual(
+    verified.people.filter((p) => p.board && p.paid).map((p) => p.seat),
+    [80],
+  );
+  console.log("Online-only driver, seat 80 and payment verified on server");
 } finally {
   await b.close();
 }

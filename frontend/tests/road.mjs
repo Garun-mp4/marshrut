@@ -130,7 +130,7 @@ try {
   await d.context().setOffline(false);
   await sent;
   await d
-    .getByText(/Очередь пуста/)
+    .getByRole("button", { name: /Очередь пуста/ })
     .first()
     .waitFor();
   assert(

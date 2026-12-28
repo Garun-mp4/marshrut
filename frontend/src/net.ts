@@ -1,11 +1,24 @@
 import type { components } from "./api";
 import { openDB } from "idb";
 export type Data = Record<string, any>;
-export const device = (localStorage.device ||= crypto.randomUUID());
+// randomUUID is available only on secure origins. A phone may connect
+// to the demo over a plain HTTP LAN address.
+export function requestId() {
+  if (crypto.randomUUID) return crypto.randomUUID();
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 15) | 64;
+  bytes[8] = (bytes[8] & 63) | 128;
+  return Array.from(
+    bytes,
+    (v, i) =>
+      ([4, 6, 8, 10].includes(i) ? "-" : "") + v.toString(16).padStart(2, "0"),
+  ).join("");
+}
+export const device = (localStorage.device ||= requestId());
 export async function api(
   path: string,
   body?: Data,
-  key: string = crypto.randomUUID(),
+  key: string = requestId(),
 ) {
   const headers: Data = {
     "X-CSRFToken": document.cookie.match(/mr_csrf=([^;]+)/)?.[1] || "",
@@ -120,6 +133,7 @@ export function projection(m: Data) {
     }
     if (d.kind === "depart" && copy.state.index === copy.stops.length - 1)
       copy.state.phase = "done";
+    if (d.kind === "ready") copy.state.checked = true;
     if (d.kind === "arrive") copy.state.phase = "arrived";
     if (d.kind === "close") copy.state.phase = "closed";
     if (d.kind === "depart" && copy.state.index < copy.stops.length - 1) {
@@ -145,7 +159,7 @@ export async function queue(id: number, action: Data) {
       assignment: m.assignment,
       rev: m.rev,
       index: projection(m).state.index || 0,
-      key: crypto.randomUUID(),
+      key: requestId(),
       seq:
         Math.max(
           Number(localStorage.seq || 0),
@@ -172,7 +186,49 @@ export async function discardConflict(id: number, expected: string) {
     await (await db).put("local", saved, "trip" + id);
   });
 }
+// LAN previews without Web Locks must not write a shared offline journal.
+export function onlineOnly() {
+  return !navigator.locks || !crypto.subtle;
+}
+async function fetchManifest(id: number, owner: number, save: boolean) {
+  const download = async () => {
+    const snapshot: components["schemas"]["Manifest"] & Data = await api(
+      "trips/" + id + "/manifest?device=" + device,
+    );
+    if (snapshot.driver !== owner || owner !== Number(localStorage.mrAccount))
+      throw Object.assign(Error("Сеанс изменился"), { status: 401 });
+    snapshot.pending = [];
+    if (save) await (await db).put("local", snapshot, "trip" + id);
+    return snapshot;
+  };
+  let snapshot = await download();
+  if (
+    (snapshot.state as Data).handover > ((snapshot.state as Data).received || 0)
+  ) {
+    await api("ack", {
+      trip: id,
+      device,
+      assignment: snapshot.assignment,
+      rev: snapshot.rev,
+    });
+    snapshot = await download();
+  }
+  for (const p of (snapshot.state as Data).waiting || []) {
+    if (!(snapshot.state as Data).waiting?.includes(p)) continue;
+    await api("manifest-receipts", {
+      trip: id,
+      device,
+      assignment: snapshot.assignment,
+      rev: snapshot.rev,
+      order: p,
+    });
+    snapshot = await download();
+  }
+  return snapshot;
+}
 export async function sync(id: number) {
+  if (onlineOnly())
+    return fetchManifest(id, Number(localStorage.mrAccount), false);
   return navigator.locks.request("trip" + id, async () => {
     const store = await db,
       key = "trip" + id,
@@ -200,44 +256,7 @@ export async function sync(id: number) {
           key,
         );
       }
-      const download = async () => {
-        const snapshot: components["schemas"]["Manifest"] & Data = await api(
-          "trips/" + id + "/manifest?device=" + device,
-        );
-        if (
-          snapshot.driver !== owner ||
-          owner !== Number(localStorage.mrAccount)
-        )
-          throw Object.assign(Error("Сеанс изменился"), { status: 401 });
-        snapshot.pending = [];
-        await store.put("local", snapshot, key);
-        return snapshot;
-      };
-      let snapshot = await download();
-      if (
-        (snapshot.state as Data).handover >
-        ((snapshot.state as Data).received || 0)
-      ) {
-        await api("ack", {
-          trip: id,
-          device,
-          assignment: snapshot.assignment,
-          rev: snapshot.rev,
-        });
-        snapshot = await download();
-      }
-      for (const p of (snapshot.state as Data).waiting || []) {
-        if (!(snapshot.state as Data).waiting?.includes(p)) continue;
-        await api("manifest-receipts", {
-          trip: id,
-          device,
-          assignment: snapshot.assignment,
-          rev: snapshot.rev,
-          order: p,
-        });
-        snapshot = await download();
-      }
-      return snapshot;
+      return await fetchManifest(id, owner, true);
     } catch (e: any) {
       if (e.status === 401 || e.status === 403) {
         if (m?.pending?.length) await store.put("local", journal(m), key);

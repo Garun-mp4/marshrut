@@ -1,0 +1,737 @@
+/* Driver's day */
+.work .duty-setup {
+  color: var(--blue);
+  background: #fff;
+  padding: 12px 16px;
+  font-size: 17px;
+}
+.work .duty-setup b {
+  margin: 0;
+}
+.work .duty-setup small {
+  color: var(--gray);
+}
+.work .duty-setup svg {
+  background: #edf5ff;
+}
+.duty-list {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.duty-list h1 {
+  font-size: 30px;
+  letter-spacing: -0.045em;
+}
+.duty-days {
+  display: flex;
+  gap: 7px;
+  overflow: auto;
+  scrollbar-width: thin;
+  padding: 3px 1px 5px;
+}
+.duty-days button {
+  flex: none;
+  flex-direction: column;
+  min-height: 58px;
+  gap: 3px;
+  background: white;
+  color: var(--ink);
+  font-size: 14px;
+  padding: 8px 12px;
+  border-radius: 16px;
+}
+.duty-days button span {
+  font-size: 13px;
+  text-transform: capitalize;
+  color: var(--gray);
+}
+.duty-days button[aria-pressed="true"] {
+  background: #0066cc;
+  color: white;
+}
+.duty-days button[aria-pressed="true"] span {
+  color: white;
+}
+.duty-day {
+  display: grid;
+  gap: 10px;
+}
+.duty-day h2 {
+  font-size: 17px;
+  margin: 0 5px;
+}
+.duty-day h2::first-letter {
+  text-transform: uppercase;
+}
+.duty-list .duty {
+  display: grid;
+  gap: 12px;
+  padding: 18px;
+  background: white;
+  border-radius: 22px;
+  margin: 0;
+}
+.duty.live {
+  box-shadow: inset 0 0 0 2px #72b6ff;
+}
+.duty-caption,
+.duty-open,
+.duty-open span,
+.duty-open b,
+.r-nav,
+.r-title,
+.r-where,
+.r-meta,
+.r-meta span,
+.r-meta b,
+.r-tools,
+.r-state,
+.r-footnote,
+.r-dock,
+.r-find,
+.r-qr,
+.r-tabs,
+.r-name > div,
+.r-problem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.duty-caption,
+.duty-open,
+.r-title,
+.r-where,
+.r-state,
+.r-meta,
+.r-dock,
+.r-problem {
+  justify-content: space-between;
+}
+.duty-caption span {
+  font-size: 14px;
+  font-weight: 550;
+  color: #067256;
+}
+.duty-caption span::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  background: currentColor;
+  border-radius: 50%;
+  margin-right: 6px;
+}
+.duty-route {
+  display: grid;
+  position: relative;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+}
+.duty-route b {
+  display: block;
+  font-size: 28px;
+  letter-spacing: -0.04em;
+  line-height: 1.15;
+}
+.duty-route div:nth-child(2) {
+  text-align: right;
+}
+.duty-route > svg {
+  position: absolute;
+  left: 50%;
+  top: 8px;
+  transform: translateX(-50%);
+  color: var(--blue);
+}
+.duty-route strong {
+  font-size: 16px;
+}
+.duty-route small {
+  font-size: 13px;
+}
+.duty-open {
+  border-top: 1px solid #e6e7ec;
+  padding-top: 12px;
+  font-size: 14px;
+}
+.duty-open span {
+  color: var(--gray);
+}
+.duty-open b {
+  gap: 2px;
+  color: var(--blue);
+  white-space: nowrap;
+  font-weight: 550;
+}
+
+/* The same list runs inside the dispatch column and the driver's full page. */
+.manifest-page {
+  max-width: 680px;
+  margin: auto;
+}
+.app:has(.manifest-page) {
+  padding-block: 8px 0;
+}
+.app:has(.manifest-page) .demo {
+  margin-bottom: 3px;
+}
+.r-nav {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  margin-bottom: 8px;
+}
+.r-nav h1 {
+  font-size: 21px;
+  letter-spacing: -0.03em;
+}
+.r-nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 15px;
+}
+.roster {
+  --r-margin: 16px;
+  position: relative;
+  min-width: 0;
+  container-type: inline-size;
+  isolation: isolate;
+  font-variant-numeric: tabular-nums;
+}
+.roster :where(button:not(dialog *)) {
+  min-height: 44px;
+  font-size: 15px;
+  font-weight: 550;
+  padding: 8px 12px;
+  gap: 6px;
+}
+.r-hero,
+.r-people {
+  background: white;
+  border-radius: 22px;
+}
+.r-hero {
+  padding: var(--r-margin) var(--r-margin) 6px;
+}
+.r-title {
+  margin-bottom: 12px;
+}
+.r-title h2 {
+  font-size: 19px;
+  letter-spacing: -0.025em;
+}
+.r-title h2 svg {
+  color: var(--blue);
+}
+.r-title small {
+  white-space: nowrap;
+}
+.r-where {
+  padding: 13px 15px;
+  align-items: start;
+  background: linear-gradient(115deg, #e8f3ff, #f1f7ff);
+  border-radius: 16px;
+  gap: 12px;
+}
+.r-where span {
+  color: #005ab3;
+  display: block;
+  font-size: 13px;
+  font-weight: 550;
+}
+.r-where strong {
+  display: block;
+  font-size: 21px;
+  line-height: 1.25;
+  margin: 3px 0;
+}
+.r-where b {
+  display: block;
+  font-size: 27px;
+  line-height: 1.22;
+  letter-spacing: -0.04em;
+}
+.r-where div:last-child {
+  text-align: right;
+  flex: none;
+}
+.r-where small {
+  font-size: 13px;
+  color: #49596c;
+}
+.r-tools {
+  justify-content: space-evenly;
+  margin-top: 3px;
+}
+.r-tools > button,
+.r-tools > button:hover,
+.r-state button {
+  background: transparent;
+  color: var(--blue);
+  font-size: 14px;
+  padding-inline: 6px;
+}
+.r-tools > button + button:before {
+  content: "";
+  height: 20px;
+  background: #e1e5ec;
+  width: 1px;
+  margin-right: 12px;
+}
+.roster-anchor {
+  height: 6px;
+}
+.r-bar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--mist);
+  padding-block: 6px;
+  display: grid;
+  gap: 8px;
+}
+.r-tabs {
+  background: white;
+  border-radius: 19px;
+  padding: 4px;
+  gap: 3px;
+}
+.r-tabs button {
+  white-space: nowrap;
+  flex: 1;
+  background: transparent;
+  color: #565960;
+  flex-direction: column;
+  border-radius: 15px;
+  font-size: 13px;
+  padding: 8px 0;
+  gap: 2px;
+}
+.r-tabs .outstanding {
+  flex-grow: 1.2;
+}
+.r-tabs button b.long-amount {
+  font-size: 13px;
+}
+.r-tabs button b {
+  font-size: clamp(14px, 4.1cqi, 18px);
+  color: var(--ink);
+  letter-spacing: -0.04em;
+}
+.r-tabs .outstanding b,
+.owed {
+  color: #ad4500;
+}
+.r-tabs button[aria-pressed="true"],
+.r-tabs button[aria-pressed="true"] b {
+  background: var(--blue);
+  color: white;
+}
+.r-find label {
+  position: relative;
+  flex: 1;
+}
+.r-find label > svg,
+.r-find label button {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  left: 12px;
+}
+.r-find label button {
+  left: auto;
+  right: 0;
+  background: transparent;
+  color: var(--gray);
+  width: 44px;
+}
+.r-find input {
+  height: 44px;
+  padding: 0 34px 0 36px;
+  border-radius: 14px;
+  border-color: #e3e4e9;
+}
+.roster .r-network {
+  color: #006849;
+  background: #e0f4eb;
+  font-size: 13px;
+  border-radius: 14px;
+  max-width: 40%;
+  line-height: 1.12;
+}
+.r-network.warn,
+.r-problem {
+  color: #924100;
+  background: #ffecd6;
+}
+.r-problem {
+  font-size: 14px;
+  padding: 6px 10px;
+  border-radius: 13px;
+  max-height: 120px;
+  overflow: auto;
+}
+.r-problem button {
+  background: white;
+  color: #924100;
+  padding-inline: 8px;
+  font-size: 13px;
+}
+.r-state,
+.r-footnote {
+  font-size: 14px;
+  color: var(--gray);
+  padding: 0 6px;
+}
+.r-state button {
+  min-width: 44px;
+}
+.r-state {
+  margin-top: -4px;
+}
+.r-state .r-refresh {
+  margin-right: -6px;
+}
+.r-footnote {
+  padding: 14px 6px 22px;
+}
+.roster .person {
+  border: 0;
+  margin: 0;
+  padding: var(--r-margin);
+  display: grid;
+  gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
+  scroll-margin: 150px 0 105px;
+}
+.roster .person + .person {
+  border-top: 1px solid #e0e2e8;
+}
+.r-main {
+  display: grid;
+  grid-template-columns: 50px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+}
+.r-seat {
+  display: grid;
+  place-items: center;
+  background: #e6f1ff;
+  color: #005fbc;
+  font-weight: 650;
+  font-size: 24px;
+  letter-spacing: -0.04em;
+  height: 50px;
+  border-radius: 15px;
+}
+.checked .r-seat,
+.roster button.marked {
+  background: #e7f6ef;
+  color: #006949;
+}
+.r-name > div {
+  flex-wrap: wrap;
+  gap: 2px 8px;
+}
+.r-name b {
+  font-size: 17px;
+  letter-spacing: 0.01em;
+}
+.r-name span {
+  font-size: 13px;
+  color: var(--gray);
+  font-weight: 500;
+}
+.r-name .coming {
+  color: var(--blue);
+}
+.r-name small {
+  font-size: 14px;
+  margin-top: 2px;
+}
+.r-name .success,
+.success {
+  color: #007152;
+}
+.r-main button {
+  border-radius: 50%;
+  background: var(--mist);
+  width: 44px;
+  color: var(--ink);
+}
+.r-meta span {
+  color: var(--gray);
+  font-size: 13px;
+  gap: 5px;
+}
+.r-meta b {
+  white-space: nowrap;
+  font-size: 17px;
+  letter-spacing: -0.025em;
+  gap: 5px;
+}
+.r-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.r-actions:empty {
+  display: none;
+}
+.r-actions button {
+  min-height: 48px;
+  flex: 1 1 90px;
+  border-radius: 14px;
+}
+.r-actions button:only-child {
+  flex-grow: 1;
+}
+.r-actions button:nth-child(2):last-child {
+  flex-grow: 1.5;
+}
+.r-actions .marked {
+  opacity: 1;
+}
+.r-actions .take-money {
+  background: #e6f1ff;
+  color: #005cb9;
+}
+.r-actions .no-show {
+  color: #b22520;
+  background: #ffefed;
+}
+.r-hint {
+  color: #994100;
+  background: #fff3df;
+  border-radius: 12px;
+}
+.r-empty {
+  text-align: center;
+  padding: 32px 16px;
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+}
+.r-empty svg {
+  color: var(--blue);
+}
+.r-dock {
+  position: sticky;
+  bottom: 0;
+  background: white;
+  box-shadow: 0 -4px 18px #11274712;
+  z-index: 2;
+  padding: 12px var(--r-margin) calc(12px + env(safe-area-inset-bottom));
+  border-radius: 20px 20px 0 0;
+  border: 1px solid #e6e7eb;
+}
+.r-dock button {
+  min-height: 48px;
+  padding-inline: 16px;
+  flex: 1;
+  max-width: 62%;
+}
+.r-dock .soft {
+  font-size: 14px;
+}
+.r-dock small {
+  font-size: 13px;
+}
+.r-dock > div {
+  flex: 1;
+  line-height: 1.3;
+}
+.r-dock b {
+  font-size: 18px;
+}
+.r-toast {
+  position: fixed;
+  z-index: 3;
+  bottom: calc(96px + env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  text-align: center;
+  pointer-events: none;
+  background: #172334ed;
+  color: white;
+  font-size: 14px;
+  padding: 10px 18px;
+  border-radius: 20px;
+  max-width: 90%;
+  width: max-content;
+}
+.r-overview {
+  padding: 14px;
+  border-radius: 14px;
+  background: #ecf4ff;
+}
+.r-secondary {
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+.r-secondary button.white {
+  background: #fff1ef;
+  color: #a8251a;
+}
+.r-qr {
+  flex-direction: column;
+  text-align: center;
+}
+.r-qr svg:first-child {
+  max-width: 100%;
+  margin: 10px 0;
+}
+.r-network:hover,
+.r-main button:hover,
+.r-tools > button:hover,
+.r-tabs button:hover,
+.r-state button:hover,
+.duty-days button:hover {
+  filter: brightness(0.95);
+}
+@container (max-width:380px) {
+  .r-title h2 {
+    font-size: 17px;
+  }
+  .r-hero,
+  .roster .person,
+  .r-dock {
+    --r-margin: 12px;
+  }
+  .r-tabs button {
+    font-size: 12px;
+  }
+  .r-tabs {
+    gap: 1px;
+  }
+  .r-tools > button {
+    padding-inline: 3px;
+  }
+  .r-dock > div + button {
+    flex: 1.28;
+  }
+  .r-main {
+    grid-template-columns: 44px minmax(0, 1fr) auto;
+    gap: 9px;
+  }
+  .r-seat {
+    height: 46px;
+    font-size: 22px;
+  }
+  .r-actions button,
+  .r-dock button {
+    font-size: 14px;
+    padding-inline: 8px;
+  }
+  .roster .r-network {
+    padding-inline: 8px;
+  }
+}
+@container (max-width:335px) {
+  .r-tools > button,
+  .r-state {
+    font-size: 13px;
+  }
+  .r-tools > button + button:before {
+    display: none;
+  }
+  .r-actions button svg,
+  .r-dock button svg,
+  .r-network svg {
+    display: none;
+  }
+  .r-tabs button {
+    font-size: 11px;
+  }
+  .r-tabs .outstanding {
+    flex-grow: 1.38;
+  }
+  .r-find input::placeholder {
+    font-size: 14px;
+  }
+  .r-dock > div + button {
+    flex: 1.4;
+  }
+  .r-title {
+    margin-bottom: 6px;
+  }
+  .r-where {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 3px 6px;
+  }
+  .r-where > div:first-child {
+    display: contents;
+  }
+  .r-where > div:first-child small {
+    grid-row: 3;
+    grid-column: 1/-1;
+  }
+  .r-where > div:last-child {
+    grid-column: 2;
+    grid-row: 1/3;
+  }
+  .r-where > div:first-child strong {
+    margin: 0;
+  }
+  .r-dock {
+    padding-block: 8px calc(8px + env(safe-area-inset-bottom));
+  }
+  .r-where b {
+    font-size: 23px;
+  }
+  .r-hero {
+    padding-bottom: 0;
+  }
+  .r-where small {
+    line-height: 1.23;
+  }
+  .r-tools {
+    margin-top: 0;
+  }
+  .r-bar {
+    gap: 5px;
+  }
+  .r-where span {
+    font-size: 12px;
+  }
+  .r-title h2 {
+    font-size: 16px;
+  }
+  .roster .r-network {
+    font-size: 12px;
+    max-width: 33%;
+  }
+  .r-dock small {
+    font-size: 12px;
+  }
+  .r-name b {
+    font-size: 15px;
+  }
+  .r-where {
+    padding: 10px;
+  }
+}
+@media (max-height: 500px) {
+  .r-bar,
+  .r-dock {
+    position: static;
+  }
+}
+@media (min-width: 700px) {
+  .r-hero {
+    padding: 20px 22px 8px;
+  }
+  .r-title h2 {
+    font-size: 22px;
+  }
+  .r-actions button {
+    max-width: 245px;
+  }
+  .r-dock button {
+    max-width: 260px;
+  }
+}

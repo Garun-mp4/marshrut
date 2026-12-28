@@ -25,7 +25,7 @@ import {
   Clock3,
   Ban,
 } from "lucide-react";
-import { api, db, device, purgeCopies, type Data } from "./net";
+import { api, db, device, purgeCopies, requestId, type Data } from "./net";
 export const Session = createContext<Data>({});
 export function useData(key: string, interval = 0) {
   const q = useQuery<Data>({
@@ -69,8 +69,7 @@ export function useAction(context?: ActionContext) {
     setError("");
     setNotice("");
     const body = path + JSON.stringify(data);
-    if (last.current.body !== body)
-      last.current = { body, key: crypto.randomUUID() };
+    if (last.current.body !== body) last.current = { body, key: requestId() };
     try {
       const x = await api(path, data, last.current.key);
       last.current.body = "";

@@ -91,7 +91,9 @@ try {
     .first()
     .waitFor();
   await tab.close();
-  await p.getByText("Синхронизировать", { exact: true }).click();
+  await p
+    .getByRole("button", { name: "Синхронизировать", exact: true })
+    .click();
   await p
     .getByText(/Не отправлено 3/)
     .first()
@@ -141,7 +143,7 @@ try {
   } else await p.reload();
   await login(p);
   await p
-    .getByText(/Очередь пуста/)
+    .getByRole("button", { name: /Очередь пуста/ })
     .first()
     .waitFor();
   const state = await (
