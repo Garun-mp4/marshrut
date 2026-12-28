@@ -44,13 +44,14 @@ for (const engine of [chromium, webkit, firefox]) {
     const p = await b.newPage({ serviceWorkers: "block", hasTouch: true });
     await p.clock.setFixedTime(new Date(first + "T10:00:00Z"));
     p.setDefaultTimeout(5000);
+    let alternatives = nearest;
     await p.route("**/api/v1/**", (r) => {
       const url = new URL(r.request().url()),
         day = url.searchParams.get("date");
       return r.fulfill({
         json: day
           ? day === first
-            ? { items: [], nearest }
+            ? { items: [], nearest: alternatives }
             : {
                 items: [trip(day, 1, 145000, "09"), trip(day, 2, 170000, "16")],
                 nearest: [],
@@ -88,8 +89,37 @@ for (const engine of [chromium, webkit, firefox]) {
       await dates.first().waitFor();
       await p.evaluate(() => document.fonts.ready);
       assert.equal(await dates.count(), 4);
+      const choices = p.getByRole("group", { name: "Выберите другую дату" });
+      assert.equal(
+        await choices
+          .getByRole("button", { name: /^Показать рейсы на/ })
+          .count(),
+        4,
+      );
+      const message = await p
+        .getByText("На 28 декабря рейсов нет")
+        .boundingBox();
+      assert(message.y + message.height <= (await choices.boundingBox()).y);
+      const boxes = await dates.evaluateAll((buttons) =>
+        buttons.map((b) => b.getBoundingClientRect().toJSON()),
+      );
+      assert(boxes.every((r) => r.height >= 44 && r.width >= 44));
+      assert.equal(boxes[0].y === boxes[2].y, width >= 1000);
+      assert(
+        await choices
+          .locator("strong, span")
+          .evaluateAll((labels) =>
+            labels.every(
+              (el) =>
+                el.offsetHeight <=
+                Math.ceil(parseFloat(getComputedStyle(el).lineHeight)),
+            ),
+          ),
+      );
       await capture("empty");
-      await dates.last().click();
+      if (width === 320) await dates.last().tap();
+      else if (width === 1280) await dates.last().press("Enter");
+      else await dates.last().click();
       await p.locator(".trip-link").first().waitFor();
       assert.equal(
         await p.getByLabel("Дата отправления").inputValue(),
@@ -141,6 +171,17 @@ for (const engine of [chromium, webkit, firefox]) {
       assert.equal(await p.locator(".trip-link").count(), 2);
       console.log(engine.name(), width, "calendar and filters OK");
     }
+    alternatives = ["2031-09-29"];
+    await p.setViewportSize({ width: 320, height: 568 });
+    await p.goto(base + "/app?date=" + first);
+    await p
+      .getByRole("button", { name: /Показать рейсы на 29 сентября/ })
+      .waitFor();
+    assert.equal(await p.locator(".available-days button").count(), 1);
+    alternatives = [];
+    await p.reload();
+    await p.getByText("Попробуйте выбрать другую дату или маршрут.").waitFor();
+    assert.equal(await p.locator(".available-days").count(), 0);
   } finally {
     await b.close();
   }

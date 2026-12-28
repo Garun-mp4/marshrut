@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { CalendarDays, SlidersHorizontal, X } from "lucide-react";
+import { ArrowRight, CalendarDays, SlidersHorizontal, X } from "lucide-react";
 import { Sheet } from "./TripDetails";
 import { Field, Tick, date, today } from "./ui";
 import { plural } from "./profileTools";
@@ -30,7 +30,7 @@ function CalendarDay({
 }: {
   day: string;
   caption?: string;
-  selected?: boolean;
+  selected: boolean;
   choose: (day: string) => void;
 }) {
   const value = new Date(day + "T00:00:00Z");
@@ -244,6 +244,46 @@ export function NoTrips({
   reset: () => void;
   selectDay: (day: string) => void;
 }) {
+  const message = "На " + date(day) + " рейсов нет";
+  if (!filtered && nearest.length) {
+    return (
+      <section className="alternative-dates">
+        <h2 className="empty-search" tabIndex={-1}>
+          {message}
+        </h2>
+        <div className="panel">
+          <h3 id="choose-date">
+            <CalendarDays size={21} aria-hidden />
+            Выберите другую дату
+          </h3>
+          <div
+            className="available-days"
+            role="group"
+            aria-labelledby="choose-date"
+          >
+            {nearest.map((d) => {
+              const value = new Date(d);
+              const weekday = value.toLocaleDateString("ru", {
+                weekday: "long",
+                timeZone: "UTC",
+              });
+              return (
+                <button
+                  key={d}
+                  aria-label={`Показать рейсы на ${date(d)} ${value.getUTCFullYear()} года, ${weekday}`}
+                  onClick={() => selectDay(d)}
+                >
+                  <strong>{date(d)}</strong>
+                  <span>{weekday}</span>
+                  <ArrowRight size={19} aria-hidden />
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+    );
+  }
   return (
     <section className="panel no-trips">
       <div className="empty-caption">
@@ -254,37 +294,21 @@ export function NoTrips({
         )}
         <div>
           <h2 className="empty-search" tabIndex={-1}>
-            {filtered
-              ? "Нет рейсов по этим фильтрам"
-              : "На " + date(day) + " рейсов нет"}
+            {filtered ? "Нет рейсов по этим фильтрам" : message}
           </h2>
           <p>
             {filtered
               ? "Сбросьте фильтры, чтобы увидеть все рейсы на " +
                 date(day) +
                 "."
-              : nearest.length
-                ? "Ближайшие даты со свободными местами"
-                : "Попробуйте выбрать другую дату или маршрут."}
+              : "Попробуйте выбрать другую дату или маршрут."}
           </p>
         </div>
       </div>
-      {filtered ? (
+      {filtered && (
         <button className="soft" onClick={reset}>
           Сбросить фильтры
         </button>
-      ) : (
-        nearest.length > 0 && (
-          <div
-            className="available-days"
-            role="group"
-            aria-label="Ближайшие даты со свободными местами"
-          >
-            {nearest.map((d) => (
-              <CalendarDay key={d} day={d} choose={selectDay} />
-            ))}
-          </div>
-        )
       )}
     </section>
   );
