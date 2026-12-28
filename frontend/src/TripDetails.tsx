@@ -1,6 +1,10 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
   ArrowUpRight,
+  Armchair,
+  BriefcaseBusiness,
+  CalendarDays,
+  Clock3,
   BadgeCheck,
   ChevronRight,
   MapPin,
@@ -12,7 +16,16 @@ import {
 } from "lucide-react";
 import { type Data } from "./net";
 import { DriverCard, jpeg, driverScore, formatScore } from "./DriverCard";
-import { rub, stamp, Tick, useData, Wait } from "./ui";
+import {
+  TripName,
+  time,
+  localDate,
+  rub,
+  stamp,
+  Tick,
+  useData,
+  Wait,
+} from "./ui";
 import { yearsLabel } from "./profileTools";
 import "./trip.css";
 
@@ -213,6 +226,88 @@ export function TripDetails({
             </>
           )}
         </Sheet>
+      )}
+    </section>
+  );
+}
+
+export function CheckoutTrip({
+  trip,
+  seats,
+  total,
+  bags,
+  seconds,
+}: {
+  trip: Data;
+  seats: Data[];
+  total: number;
+  bags: number;
+  seconds?: number;
+}) {
+  const start = trip.stops[trip.a];
+  const hand = seats.some((s) => s.hand);
+  return (
+    <section className="panel checkout-trip" aria-label="Ваша поездка">
+      <h2>
+        <TripName t={trip} />
+      </h2>
+      <div className="checkout-when">
+        <CalendarDays size={18} />
+        {localDate(start, trip.delay)}
+        <span>·</span>
+        <b>{time(start, trip.delay)}</b>
+        {trip.delay > 0 && <small>Задержка {trip.delay} мин</small>}
+      </div>
+      <a
+        className="checkout-stop"
+        href={
+          "https://yandex.ru/maps/?text=" + encodeURIComponent(start.coords)
+        }
+        target="_blank"
+        rel="noreferrer"
+        aria-label={start.address + ". Открыть на карте в новой вкладке"}
+      >
+        <MapPin size={18} />
+        <span>{start.address}</span>
+        <ArrowUpRight size={15} />
+      </a>
+      <div className="checkout-fare">
+        <div className="checkout-seats">
+          <b>
+            <Armchair size={21} />
+            {seats.length === 1 ? "Место" : "Места"}
+            {" №\u00a0"}
+            {seats.map((s) => s.seat).join(", ")}
+          </b>
+          {(bags > 0 || hand) && (
+            <small>
+              <BriefcaseBusiness size={15} />
+              {[bags > 0 && "Багаж × " + bags, hand && "Ручная кладь"]
+                .filter(Boolean)
+                .join(" · ")}
+            </small>
+          )}
+        </div>
+        <div className="checkout-price">
+          <small>При посадке</small>
+          <strong>{rub(total)}</strong>
+        </div>
+      </div>
+      {seconds != null && (
+        <div className="hold-time" role="timer">
+          <Clock3 size={17} />
+          {seconds ? (
+            <>
+              На оформление осталось{" "}
+              <b>
+                {Math.floor(seconds / 60)}:
+                {String(seconds % 60).padStart(2, "0")}
+              </b>
+            </>
+          ) : (
+            "Срок удержания истёк"
+          )}
+        </div>
       )}
     </section>
   );

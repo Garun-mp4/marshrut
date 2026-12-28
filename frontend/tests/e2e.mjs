@@ -84,8 +84,24 @@ try {
   const tripId = new URL(p.url()).pathname.split("/").at(-1);
   await shot(p, "cabin", 844);
   await click(p, "Продолжить");
-  await login(p, 0);
+  const form = p.locator(".booking-login");
+  await form.waitFor();
+  assert.equal(await form.locator("select").count(), 0);
+  assert.equal(await form.locator("input").count(), 1);
+  await click(p, "Получить код");
+  await form.locator(".demo-code").waitFor();
+  assert.equal(await form.locator("input").count(), 1);
+  await click(p, "Вставить");
+  assert.equal(
+    await p.getByLabel("Код подтверждения").inputValue(),
+    await form.locator(".demo-code strong").innerText(),
+  );
+  await click(p, "Войти и продолжить");
   await click(p, "Заполнить пример");
+  await p.getByRole("radio", { name: "Другой пассажир" }).check();
+  assert.equal(await p.getByLabel(/Фамилия/).inputValue(), "");
+  await p.getByRole("radio", { name: "Я", exact: true }).check();
+  assert.equal(await p.getByLabel(/Фамилия/).inputValue(), "Руслан Примеров");
   await p
     .locator(".checkout-summary")
     .getByText(/Руслан Примеров/)

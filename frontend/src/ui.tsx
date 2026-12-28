@@ -81,6 +81,7 @@ export function useAction() {
     run,
     busy,
     error,
+    clearError: () => setError(""),
     feedback: <Feedback error={error} notice={busy ? "Сохраняем…" : notice} />,
   };
 }
@@ -571,15 +572,28 @@ export const demoPeople = [
   "Диспетчер 2",
   "Владелец 2",
 ];
-export function Login() {
-  const [phone, setPhone] = useState("+70000000000"),
+export function Login({ checkout = false }: { checkout?: boolean }) {
+  const [phone, setPhone] = useState(
+      checkout ? "+7 (000) 000-00-00" : "+70000000000",
+    ),
     [code, setCode] = useState(""),
     [pin, setPin] = useState(""),
     [ch, setCh] = useState<Data>();
   const a = useAction();
+  const [showPin, setShowPin] = useState(!checkout);
+  const knownStaff = demoPeople.some(
+    (_, i) => i > 0 && phone.replace(/\D/g, "") === "7000000000" + i,
+  );
+  function changePhone() {
+    setCh(undefined);
+    setCode("");
+    setPin("");
+    setShowPin(!checkout);
+    a.clearError();
+  }
   return (
     <form
-      className="panel stack narrow"
+      className={checkout ? "panel stack booking-login" : "panel stack narrow"}
       onSubmit={(e) => {
         e.preventDefault();
         if (!ch) a.run("auth/challenges", { phone, device }, setCh, "");
@@ -587,57 +601,137 @@ export function Login() {
           a.run("auth/verify", { id: ch.id, code, pin, device }, () => {}, "");
       }}
     >
-      <h2>Вход по телефону</h2>
-      <p>
-        Учебная версия. Используйте вымышленные данные. СМС остаются в
-        симуляторе.
-      </p>
+      <h2>{checkout && ch ? "Подтвердите номер" : "Вход по телефону"}</h2>
+      {checkout ? (
+        ch ? (
+          <div className="row login-phone">
+            <b>{phone}</b>
+            <button
+              type="button"
+              className="plain"
+              disabled={a.busy}
+              onClick={changePhone}
+            >
+              Изменить номер
+            </button>
+          </div>
+        ) : (
+          <p>После входа держим места 5 минут.</p>
+        )
+      ) : (
+        <p>
+          Учебная версия. Используйте вымышленные данные. СМС остаются в
+          симуляторе.
+        </p>
+      )}
       {!ch ? (
         <>
+          {!checkout && (
+            <Field
+              label="Выбрать демоаккаунт"
+              options={[
+                ...demoPeople.map((x, i) => ["+7000000000" + i, x]),
+                ["", "Другой номер"],
+              ]}
+              value={
+                demoPeople.some((_, i) => phone === "+7000000000" + i)
+                  ? phone
+                  : ""
+              }
+              on={setPhone}
+            />
+          )}
           <Field
-            label="Выбрать демоаккаунт"
-            options={[
-              ...demoPeople.map((x, i) => ["+7000000000" + i, x]),
-              ["", "Другой номер"],
-            ]}
-            value={
-              demoPeople.some((_, i) => phone === "+7000000000" + i)
-                ? phone
-                : ""
-            }
+            label="Телефон"
+            value={phone}
             on={setPhone}
+            type="tel"
+            autoComplete="off"
+            disabled={a.busy}
+            required
           />
-          <Field label="Телефон" value={phone} on={setPhone} type="tel" />
-          <button disabled={a.busy}>Получить код</button>
+          <button disabled={a.busy}>
+            Получить код {checkout && <ArrowRight size={18} />}
+          </button>
+          {checkout && (
+            <small className="simulator-note">
+              Демо-код появится здесь, без СМС.
+            </small>
+          )}
         </>
       ) : (
         <>
-          <b>Код в симуляторе · {ch.demo}</b>
+          {checkout ? (
+            <div className="demo-code row">
+              <div>
+                <small>Код в симуляторе</small>
+                <strong>{ch.demo}</strong>
+              </div>
+              <button
+                type="button"
+                className="plain"
+                disabled={a.busy || code === ch.demo}
+                onClick={() => {
+                  setCode(ch.demo);
+                  a.clearError();
+                }}
+              >
+                {code === ch.demo ? "Вставлено" : "Вставить"}
+              </button>
+            </div>
+          ) : (
+            <b>Код в симуляторе · {ch.demo}</b>
+          )}
           <Field
-            label="Код из СМС"
+            label={checkout ? "Код подтверждения" : "Код из СМС"}
             inputMode="numeric"
+            autoComplete="one-time-code"
+            required
+            maxLength={6}
             autoFocus
             value={code}
-            on={setCode}
+            on={(value: string) => {
+              setCode(value);
+              if (checkout && a.error) a.clearError();
+            }}
           />
-          <Field
-            label="PIN сотрудника · изначально 2718"
-            type="password"
-            inputMode="numeric"
-            value={pin}
-            on={setPin}
-          />
-          <button disabled={a.busy}>Войти</button>
-          <button
-            type="button"
-            className="plain"
-            onClick={() => setCh(undefined)}
-          >
-            Изменить номер
+          {(showPin || knownStaff) && (
+            <Field
+              label="PIN сотрудника · изначально 2718"
+              type="password"
+              inputMode="numeric"
+              value={pin}
+              on={setPin}
+            />
+          )}
+          <button disabled={a.busy}>
+            {checkout ? "Войти и продолжить" : "Войти"}
           </button>
+          {checkout &&
+            !showPin &&
+            !knownStaff &&
+            code === ch.demo &&
+            a.error.includes("PIN") && (
+              <button
+                type="button"
+                className="plain"
+                onClick={() => setShowPin(true)}
+              >
+                Ввести PIN сотрудника
+              </button>
+            )}
+          {!checkout && (
+            <button type="button" className="plain" onClick={changePhone}>
+              Изменить номер
+            </button>
+          )}
         </>
       )}
-      {a.feedback}
+      {checkout && ch && a.error.includes("PIN") && code !== ch.demo ? (
+        <Feedback error="Неверный код. Проверьте цифры и попробуйте ещё раз." />
+      ) : (
+        a.feedback
+      )}
     </form>
   );
 }

@@ -25,7 +25,7 @@ import {
   BriefcaseBusiness,
   Check,
 } from "lucide-react";
-import { Baggage, Sheet, TripDetails } from "./TripDetails";
+import { Baggage, Sheet, TripDetails, CheckoutTrip } from "./TripDetails";
 import { PassengerDriver } from "./DriverCard";
 import { type Data, db } from "./net";
 import {
@@ -871,29 +871,13 @@ function Booking({ items }: { items: Data[] }) {
 
       {stage === "checkout" && chosen.length > 0 && (
         <div className="stack checkout">
-          <div className="panel stack checkout-trip">
-            <div className="row">
-              <h2>
-                <TripName t={t} />
-              </h2>
-              {hold && (
-                <b className="hold-time">
-                  {seconds
-                    ? Math.floor(seconds / 60) +
-                      ":" +
-                      String(seconds % 60).padStart(2, "0")
-                    : "Срок истёк"}
-                </b>
-              )}
-            </div>
-            <small>
-              {day}, {time(start, t.delay)} · {start.address}
-            </small>
-            <div className="row">
-              <b>№ {chosen.map((s) => s.seat).join(", ")}</b>
-              <strong>{rub(hold?.total ?? total)}</strong>
-            </div>
-          </div>
+          <CheckoutTrip
+            trip={t}
+            seats={chosen}
+            total={hold?.total ?? total}
+            bags={bags}
+            seconds={hold ? seconds : undefined}
+          />
           {!hold ? (
             <>
               {!a.busy && conflict}
@@ -906,12 +890,7 @@ function Booking({ items }: { items: Data[] }) {
               {a.busy ? null : invalid || t.error ? (
                 <button onClick={back}>Вернуться к выбору мест</button>
               ) : !u.id ? (
-                <>
-                  <small>
-                    После входа закрепим выбранные места за вами на 5 минут.
-                  </small>
-                  <Login />
-                </>
+                <Login checkout />
               ) : (
                 !pending && (
                   <>
@@ -932,25 +911,11 @@ function Booking({ items }: { items: Data[] }) {
               {people.map((p, i) => (
                 <section className="stack panel" key={p.seat}>
                   <h3>Место № {p.seat}</h3>
-                  <Field
-                    label="Кто едет"
-                    value={p.token || (p.self ? "me" : "other")}
-                    options={[
-                      ["me", "Я"],
-                      ["other", "Другой пассажир или ребёнок"],
-                      ...(grants.data?.grants || [])
-                        .filter((g: Data) => g.ready)
-                        .map((g: Data) => [
-                          g.token,
-                          "Приглашённый · " + g.token.slice(-4),
-                        ]),
-                    ]}
-                    on={(v: string) =>
-                      person(i, {
-                        self: v === "me",
-                        token: v.length > 10 ? v : "",
-                        ...(v === "me" ? u.profile : {}),
-                      })
+                  <TravellerChoice
+                    passenger={p}
+                    invites={grants.data?.grants || []}
+                    onChange={(next) =>
+                      P(people.map((old, j) => (i === j ? next : old)))
                     }
                   />
                   {!p.token && (
@@ -1026,6 +991,59 @@ function Booking({ items }: { items: Data[] }) {
     </div>
   );
 }
+function TravellerChoice({
+  passenger,
+  invites,
+  onChange,
+}: {
+  passenger: Data;
+  invites: Data[];
+  onChange: (next: Data) => void;
+}) {
+  const user = useContext(Session);
+  // Only the active passenger's data goes into the order.
+  const drafts = useRef<{ me?: Data; other?: Data }>({});
+  const current = passenger.token || (passenger.self ? "me" : "other");
+  const choices = [
+    ["me", "Я"],
+    ["other", "Другой пассажир"],
+    ...invites
+      .filter((g) => g.ready)
+      .map((g) => [g.token, "По приглашению · " + g.token.slice(-4)]),
+  ];
+  function choose(value: string) {
+    if (!passenger.token)
+      drafts.current[passenger.self ? "me" : "other"] = passenger;
+    const seat = passenger.seat;
+    if (value === "me")
+      onChange(
+        drafts.current.me ?? { ...blank, ...user.profile, seat, self: true },
+      );
+    else if (value === "other")
+      onChange(drafts.current.other ?? { ...blank, seat, self: false });
+    else onChange({ seat, token: value, self: false });
+  }
+  return (
+    <fieldset className="traveller-choice">
+      <legend>Кто едет</legend>
+      <div>
+        {choices.map(([value, label]) => (
+          <label key={value}>
+            <input
+              type="radio"
+              name={"traveller-" + passenger.seat}
+              value={value}
+              checked={value === current}
+              onChange={() => choose(value)}
+            />
+            {label}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
 const states: Data = {
   hold: "Удержание",
   waiting: "Проверяем бронь",

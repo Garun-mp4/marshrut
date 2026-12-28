@@ -118,6 +118,24 @@ for (const engine of [chromium, webkit, firefox]) {
     await button("Продолжить").click();
     await p.getByRole("heading", { name: "Оформление" }).waitFor();
     await p.getByLabel("Телефон", { exact: true }).waitFor();
+    assert.equal(await p.locator(".checkout select").count(), 0);
+    assert.equal(await p.locator(".booking-login input").count(), 1);
+    assert.equal(
+      (await p.locator(".checkout-price strong").innerText()).replace(
+        /\D/g,
+        "",
+      ),
+      "3350",
+    );
+    const seats = p.locator(".checkout-seats");
+    await seats.getByText(/7, 8/).waitFor();
+    await seats.getByText(/Багаж × 2/).waitFor();
+    assert.equal(
+      new URL(
+        await p.locator(".checkout-stop").getAttribute("href"),
+      ).searchParams.get("text"),
+      trip.stops[trip.a].coords,
+    );
     assert.equal(
       await p.locator(".cabin, .trip-info, .booking-dock").count(),
       0,
