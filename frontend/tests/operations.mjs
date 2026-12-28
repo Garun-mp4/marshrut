@@ -1,3 +1,4 @@
+import { acceptDecision } from "./decide.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 
@@ -38,6 +39,7 @@ try {
   await p.getByLabel("Место 10, ряд 3", { exact: true }).waitFor();
   for (let i = 0; i < 4; i++) await click(p, "Далее");
   await click(p, "Сохранить версию");
+  await acceptDecision(p);
   await p.getByText(/Версия № .* сохранена/).waitFor();
   await p.getByRole("button", { name: "Расписание", exact: true }).click();
   const day = new Date(
@@ -57,6 +59,7 @@ try {
     .getByRole("combobox", { name: "Водитель" })
     .selectOption({ label: "Артём" });
   await click(p, "Опубликовать в демо");
+  await acceptDecision(p);
   await p.getByText("Сохранено").waitFor();
   console.log("edited third row and published");
   const q = await login(3, "company/1", 1440);
@@ -68,6 +71,7 @@ try {
     .getByText(/Забронировать ·/)
     .first()
     .click();
+  await acceptDecision(q);
   await q.locator(".person").first().waitFor({ state: "attached" });
   const trip = await q.locator(".driver h2+small").first().innerText();
   const r = await b.newPage({ viewport: { width: 360, height: 800 } });
@@ -105,6 +109,12 @@ try {
   await guest.getByText("Я получил разрешение", { exact: false }).click();
   assert.equal(await guest.locator(".checkout-summary .row").count(), 3);
   await click(guest, "Забронировать");
+  await guest.locator(".review-person").last().waitFor();
+  assert.equal(await guest.locator(".review-person").count(), 2);
+  await guest.locator(".review-person button").first().click();
+  await guest.getByText("Пассажир 1 из 2").waitFor();
+  await click(guest, "Забронировать");
+  await acceptDecision(guest, "Подтвердить бронь");
   await guest.getByText("Бронь подтверждена", { exact: true }).waitFor();
   const orderPath =
     base + "/api/v1/orders/" + new URL(guest.url()).pathname.split("/").at(-1);
@@ -123,8 +133,9 @@ try {
     list.people.filter((s) => s.seat !== 10).reduce((a, s) => a + s.fare, 0),
     group.total,
   );
-  guest.once("dialog", (d) => d.accept());
+
   await guest.getByText("Отменить", { exact: true }).last().click();
+  await acceptDecision(guest);
   await guest.getByText("Отменено", { exact: true }).first().waitFor();
   assert.equal(
     (await guest.request.get(orderPath).then((r) => r.json())).total,
@@ -140,15 +151,17 @@ try {
   await q.getByText(group.people[0].code, { exact: false }).first().waitFor();
   await q.getByLabel("Задержка, мин").fill("40");
   await click(q, "Сообщить пассажирам");
+  await acceptDecision(q);
   await q.getByText("Сохранено").first().waitFor();
   const denied = await q.request.get(base + "/api/v1/company?id=2");
   assert.equal(denied.status(), 403);
   console.log("delay and foreign carrier denial OK");
   const owner = await login(4, "company/1", 820);
   await click(owner, "Подписка");
-  owner.once("dialog", (d) => d.accept());
+
   await owner.getByLabel("Одновременно на линии").fill("5");
   await owner.getByText(/Согласен · счёт/).click();
+  await acceptDecision(owner);
   await owner
     .getByText(/Ожидает/)
     .first()
@@ -156,6 +169,7 @@ try {
   const admin = await login(5, "admin", 1280);
   await click(admin, "Подписка");
   await click(admin, "Платёж получен");
+  await acceptDecision(admin);
   await admin
     .getByText(/Оплачен/)
     .first()

@@ -1,3 +1,4 @@
+import { useDecision } from "./Decision";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
@@ -90,6 +91,7 @@ export function Driver({
   );
 }
 export function Manifest({ id, dispatch = false }: any) {
+  const decide = useDecision();
   const client = useQueryClient();
   const shared = useData(dispatch ? "trips/" + id + "/manifest" : "");
   const [copy, M] = useState<Data>(),
@@ -158,9 +160,13 @@ export function Manifest({ id, dispatch = false }: any) {
         className="plain"
         onClick={async () => {
           if (
-            confirm(
-              "После сверки с диспетчером убрать первое отклонённое действие с устройства?",
-            )
+            await decide({
+              title: "Убрать отклонённое действие?",
+              message:
+                "Проверьте результат с диспетчером. Первая отклонённая отметка будет удалена с устройства.",
+              accept: "Убрать",
+              danger: true,
+            })
           ) {
             await discardConflict(id, rejected);
             await reload();
@@ -189,6 +195,72 @@ export function Manifest({ id, dispatch = false }: any) {
     url = location.origin + "/app/trip/" + id;
   async function mark(kind: string, p?: Data, extra: Data = {}) {
     if (!m || busy) return;
+    const finalStop = i === m.stops.length - 1;
+    const phone = kind === "phone";
+    const [title, accept] = (
+      {
+        ready: ["Список пассажиров сверен?", "Подтвердить"],
+        arrive: [
+          st.phase === "ready" ? "Начать посадку?" : "Отметить прибытие?",
+          "Подтвердить",
+        ],
+        close: ["Закрыть посадку?", "Закрыть посадку"],
+        depart: finalStop
+          ? ["Завершить рейс?", "Завершить рейс"]
+          : ["Подтвердить выезд?", "Выехал"],
+        board: ["Пассажир сел в автобус?", "Подтвердить"],
+        paid: ["Оплата получена?", "Подтвердить оплату"],
+        exit: ["Пассажир вышел?", "Подтвердить"],
+        bag: ["Багаж выдан?", "Подтвердить"],
+        absent: ["Отметить неявку?", "Отметить неявку"],
+        ticket: ["Выдать учебный билет?", "Выдать билет"],
+        undo: ["Отменить отметку?", "Отменить отметку"],
+        dispute: ["Передать диспетчеру?", "Передать"],
+        phone: navigator.onLine
+          ? ["Оформить бронь по звонку?", "Забронировать"]
+          : ["Сохранить черновик?", "Сохранить"],
+      } as Record<string, string[]>
+    )[kind];
+    const seat = p?.seat ?? extra.items?.[0]?.seat;
+    const from = phone ? extra.a : p?.a,
+      to = phone ? extra.b : p?.b;
+    const route =
+      from != null
+        ? m.stops[from].city + " → " + m.stops[to].city
+        : s.city + " · " + s.address;
+    const details = [
+      [route, seat && "Место № " + seat].filter(Boolean).join(" · "),
+      p?.code && "Бронь " + p.code,
+      kind === "paid" && "К оплате · " + rub(p!.fare),
+      phone && extra.name + " · " + extra.phone,
+      phone && "Чемоданы · " + extra.items[0].bags + " · " + rub(extra.total),
+      kind === "undo" &&
+        (
+          {
+            paid: "Оплата",
+            board: "Посадка",
+            exit: "Выход",
+            bag: "Выдача багажа",
+          } as Data
+        )[extra.field],
+      extra.reason,
+      !navigator.onLine &&
+        "Действие сохранится на устройстве до синхронизации.",
+    ]
+      .filter(Boolean)
+      .join("\n");
+    if (
+      !(await decide({
+        title,
+        accept,
+        message: "Рейс № " + id + " · " + time(s, st.delay) + " · " + s.city,
+        detail: details,
+        danger:
+          ["absent", "undo", "close"].includes(kind) ||
+          (kind === "depart" && finalStop),
+      }))
+    )
+      return;
     B(true);
     E("");
     N("");
@@ -327,8 +399,10 @@ export function Manifest({ id, dispatch = false }: any) {
                       </button>
                     ),
                 )}
-                {p.source === "phone" && !p.board && online && (
+                {p.source === "phone" && !p.board && !p.returning && online && (
                   <CommandButton
+                    seat={p.seat}
+                    ticket={!!p.ticket}
                     path="cancel"
                     body={{
                       trip: id,
@@ -357,6 +431,7 @@ export function Manifest({ id, dispatch = false }: any) {
                   p.b < m!.stops.length - 1 && <Extend m={m} p={p} />}
                 {p.returning && dispatch && (
                   <CommandButton
+                    seat={p.seat}
                     path="return-ticket"
                     body={{
                       trip: id,
@@ -373,6 +448,7 @@ export function Manifest({ id, dispatch = false }: any) {
         )}
         {dispatch && p.status === "block" && (
           <CommandButton
+            seat={p.seat}
             path="unblock"
             body={{ trip: id, rev: m!.rev, seatId: p.id }}
           >
@@ -567,7 +643,6 @@ function Extend({ m, p }: any) {
       <button
         disabled={!price}
         onClick={() =>
-          confirm("Пассажир согласен на доплату?") &&
           a.run("extend", {
             trip: m.id,
             seatId: p.id,
@@ -584,16 +659,19 @@ function Extend({ m, p }: any) {
     </div>
   );
 }
-export function CommandButton({ path, body, children }: any) {
-  const a = useAction();
+export function CommandButton({ path, body, children, seat, ticket }: any) {
+  const a = useAction({
+    seat,
+    ticket,
+    label: typeof children === "string" ? children : undefined,
+  });
   return (
     <>
       <button
         disabled={a.busy}
         className="soft"
         onClick={() => {
-          if (path !== "cancel" || confirm("Отменить бронь?"))
-            a.run(path, body);
+          a.run(path, body);
         }}
       >
         {children}

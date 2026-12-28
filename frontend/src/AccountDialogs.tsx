@@ -224,9 +224,11 @@ function PhoneInput({
 
 export function PhoneChange({ close, saved }: DialogProps) {
   const u = useContext(Session),
-    a = useAction();
-  const [number, set] = useState("");
+    [number, set] = useState("");
   const phone = digits(number);
+  const a = useAction({
+    label: phoneLabel(u.phone) + " → " + phoneLabel(phone),
+  });
   const [sending, send] = useState(false);
   const [error, fail] = useState("");
   const [codes, challenge] = useState<Data>();

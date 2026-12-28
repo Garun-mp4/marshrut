@@ -166,17 +166,22 @@ export function PassengerForm({
   setPeople,
   invites,
   busy,
-  onBook,
+  review,
   children,
 }: {
   people: Data[];
   setPeople: (people: Data[]) => void;
   invites: Data[];
   busy: boolean;
-  onBook: () => void;
+  review: (
+    edit: (index?: number) => void,
+    close: () => void,
+    valid: boolean,
+  ) => ReactNode;
   children: ReactNode;
 }) {
   const { profile } = useContext(Session);
+  const [checking, check] = useState(false);
   const [index, select] = useState(0);
   const [attempted, setAttempted] = useState(false);
   const [touched, touch] = useState<string[]>([]);
@@ -240,7 +245,7 @@ export function PassengerForm({
   }
   const jump = useRef<"error" | "person" | null>(null);
   function open(i: number) {
-    if (i === index) return;
+    if (i === index && !checking) return;
     jump.current = "person";
     select(i);
     setAttempted(false);
@@ -259,113 +264,124 @@ export function PassengerForm({
     });
   });
   return (
-    <form
-      className="stack passenger-form"
-      ref={form}
-      noValidate
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (busy) return;
-        if (!ready[index]) {
-          jump.current = "error";
-          setAttempted(true);
-          touch([]);
-        } else if (next >= 0) open(next);
-        else onBook();
-      }}
-    >
-      <section className="panel person-panel">
-        <div className="row person-head">
-          <h2 tabIndex={-1} ref={heading}>
-            <UserRound size={20} />
-            {isGroup
-              ? "Пассажир " + (index + 1) + " из " + people.length
-              : "Пассажир"}
-          </h2>
-          {!p.token && <ExamplePerson update={update} />}
-        </div>
-        {isGroup && (
-          <div
-            className="person-seats"
-            role="group"
-            aria-label="Пассажиры по местам"
-          >
-            {people.map((person, i) => (
-              <button
-                type="button"
-                key={person.seat}
-                aria-label={
-                  "Место " +
-                  person.seat +
-                  (ready[i] ? ", заполнено" : ", заполнить")
-                }
-                aria-pressed={i === index}
-                onClick={() => open(i)}
-              >
-                № {person.seat}
-                {ready[i] && <Check size={16} />}
-              </button>
-            ))}
+    <>
+      <form
+        className="stack passenger-form"
+        ref={form}
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (busy || checking) return;
+          if (!ready[index]) {
+            jump.current = "error";
+            setAttempted(true);
+            touch([]);
+          } else if (next >= 0) open(next);
+          else check(true);
+        }}
+      >
+        <section className="panel person-panel">
+          <div className="row person-head">
+            <h2 tabIndex={-1} ref={heading}>
+              <UserRound size={20} />
+              {isGroup
+                ? "Пассажир " + (index + 1) + " из " + people.length
+                : "Пассажир"}
+            </h2>
+            {!p.token && <ExamplePerson update={update} />}
           </div>
+          {isGroup && (
+            <div
+              className="person-seats"
+              role="group"
+              aria-label="Пассажиры по местам"
+            >
+              {people.map((person, i) => (
+                <button
+                  type="button"
+                  key={person.seat}
+                  aria-label={
+                    "Место " +
+                    person.seat +
+                    (ready[i] ? ", заполнено" : ", заполнить")
+                  }
+                  aria-pressed={i === index}
+                  onClick={() => open(i)}
+                >
+                  № {person.seat}
+                  {ready[i] && <Check size={16} />}
+                </button>
+              ))}
+            </div>
+          )}
+          {(choices.length > 1 || p.token) && (
+            <Switch
+              label="Кто едет"
+              value={role}
+              options={choices}
+              change={choose}
+            />
+          )}
+          {problems[index].token ? (
+            <small
+              tabIndex={-1}
+              aria-invalid="true"
+              role="alert"
+              id="error-token"
+            >
+              {problems[index].token}
+            </small>
+          ) : p.token ? (
+            <p className="note">Данные попутчика получены по приглашению.</p>
+          ) : (
+            <>
+              <PersonFields p={p} update={update} error={error} touch={touch} />
+              <label className="tick">
+                <input
+                  type="checkbox"
+                  checked={!!(p.self ? p.save : p.consent)}
+                  aria-invalid={!!error("consent")}
+                  aria-describedby={
+                    error("consent") ? "error-consent" : undefined
+                  }
+                  onChange={(e) =>
+                    update({ [p.self ? "save" : "consent"]: e.target.checked })
+                  }
+                />
+                {p.self
+                  ? "Сохранить мои данные в профиле"
+                  : "Я получил разрешение или представляю ребёнка"}
+              </label>
+              {error("consent") && (
+                <small id="error-consent">{error("consent")}</small>
+              )}
+            </>
+          )}
+          {next >= 0 && (
+            <button type="submit" className="person-next" disabled={busy}>
+              Далее · место № {people[next].seat}
+              <ArrowRight size={17} />
+            </button>
+          )}
+        </section>
+        <section className="panel stack checkout-summary">
+          {children}
+          {next < 0 && (
+            <button type="submit" disabled={busy}>
+              Забронировать
+            </button>
+          )}
+        </section>
+      </form>
+      {checking &&
+        review(
+          (i = index) => {
+            open(i);
+            check(false);
+          },
+          () => check(false),
+          ready.every(Boolean) && !busy,
         )}
-        {(choices.length > 1 || p.token) && (
-          <Switch
-            label="Кто едет"
-            value={role}
-            options={choices}
-            change={choose}
-          />
-        )}
-        {problems[index].token ? (
-          <small
-            tabIndex={-1}
-            aria-invalid="true"
-            role="alert"
-            id="error-token"
-          >
-            {problems[index].token}
-          </small>
-        ) : p.token ? (
-          <p className="note">Данные попутчика получены по приглашению.</p>
-        ) : (
-          <>
-            <PersonFields p={p} update={update} error={error} touch={touch} />
-            <label className="tick">
-              <input
-                type="checkbox"
-                checked={!!(p.self ? p.save : p.consent)}
-                aria-invalid={!!error("consent")}
-                aria-describedby={
-                  error("consent") ? "error-consent" : undefined
-                }
-                onChange={(e) =>
-                  update({ [p.self ? "save" : "consent"]: e.target.checked })
-                }
-              />
-              {p.self
-                ? "Сохранить мои данные в профиле"
-                : "Я получил разрешение или представляю ребёнка"}
-            </label>
-            {error("consent") && (
-              <small id="error-consent">{error("consent")}</small>
-            )}
-          </>
-        )}
-        {next >= 0 && (
-          <button type="submit" className="person-next" disabled={busy}>
-            Далее · место № {people[next].seat}
-            <ArrowRight size={17} />
-          </button>
-        )}
-      </section>
-      <section className="panel stack checkout-summary">
-        {children}
-        {next < 0 && (
-          <button type="submit" disabled={busy}>
-            Забронировать
-          </button>
-        )}
-      </section>
-    </form>
+    </>
   );
 }

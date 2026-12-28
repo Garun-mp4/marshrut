@@ -7,7 +7,7 @@ import {
   useAction,
   Identity,
   blank,
-  logout,
+  useLogout,
 } from "./ui";
 import { type Data } from "./net";
 import { ProfileHome } from "./ProfileHome";
@@ -15,6 +15,7 @@ export function Account({ mode }: { mode: string }) {
   return mode === "profile" ? <ProfileHome /> : <Membership mode={mode} />;
 }
 function Membership({ mode }: { mode: string }) {
+  const logout = useLogout();
   const u = useContext(Session),
     a = useAction(),
     [p, P] = useState({ ...blank, ...u.profile }),

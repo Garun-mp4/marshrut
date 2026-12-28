@@ -1,3 +1,4 @@
+import { useDecision } from "./Decision";
 import { useContext, useState, useImperativeHandle } from "react";
 import { useParams } from "react-router-dom";
 import { Garage } from "./Garage";
@@ -260,12 +261,16 @@ function Control({ t, d }: any) {
           className="plain"
           onClick={() => {
             const quota = prompt("Номера через запятую", t.bus.quota.join(","));
-            if (quota)
-              run("quota", {
-                quota: quota.split(",").map(Number),
-                units: Number(prompt("Объём", t.bus.units)),
-                mass: Number(prompt("Граммы", t.bus.mass)),
-              });
+            if (!quota) return;
+            const units = prompt("Объём", t.bus.units);
+            if (units === null) return;
+            const mass = prompt("Граммы", t.bus.mass);
+            if (mass === null) return;
+            run("quota", {
+              quota: quota.split(",").map(Number),
+              units: Number(units),
+              mass: Number(mass),
+            });
           }}
         >
           Квота мест и багажа
@@ -293,23 +298,22 @@ function Control({ t, d }: any) {
             const index = x.index,
               s = t.stops[index],
               address = prompt("Новый адрес", s.address);
-            if (address)
-              run("point", {
-                index,
-                address,
-                coords: prompt("Координаты", s.coords) || s.coords,
-                landmark: prompt("Ориентир", s.landmark) || s.landmark,
-              });
+            if (!address) return;
+            const coords = prompt("Координаты", s.coords);
+            if (coords === null) return;
+            const landmark = prompt("Ориентир", s.landmark);
+            if (landmark === null) return;
+            run("point", {
+              index,
+              address,
+              coords: coords || s.coords,
+              landmark: landmark || s.landmark,
+            });
           }}
         >
           Изменить точку
         </button>
-        <button
-          className="plain"
-          onClick={() =>
-            confirm("Снять пустой рейс № " + t.id + "?") && run("withdraw")
-          }
-        >
+        <button className="plain" onClick={() => run("withdraw")}>
           Снять пустой рейс
         </button>
       </div>
@@ -321,6 +325,7 @@ const drivers = (d: Data) =>
     .filter((m: Data) => m.role === "driver")
     .map((m: Data) => [m.user_id, m.user__name]);
 export function Schedule({ d, c, user, vehicle, backRef }: any) {
+  const decide = useDecision();
   const [stage, G] = useState(0);
   const go = (v: number) => {
     G(v);
@@ -451,7 +456,13 @@ export function Schedule({ d, c, user, vehicle, backRef }: any) {
                 {i >= 2 && (
                   <button
                     className="plain"
-                    onClick={() =>
+                    onClick={async () =>
+                      (await decide({
+                        title: "Убрать остановку?",
+                        message: "Дополнительные тарифы будут сброшены.",
+                        accept: "Убрать",
+                        danger: true,
+                      })) &&
                       change({
                         stops: s.stops.filter((_: any, j: number) => i !== j),
                         fares: { "0-1": s.fares["0-1"] || 0 },
@@ -913,9 +924,7 @@ function Manage({ name, d, c, platform, owner }: any) {
               </div>
               <button
                 className="plain"
-                onClick={() =>
-                  confirm("Отозвать доступ?") && op("revoke", { id: x.id })
-                }
+                onClick={() => op("revoke", { id: x.id })}
               >
                 Отозвать
               </button>
@@ -932,12 +941,16 @@ function Manage({ name, d, c, platform, owner }: any) {
           {platform ? (
             <>
               <button
-                onClick={() =>
+                onClick={() => {
+                  const price = prompt("Цена за слот, ₽");
+                  if (!price) return;
+                  const days = prompt("Дни пробы");
+                  if (!days) return;
                   op("plan", {
-                    price: Number(prompt("Цена за слот, ₽")) * 100,
-                    days: Number(prompt("Дни пробы")),
-                  })
-                }
+                    price: Number(price) * 100,
+                    days: Number(days),
+                  });
+                }}
               >
                 Новая версия тарифа
               </button>
@@ -956,10 +969,7 @@ function Manage({ name, d, c, platform, owner }: any) {
                 on={S}
               />
               <button
-                onClick={() =>
-                  confirm("Выставить учебный счёт?") &&
-                  op("invoice", { slots, total: slots * d.price })
-                }
+                onClick={() => op("invoice", { slots, total: slots * d.price })}
               >
                 Согласен · счёт на {rub(slots * d.price)}
               </button>
@@ -1051,17 +1061,27 @@ function Manage({ name, d, c, platform, owner }: any) {
               <p>{x.detail.resolution}</p>
             ) : platform ||
               !["Отказ в посадке", "Жалоба на отзыв"].includes(x.kind) ? (
-              <button
-                onClick={() =>
-                  reason("resolve", x.id, {
-                    confirmed:
-                      x.kind === "Отказ в посадке" &&
-                      confirm("Подтвердить отказ?"),
-                  })
-                }
-              >
-                Зафиксировать решение
-              </button>
+              x.kind === "Отказ в посадке" ? (
+                <div className="actions">
+                  <button
+                    onClick={() => reason("resolve", x.id, { confirmed: true })}
+                  >
+                    Отказ подтверждён
+                  </button>
+                  <button
+                    className="soft"
+                    onClick={() =>
+                      reason("resolve", x.id, { confirmed: false })
+                    }
+                  >
+                    Отказ не подтверждён
+                  </button>
+                </div>
+              ) : (
+                <button onClick={() => reason("resolve", x.id)}>
+                  Зафиксировать решение
+                </button>
+              )
             ) : (
               <p>На проверке платформы</p>
             )}

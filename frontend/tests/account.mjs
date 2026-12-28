@@ -1,3 +1,4 @@
+import { acceptDecision } from "./decide.mjs";
 // Synthetic accounts only. Both reads and writes stay inside Playwright.
 import { chromium, webkit, firefox } from "playwright";
 import assert from "node:assert/strict";
@@ -127,6 +128,18 @@ for (const engine of [chromium, webkit, firefox]) {
       await p.getByText("Укажите фамилию и имя").waitFor();
       await button("Заполнить пример").click();
       await button("Сохранить").click();
+      const question = p.getByRole("dialog", {
+        name: "Сохранить данные пассажира?",
+      });
+      await question.getByRole("button", { name: "Назад" }).click();
+      await question.waitFor({ state: "detached" });
+      assert(!user.profile?.number);
+      assert.equal(
+        await p.getByLabel(/Фамилия/).inputValue(),
+        "Руслан Примеров",
+      );
+      await button("Сохранить").click();
+      await acceptDecision(p);
       await p.getByText("Данные пассажира сохранены").waitFor();
       assert.equal(user.profile.number, "DEMO-000");
       assert(
@@ -144,6 +157,7 @@ for (const engine of [chromium, webkit, firefox]) {
       assert(await toggle.isChecked());
       await toggle.uncheck();
       await button("Сохранить").click();
+      await acceptDecision(p);
       await p.getByText("Включено 1 из 3").waitFor();
       assert.equal(user.profile.number, "DEMO-000");
       await button(/^Данные пассажира/).click();
@@ -163,6 +177,7 @@ for (const engine of [chromium, webkit, firefox]) {
     await button(/^Попутчики/).click();
     await p.getByLabel("Телефон взрослого").fill("+7 000 000-00-01");
     await button("Создать одноразовую ссылку").click();
+    await acceptDecision(p);
     assert.equal(
       await p.getByLabel("Ссылка для приглашения").inputValue(),
       base + "/app/invite#demo-test",
@@ -174,6 +189,7 @@ for (const engine of [chromium, webkit, firefox]) {
     await p.getByLabel(/^Код для прежнего/).fill("123456");
     await p.getByLabel(/^Код для \+7/).fill("123456");
     await button("Подтвердить смену").click();
+    await acceptDecision(p);
     await button(/Изменить номер .*00-03/).waitFor();
     orders = [];
     personal.cases = [
@@ -202,6 +218,7 @@ for (const engine of [chromium, webkit, firefox]) {
     await button("Обжаловать").click();
     await p.getByLabel("Основание пересмотра").fill("Проверка");
     await button("Отправить").click();
+    await acceptDecision(p);
     await p.getByText("На рассмотрении", { exact: true }).waitFor();
     await close();
     user.admin = false;

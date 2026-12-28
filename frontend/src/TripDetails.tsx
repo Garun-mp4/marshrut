@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import {
   ArrowUpRight,
   Armchair,
@@ -12,7 +12,6 @@ import {
   Plus,
   Star,
   UserRound,
-  X,
 } from "lucide-react";
 import { type Data } from "./net";
 import { DriverCard, jpeg, driverScore, formatScore } from "./DriverCard";
@@ -29,51 +28,8 @@ import {
 import { yearsLabel } from "./profileTools";
 import "./trip.css";
 
-export function Sheet({
-  title,
-  close,
-  children,
-  footer,
-}: {
-  title: string;
-  close: () => void;
-  children: ReactNode;
-  footer?: ReactNode;
-}) {
-  const ref = useRef<HTMLDialogElement>(null);
-  const outside = useRef(false);
-  useLayoutEffect(() => {
-    const el = ref.current!;
-    el.showModal();
-    return () => el.close();
-  }, []);
-  return (
-    <dialog
-      ref={ref}
-      className="trip-sheet"
-      aria-labelledby="sheet-title"
-      onCancel={close}
-      onPointerDown={(e) => {
-        outside.current = e.target === e.currentTarget;
-      }}
-      onClick={(e) => {
-        if (outside.current && e.target === e.currentTarget) close();
-      }}
-    >
-      <div className="sheet-layout">
-        <header className="row">
-          <h2 id="sheet-title">{title}</h2>
-          <button className="sheet-close" aria-label="Закрыть" onClick={close}>
-            <X size={21} />
-          </button>
-        </header>
-        <div className="sheet-content stack">{children}</div>
-        {footer && <footer className="row">{footer}</footer>}
-      </div>
-    </dialog>
-  );
-}
-
+import { Sheet } from "./Sheet";
+export { Sheet };
 export function TripDetails({
   t,
   children,

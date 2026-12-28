@@ -39,7 +39,7 @@ import {
   useData,
   useAction,
   Wait,
-  logout,
+  useLogout,
   stamp,
 } from "./ui";
 import { PhoneChange } from "./AccountDialogs";
@@ -192,7 +192,6 @@ function Security({ c }: { c: number }) {
         className="soft"
         disabled={a.busy || q.data.sessions.length < 2}
         onClick={() =>
-          confirm("Завершить все сеансы, кроме текущего?") &&
           a.run(
             "work",
             { carrier: c, op: "close-sessions" },
@@ -452,6 +451,7 @@ export function Workspace() {
     { section = "trips" } = useParams(),
     [params] = useSearchParams(),
     nav = useNavigate();
+  const logout = useLogout();
   const location = useLocation();
   const panelBack = useRef<(() => void) | null>(null);
   const scheduleBack = useRef<(() => void) | null>(null);

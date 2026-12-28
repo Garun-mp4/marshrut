@@ -1,0 +1,54 @@
+import { expect, it } from "vitest";
+import { decisionFor } from "./decisions";
+
+it("различает возврат к схеме, ручное снятие удержания, отмену и возврат билета", () => {
+  const path = "orders/67b8d04f-cb2a-44ee-8168-f5f8696ec5af/cancel";
+  expect(
+    decisionFor(path, { holdOnly: true }, { autoRelease: true }),
+  ).toBeNull();
+  expect(decisionFor(path, { holdOnly: true }, { hold: true })?.accept).toBe(
+    "Снять удержание",
+  );
+  expect(
+    decisionFor("cancel", { reason: "Отмена по звонку" }, { ticket: true })
+      ?.accept,
+  ).toBe("Запросить возврат");
+  expect(decisionFor(path, { reason: "Отмена" })?.accept).toBe(
+    "Отменить бронь",
+  );
+  expect(decisionFor(path, {}, { ticket: true, seat: 2 })).toMatchObject({
+    accept: "Запросить возврат",
+    detail: "Место № 2",
+    danger: true,
+  });
+});
+
+it("показывает выбранное решение диспетчеру и администратору", () => {
+  const path = "admin/resolve";
+  expect(decisionFor(path, { confirmed: true })?.detail).toBe(
+    "Отказ в посадке подтверждён",
+  );
+  expect(decisionFor(path, { confirmed: false })?.detail).toBe(
+    "Отказ в посадке не подтверждён",
+  );
+  expect(decisionFor(path, { reason: "Исправлено" })?.detail).toBe(
+    "Исправлено",
+  );
+  expect(decisionFor("company/editor", { id: 5, editor: false })).toMatchObject(
+    { danger: true, accept: "Ограничить" },
+  );
+});
+
+it("запрашивает подтверждение даже для новой операции", () => {
+  expect(decisionFor("company/new", {})?.accept).toBe("Подтвердить");
+  expect(decisionFor("complaint", { seatId: 1 })?.input).toBeTruthy();
+  expect(decisionFor("orders/19/attendance", {}, { seat: 3 })?.detail).toBe(
+    "Место № 3",
+  );
+});
+
+it("не дублирует проверку заказа и не прерывает авторизацию или удержание", () => {
+  for (const path of ["auth/challenges", "auth/verify", "holds", "orders"]) {
+    expect(decisionFor(path, {})).toBeNull();
+  }
+});

@@ -1,3 +1,4 @@
+import { acceptDecision } from "./decide.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
@@ -138,6 +139,14 @@ try {
       r.url().endsWith("/orders") && r.request().method() === "POST" && r.ok(),
   );
   await click(p, "Забронировать");
+  const reviewSheet = p.getByRole("dialog", { name: "Всё верно?" });
+  await reviewSheet.getByText("Руслан Примеров").waitFor();
+  await reviewSheet.getByText(/DEMO-000/).waitFor();
+  assert(!(await reviewSheet.locator(".decision-accept").isDisabled()));
+  await reviewSheet.getByText("К правкам").click();
+  assert.equal(await p.getByLabel(/Фамилия/).inputValue(), "Руслан Примеров");
+  await click(p, "Забронировать");
+  await acceptDecision(p, "Подтвердить бронь");
   const confirmation = await (await booked).json();
   const ticketPath = "/app/orders/" + confirmation.id;
   await p.getByText("Бронь подтверждена", { exact: true }).waitFor();
@@ -217,14 +226,17 @@ try {
   };
   let offline = await reopen();
   await click(offline, "На посадке");
+  await acceptDecision(offline);
   await offline.getByText("Закрыть посадку").waitFor();
   const person = (p) => p.locator(".person").filter({ hasText: code }).first();
   await person(offline).getByText("Сел", { exact: true }).click();
+  await acceptDecision(offline);
   await offline
     .getByText(/Не отправлено 2/)
     .first()
     .waitFor();
   await person(offline).getByText("Принять оплату", { exact: true }).click();
+  await acceptDecision(offline);
   await offline
     .getByText(/Не отправлено 3/)
     .first()
@@ -237,6 +249,15 @@ try {
     .waitFor();
   await shot(offline, "offline");
   // Deliver the payment to Django, then lose the HTTP response and retry.
+  // Let the session refresh arrive while a driver decision is open.
+  let resumeSession;
+  const session = new Promise((resolve) => {
+    resumeSession = resolve;
+  });
+  await ctx.route("**/api/v1/me", async (route) => {
+    await session;
+    await route.continue();
+  });
   let lost = false;
   await ctx.route("**/api/v1/sync", async (route) => {
     if (!lost && route.request().postDataJSON().kind === "paid") {
@@ -282,21 +303,37 @@ try {
   assert.equal(order.people[0].code, code);
   assert.equal(order.total, 160000);
   await click(offline, "Закрыть посадку");
+  await offline.locator(".decision-accept").waitFor();
+  resumeSession();
+  await offline
+    .locator('a[href="/app/driver/cab/profile"], a[href="/app/profile"]')
+    .filter({ hasText: "Артём" })
+    .first()
+    .waitFor({ state: "attached" });
+  await acceptDecision(offline);
   for (let i = 0; i < receipt.people.length - 1; i++) {
     await click(offline, "Неявка");
+    await acceptDecision(offline);
   }
   await click(offline, "Выехал");
+  await acceptDecision(offline);
   await click(offline, "Прибыл");
+  await acceptDecision(offline);
   await person(offline).getByText("Вышел", { exact: true }).click();
+  await acceptDecision(offline);
   await person(offline).getByText("Багаж выдан", { exact: true }).click();
+  await acceptDecision(offline);
   await click(offline, "Закрыть посадку");
+  await acceptDecision(offline);
   await click(offline, "Завершить рейс");
+  await acceptDecision(offline);
   await offline
     .getByText(/Завершён ·/)
     .first()
     .waitFor();
   await p.reload();
   await p.getByLabel("Уехали на своём месте?").selectOption("same");
+  await acceptDecision(p);
   await p
     .getByText("Уехали на своём месте?", { exact: false })
     .waitFor({ state: "detached" });
@@ -305,6 +342,7 @@ try {
     .getByLabel("Отзыв", { exact: true })
     .fill("Тестовая поездка с багажом");
   await click(p, "Отправить отзыв");
+  await acceptDecision(p);
   await p.getByText("Спасибо за отзыв").waitFor();
   await p.locator(".ticket-tools h1 a").click();
   await p.getByRole("link", { name: /^История/ }).click();
@@ -327,6 +365,7 @@ try {
     .first();
   owner.once("dialog", (dialog) => dialog.accept("Спасибо за поездку"));
   await review.getByRole("button", { name: "Ответить" }).click();
+  await acceptDecision(owner);
   await review.getByText("Спасибо за поездку").waitFor();
   await click(admin, "Отзывы");
   admin.setDefaultTimeout(12000);
@@ -336,6 +375,7 @@ try {
     .first();
   admin.once("dialog", (dialog) => dialog.accept("Проверено"));
   await moderation.getByRole("button", { name: "Опубликовать" }).click();
+  await acceptDecision(admin);
   await moderation.getByText(/Одобрен/).waitFor();
   const stats = (
     await (await owner.request.get(base + "/api/v1/company?id=1")).json()
@@ -366,9 +406,11 @@ try {
     .first()
     .waitFor();
   await click(p, "Забронировать");
+  await acceptDecision(p, "Подтвердить бронь");
   await p.getByText("Бронь подтверждена", { exact: true }).waitFor();
-  p.once("dialog", (d) => d.accept());
+
   await p.getByText("Отменить", { exact: true }).last().click();
+  await acceptDecision(p, "Отменить бронь");
   await p.getByText("Отменено", { exact: true }).first().waitFor();
   assert.equal(await p.getByText("Отменить", { exact: true }).count(), 1);
   console.log("group partial cancellation OK");

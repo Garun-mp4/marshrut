@@ -1,3 +1,4 @@
+import { BookingReview, luggage } from "./BookingReview";
 import {
   useContext,
   useState,
@@ -368,10 +369,7 @@ function Reviews({ t }: any) {
           <p>{r.reply}</p>
           <button
             className="plain"
-            onClick={() => {
-              const text = prompt("Что произошло?");
-              if (text) a.run("complaint", { review: r.id, text });
-            }}
+            onClick={() => a.run("complaint", { review: r.id })}
           >
             Пожаловаться
           </button>
@@ -405,7 +403,7 @@ function Booking({ items }: { items: Data[] }) {
   const nav = useNavigate();
   const u = useContext(Session);
   const a = useAction(),
-    release = useAction();
+    release = useAction({ autoRelease: true });
   const stage =
     state?.booking === "checkout"
       ? "checkout"
@@ -543,7 +541,7 @@ function Booking({ items }: { items: Data[] }) {
         linked: params.get("linked"),
       },
       (x) => {
-        H(x);
+        H({ ...x, prices: chosen.map(fare) });
         P(initialisePeople(chosen, people, u.profile));
         T(Math.max(0, Math.floor((Date.parse(x.expires) - Date.now()) / 1000)));
         scrollTo(0, 0);
@@ -822,23 +820,47 @@ function Booking({ items }: { items: Data[] }) {
               )}
             </>
           ) : !seconds ? (
-            <button onClick={back}>Проверить места заново</button>
+            <>
+              <p role="alert" className="alert">
+                Время удержания истекло. Проверьте доступность мест.
+              </p>
+              <button onClick={back}>Проверить места заново</button>
+            </>
           ) : (
             <PassengerForm
               people={people}
               setPeople={P}
               invites={grants.data?.grants || []}
               busy={a.busy}
-              onBook={() =>
-                a.run(
-                  "orders",
-                  { trip: t.id, order: hold.id, people },
-                  (x) => nav("/app/orders/" + x.id, { replace: true }),
-                  "",
-                )
-              }
+              review={(edit, close, valid) => (
+                <BookingReview
+                  trip={t}
+                  people={people}
+                  chosen={chosen}
+                  prices={hold.prices}
+                  total={hold.total}
+                  seconds={seconds}
+                  edit={edit}
+                  close={close}
+                  valid={valid}
+                  confirm={() => {
+                    if (!valid || a.busy) return;
+                    close();
+                    if (Date.parse(hold.expires) <= Date.now()) {
+                      T(0);
+                      return;
+                    }
+                    a.run(
+                      "orders",
+                      { trip: t.id, order: hold.id, people },
+                      (x) => nav("/app/orders/" + x.id, { replace: true }),
+                      "",
+                    );
+                  }}
+                />
+              )}
             >
-              <h2>Проверьте заказ</h2>
+              <h2>Стоимость поездки</h2>
               {chosen.map((s, i) => (
                 <div className="row" key={s.seat}>
                   <div>
@@ -848,17 +870,9 @@ function Booking({ items }: { items: Data[] }) {
                         ? "Попутчик по приглашению"
                         : people[i].name || "Пассажир"}
                     </b>
-                    <small>
-                      {[
-                        s.hand && "Ручная кладь",
-                        s.bags > 0 && "до 10 кг × " + s.bags,
-                        s.large > 0 && "до 20 кг × " + s.large,
-                      ]
-                        .filter(Boolean)
-                        .join(" · ") || "Без багажа"}
-                    </small>
+                    <small>{luggage(s)}</small>
                   </div>
-                  <b>{rub(fare(s))}</b>
+                  <b>{rub(hold.prices[i])}</b>
                 </div>
               ))}
               <div className="row">
@@ -916,7 +930,7 @@ export function Orders() {
   );
 }
 function Card({ o, cachedAt }: { o: Data; cachedAt?: number }) {
-  const a = useAction(),
+  const a = useAction({ hold: o.status === "hold" }),
     t = { ...o.trip, a: o.a, b: o.b };
   return (
     <div className="ticket-page">
@@ -972,6 +986,7 @@ function Card({ o, cachedAt }: { o: Data; cachedAt?: number }) {
                 a.run("orders/" + o.id + "/cancel", {
                   seatId: o.people[0].id,
                   reason: "Отмена",
+                  holdOnly: true,
                 })
               }
             >
@@ -985,7 +1000,19 @@ function Card({ o, cachedAt }: { o: Data; cachedAt?: number }) {
   );
 }
 function Participant({ o, p }: any) {
-  const a = useAction(),
+  const start = o.trip.stops[o.a];
+  const a = useAction({
+      seat: p.seat,
+      ticket: !!p.ticket,
+      trip:
+        start.city +
+        " → " +
+        o.trip.stops[o.b].city +
+        " · " +
+        localDate(start, o.trip.delay) +
+        ", " +
+        time(start, o.trip.delay),
+    }),
     [score, S] = useState(5),
     [ratings, R] = useState([0, 0, 0, 0, 0, 0]),
     [text, T] = useState("");
@@ -1003,7 +1030,6 @@ function Participant({ o, p }: any) {
           <button
             className="plain"
             onClick={() =>
-              confirm("Отменить место № " + p.seat + "?") &&
               run("cancel", { reason: "Пассажир отменил поездку" })
             }
           >
@@ -1127,10 +1153,7 @@ function Participant({ o, p }: any) {
       {o.code && !p.exit && !p.cancelled && (
         <button
           className="plain"
-          onClick={() => {
-            const text = prompt("Опишите ситуацию");
-            if (text) a.run("complaint", { seatId: p.id, text });
-          }}
+          onClick={() => a.run("complaint", { seatId: p.id })}
         >
           Меня не посадили
         </button>

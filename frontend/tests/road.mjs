@@ -1,3 +1,4 @@
+import { acceptDecision } from "./decide.mjs";
 // On a disposable demo, park a real driver tab offline at the second stop.
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
@@ -80,9 +81,13 @@ try {
   await d.locator(".person").first().waitFor();
   await d.evaluate(() => navigator.serviceWorker.ready);
   await click(d, "На посадке");
+  await acceptDecision(d);
   await click(d, "Сел");
+  await acceptDecision(d);
   await click(d, "Закрыть посадку");
+  await acceptDecision(d);
   await click(d, "Выехал");
+  await acceptDecision(d);
   await d.getByText("Прибыл", { exact: true }).waitFor();
   assert.equal((await manifest()).state.phase, "road");
   await d.context().setOffline(true);
@@ -109,6 +114,7 @@ try {
   const snap = await manifest();
   assert.deepEqual(snap.state.waiting, [late.id]);
   await click(d, "Прибыл");
+  await acceptDecision(d);
   await d
     .getByText(/Не отправлено 1/)
     .first()
@@ -205,6 +211,7 @@ try {
       ),
     );
   await click(dispatch, "Проверить перенос");
+  await acceptDecision(dispatch);
   await dispatch.getByText(/Не хватает кресел или багажника/).waitFor();
   await dispatch.getByText(/№ 7 → 7 · Ждём ответа/).waitFor();
   await dispatch.getByText(/№ 3 → 3 · Согласовано/).waitFor();
@@ -215,8 +222,10 @@ try {
   );
   await p.getByText(/Компакт.*ряд 3 .*последний/).waitFor();
   await click(p, "Отказаться");
+  await acceptDecision(p);
   await dispatch.getByText(/№ 7 → 7 · Отказ/).waitFor();
   await click(dispatch, "Отменить проект");
+  await acceptDecision(dispatch);
   await dispatch
     .getByText("Отменить проект", { exact: true })
     .waitFor({ state: "detached" });

@@ -1,3 +1,5 @@
+import { useDecision } from "./Decision";
+import { decisionFor, type ActionContext } from "./decisions";
 import {
   createContext,
   useContext,
@@ -38,7 +40,8 @@ export function useData(key: string, interval = 0) {
     ? { ...q, data: undefined }
     : q;
 }
-export function useAction() {
+export function useAction(context?: ActionContext) {
+  const decide = useDecision();
   const [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [notice, setNotice] = useState("");
@@ -53,6 +56,15 @@ export function useAction() {
   ) {
     if (pending.current) return;
     pending.current = true;
+    const question = decisionFor(path, data, context);
+    if (question) {
+      const answer = await decide(question);
+      if (!answer) {
+        pending.current = false;
+        return;
+      }
+      if (question.input) data = { ...data, text: answer };
+    }
     setBusy(true);
     setError("");
     setNotice("");
@@ -716,8 +728,14 @@ export function Login({ checkout = false }: { checkout?: boolean }) {
     </form>
   );
 }
-export function Gate({ children }: any) {
-  return useContext(Session).id ? children : <Login />;
+export function Gate({
+  children,
+  cached = false,
+}: {
+  children: ReactNode;
+  cached?: boolean;
+}) {
+  return useContext(Session).id || cached ? children : <Login />;
 }
 export function Identity({ p, set }: any) {
   const fields: Data = {
@@ -766,18 +784,30 @@ export function Identity({ p, set }: any) {
   );
 }
 export const blank = { type: "Паспорт", country: "Россия", gender: "Мужской" };
-export async function logout() {
-  const store = await db;
-  if (
-    (await store.getAll("local")).some((x) => x.pending?.length) &&
-    !confirm(
-      "Остались неотправленные отметки. Выйти? Они останутся до повторного входа этого водителя.",
+export function useLogout() {
+  const decide = useDecision();
+  return async function logout() {
+    const store = await db;
+    const pending = (await store.getAll("local")).some(
+      (x) => x.pending?.length,
+    );
+    if (
+      !(await decide({
+        title: "Выйти из профиля?",
+        message: "Для повторного входа понадобится код из СМС.",
+        detail: pending
+          ? "На устройстве есть неотправленные отметки. Они останутся до повторного входа этого водителя."
+          : undefined,
+        accept: "Выйти",
+        cancel: "Остаться",
+        danger: true,
+      }))
     )
-  )
-    return;
-  await api("auth/logout", {});
-  localStorage.mrAccount = "";
-  await purgeCopies("");
-  sessionStorage.clear();
-  location.assign("/app");
+      return;
+    await api("auth/logout", {});
+    localStorage.mrAccount = "";
+    await purgeCopies("");
+    sessionStorage.clear();
+    location.assign("/app");
+  };
 }

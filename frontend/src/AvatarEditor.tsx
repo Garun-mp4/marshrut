@@ -1,3 +1,4 @@
+import { useDecision } from "./Decision";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { Camera, Plus, Minus, RotateCw, Undo2, Upload } from "lucide-react";
 import { api } from "./net";
@@ -29,6 +30,7 @@ type Props = {
   uploading: (v: boolean) => void;
 };
 export function AvatarEditor({ image, on, carrier, uploading }: Props) {
+  const decide = useDecision();
   const input = useRef<HTMLInputElement>(null),
     modal = useRef<HTMLDialogElement>(null),
     canvas = useRef<HTMLCanvasElement>(null);
@@ -195,7 +197,21 @@ export function AvatarEditor({ image, on, carrier, uploading }: Props) {
           <button className="plain" onClick={() => input.current?.click()}>
             Заменить
           </button>
-          <button className="plain" onClick={() => on("", "")}>
+          <button
+            className="plain"
+            onClick={async () => {
+              if (
+                await decide({
+                  title: "Убрать фото?",
+                  message:
+                    "После сохранения профиля пассажиры перестанут видеть фотографию.",
+                  accept: "Убрать фото",
+                  danger: true,
+                })
+              )
+                on("", "");
+            }}
+          >
             Удалить
           </button>
         </div>

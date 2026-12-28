@@ -1,3 +1,4 @@
+import { acceptDecision } from "./decide.mjs";
 // Run after npm run build. All API responses are local fixtures.
 import { chromium, webkit } from "playwright";
 import { preview } from "vite";
@@ -244,13 +245,13 @@ async function check(browser, width) {
   await vehicle.waitFor();
   await shot("booking");
   for (const accept of [false, true]) {
-    const prompt = p.waitForEvent("dialog");
-    const start = vehicle.click();
-    const dialog = await prompt;
-    assert.match(dialog.message(), /черновик/);
-    if (accept) await dialog.accept();
-    else await dialog.dismiss();
-    await start;
+    await vehicle.click();
+    await p
+      .getByRole("dialog")
+      .getByText(/заменит черновик/)
+      .waitFor();
+    if (accept) await acceptDecision(p, "Открыть");
+    else await click("Остаться");
     if (!accept) await vehicle.waitFor();
   }
   await click("Изменить резерв");

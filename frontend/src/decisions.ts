@@ -1,0 +1,546 @@
+import type { Data } from "./net";
+import { phoneLabel } from "./profileTools";
+
+export type Decision = {
+  title: string;
+  message: string;
+  detail?: string;
+  accept: string;
+  cancel?: string;
+  danger?: boolean;
+  input?: string;
+};
+export type ActionContext = {
+  seat?: number;
+  trip?: string;
+  ticket?: boolean;
+  hold?: boolean;
+  autoRelease?: boolean;
+  label?: string;
+};
+const amount = (n: number) => (n / 100).toLocaleString("ru") + " ₽";
+const roles: Record<string, string> = {
+  owner: "Владелец",
+  dispatch: "Диспетчер",
+  driver: "Водитель",
+};
+const modes: Record<string, string> = {
+  ok: "Приём",
+  lost: "Потеря ответа",
+  reject: "Отказ",
+  delay: "Задержка",
+  duplicate: "Повтор квитанции",
+};
+
+// All user-initiated writes through useAction go through this list. Unknown
+// operations still require a decision. Technical requests and existing review
+// screens are the only exceptions.
+export function decisionFor(
+  path: string,
+  d: Data,
+  context: ActionContext = {},
+): Decision | null {
+  if (
+    path === "auth/challenges" ||
+    path === "auth/verify" ||
+    path === "holds" ||
+    path === "orders"
+  )
+    return null;
+  if (path === "profile" && d.identity === null) return null;
+  if (context.autoRelease && d.holdOnly && /^orders\/[^/]+\/cancel$/.test(path))
+    return null;
+  const op = path.split("/").at(-1)!;
+  const seat = context.seat ?? d.items?.[0]?.seat ?? d.seat;
+  const label = [
+    context.trip || (d.trip ? "Рейс № " + d.trip : ""),
+    seat ? "Место № " + seat : "",
+    context.label,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const ask = (
+    title: string,
+    accept: string,
+    message: string,
+    danger = false,
+    detail?: string,
+  ): Decision => ({
+    title,
+    accept,
+    message,
+    danger,
+    detail: [label, detail].filter(Boolean).join("\n"),
+  });
+  const record = d.id ? "№ " + d.id : "";
+  switch (op) {
+    case "attendance":
+      return ask(
+        "Подтвердить поездку?",
+        "Да, поеду",
+        "Водитель увидит, что вы планируете ехать.",
+      );
+    case "cancel":
+      if (context.ticket)
+        return {
+          ...ask(
+            "Запросить возврат?",
+            "Запросить возврат",
+            "Отмену билета должен подтвердить перевозчик. До решения билет будет ожидать возврата.",
+            true,
+          ),
+          cancel: "Оставить билет",
+        };
+      if (context.hold)
+        return ask(
+          "Снять удержание?",
+          "Снять удержание",
+          "Все места этой брони снова станут доступны для выбора.",
+          true,
+        );
+      return {
+        ...ask(
+          "Отменить бронь?",
+          "Отменить бронь",
+          "Выбранное место освободится. Чтобы поехать, придётся забронировать его заново.",
+          true,
+        ),
+        cancel: "Оставить бронь",
+      };
+    case "complaint":
+      return {
+        ...ask(
+          d.review ? "Пожаловаться на отзыв?" : "Вам отказали в посадке?",
+          "Отправить обращение",
+          "Передадим описание на проверку. Ответ появится в разделе «Мои обращения».",
+        ),
+        input: "Опишите ситуацию",
+      };
+    case "survey":
+      return ask(
+        "Отправить ответ?",
+        "Отправить",
+        "После отправки изменить ответ о посадке будет нельзя.",
+        false,
+        (
+          {
+            same: "Ехал на своём месте",
+            agreed: "Пересел добровольно",
+            forced: "Пересадили без согласия",
+          } as Data
+        )[d.value],
+      );
+    case "decision":
+      return d.accept
+        ? ask(
+            "Согласиться на замену?",
+            "Согласиться",
+            "Перевозчик получит согласие на новое место № " + d.new + ".",
+          )
+        : ask(
+            "Отказаться от замены?",
+            "Отказаться",
+            "Прежняя бронь сохранится. Перевозчик получит ваш отказ.",
+            true,
+          );
+    case "reviews":
+      return ask(
+        "Отправить отзыв?",
+        "Отправить отзыв",
+        "Проверьте оценку и текст перед отправкой.",
+        false,
+        ["Оценка · " + d.score + " из 5", d.text].filter(Boolean).join("\n"),
+      );
+    case "traveler-link":
+    case "companion":
+      return ask(
+        "Создать приглашение?",
+        "Создать ссылку",
+        op === "companion"
+          ? "По ссылке попутчик сможет заполнить свои данные в течение суток."
+          : "По ссылке попутчик получит доступ к своей поездке.",
+        false,
+        phoneLabel(d.phone),
+      );
+    case "profile":
+      return d.identity
+        ? ask(
+            "Сохранить данные пассажира?",
+            "Сохранить",
+            "Эти данные будут подставляться при оформлении билетов.",
+            false,
+            d.identity.name,
+          )
+        : ask(
+            "Сохранить уведомления?",
+            "Сохранить",
+            "Новые настройки будут действовать для ваших поездок.",
+          );
+    case "change":
+      return ask(
+        "Сменить номер входа?",
+        "Сменить номер",
+        "На остальных устройствах придётся войти заново.",
+        false,
+        context.label ? undefined : "Проверьте новый номер перед сменой.",
+      );
+    case "appeal":
+      return ask(
+        "Отправить на пересмотр?",
+        "Отправить",
+        "Обращение " + record + " снова поступит на рассмотрение.",
+        false,
+        d.text,
+      );
+    case "apply":
+      return ask(
+        "Отправить заявку?",
+        "Отправить",
+        "Сведения о компании и маршруте поступят на проверку.",
+        false,
+        d.name + "\n" + d.details,
+      );
+    case "accept":
+      return ask(
+        "Принять приглашение?",
+        "Принять",
+        "Приглашение будет использовано для текущего аккаунта.",
+        false,
+        d.identity?.name,
+      );
+    case "work":
+      if (d.op === "pin")
+        return ask(
+          "Сменить PIN?",
+          "Сменить PIN",
+          "Остальные сеансы этого аккаунта завершатся.",
+        );
+      if (d.op === "close-sessions")
+        return ask(
+          "Завершить другие сеансы?",
+          "Завершить",
+          "На остальных устройствах придётся войти заново.",
+          true,
+        );
+      if ("showPhone" in d)
+        return ask(
+          "Обновить профиль водителя?",
+          "Сохранить",
+          "Проверьте, какие контакты будут доступны всем посетителям страницы рейса.",
+          false,
+          [
+            d.name,
+            d.showPhone ? "Телефон виден" : "Телефон скрыт",
+            d.showTelegram ? "Telegram · @" + d.telegram : "Telegram скрыт",
+          ]
+            .filter(Boolean)
+            .join("\n"),
+        );
+      return ask(
+        "Сохранить настройки?",
+        "Сохранить",
+        d.name
+          ? "Данные публичного профиля водителя обновятся."
+          : "Настройки событий рейсов изменятся.",
+      );
+    case "vehicle":
+      return ask(
+        "Сохранить версию автобуса?",
+        "Сохранить",
+        "Эту версию можно будет назначать на выезды.",
+        false,
+        d.spec.name,
+      );
+    case "publish":
+    case "revise":
+      return ask(
+        op === "publish" ? "Опубликовать рейсы?" : "Обновить шаблон?",
+        op === "publish" ? "Опубликовать" : "Обновить",
+        "Проверьте даты, маршрут и тарифы в расписании.",
+        false,
+        [d.spec.from, d.spec.to].filter(Boolean).join(" — "),
+      );
+    case "pause":
+      return ask(
+        "Изменить расписание?",
+        "Подтвердить",
+        "Изменится статус шаблона " + record + ".",
+      );
+    case "blocks":
+      return ask(
+        "Закрыть место на 30 минут?",
+        "Закрыть место",
+        "Пассажиры временно не смогут его забронировать.",
+        true,
+        d.reason,
+      );
+    case "unblock":
+      return ask(
+        "Снять блокировку?",
+        "Разблокировать",
+        "Место снова станет доступно для бронирования.",
+      );
+    case "return-ticket":
+      return ask(
+        "Подтвердить возврат?",
+        "Оформить возврат",
+        "Билет будет возвращён, а место освободится.",
+        true,
+      );
+    case "extend":
+      return ask(
+        "Продлить поездку?",
+        "Продлить",
+        "Убедитесь, что пассажир согласен на доплату " + amount(d.price) + ".",
+      );
+    case "contact":
+      return ask(
+        "Открыть контакт пассажира?",
+        "Показать",
+        "Запрос контакта для сверки будет зарегистрирован.",
+      );
+    case "delay":
+      return ask(
+        "Сообщить о задержке?",
+        "Сообщить",
+        d.minutes
+          ? "Время рейса сдвинется на " +
+              d.minutes +
+              " мин. Пассажиры получат уведомление."
+          : "Задержка будет снята. Пассажиры получат уведомление.",
+      );
+    case "assign":
+      return ask(
+        "Передать смену?",
+        "Передать",
+        "Рейс будет назначен другому водителю.",
+        false,
+        "Водитель № " + d.driver + "\n" + d.reason,
+      );
+    case "replacement":
+      return d.apply
+        ? ask(
+            "Перенести пассажиров?",
+            "Перенести",
+            "Замена автобуса и согласованные места вступят в силу.",
+          )
+        : d.abort
+          ? ask(
+              "Отменить проект замены?",
+              "Отменить проект",
+              "Текущие назначения мест сохранятся.",
+              true,
+            )
+          : ask(
+              "Начать замену автобуса?",
+              "Начать проверку",
+              "Будет создан проект замены с проверкой мест и багажа.",
+              false,
+              "Автобус № " + d.vehicle,
+            );
+    case "manual-decision":
+      return ask(
+        d.accept ? "Записать согласие?" : "Записать отказ?",
+        "Записать",
+        "Решение пассажира по замене будет сохранено.",
+        false,
+        d.reason,
+      );
+    case "resume":
+      return ask(
+        "Открыть продажи?",
+        "Открыть продажи",
+        "Бронирование мест снова станет доступно.",
+        false,
+        d.reason,
+      );
+    case "flags": {
+      const key = ["pause", "offlineSales", "integrationPause"].find(
+        (k) => k in d,
+      )!;
+      const flag = (
+        {
+          pause: "Пауза продаж",
+          offlineSales: "Закрыть в пути",
+          integrationPause: "Пауза интеграций",
+        } as Data
+      )[key];
+      return ask(
+        "Изменить ограничения?",
+        "Применить",
+        flag + " · " + (d[key] ? "включить" : "выключить"),
+      );
+    }
+    case "quota":
+      return ask(
+        "Изменить квоту?",
+        "Применить",
+        "Места · " +
+          d.quota.join(", ") +
+          "\nБагаж · " +
+          d.units +
+          " ед., " +
+          d.mass +
+          " г",
+      );
+    case "extra":
+      return ask(
+        "Учесть груз?",
+        "Учесть",
+        "На всём маршруте будет занято " + d.units + " ед. багажа.",
+      );
+    case "point":
+      return ask(
+        "Изменить остановку?",
+        "Изменить",
+        "Проверьте новые данные остановки.",
+        false,
+        [d.address, d.coords, d.landmark].filter(Boolean).join("\n"),
+      );
+    case "withdraw":
+      return ask(
+        "Снять рейс?",
+        "Снять рейс",
+        "Рейс больше не будет доступен пассажирам.",
+        true,
+      );
+    case "inspect":
+      return ask(
+        "Открыть заявку?",
+        "Открыть",
+        "Запрос сведений о компании " + record + " будет зарегистрирован.",
+        false,
+        d.reason,
+      );
+    case "carrier":
+      return ask(
+        "Изменить статус перевозчика?",
+        (
+          {
+            active: "Одобрить",
+            suspended: "Приостановить",
+            rejected: "Отклонить",
+          } as Data
+        )[d.state],
+        "Решение по компании " + record + " вступит в силу.",
+        d.state !== "active",
+        d.reason,
+      );
+    case "stop":
+      return ask(
+        "Добавить остановку?",
+        "Добавить",
+        "Новая точка появится в справочнике.",
+        false,
+        d.city + " · " + d.address,
+      );
+    case "invite":
+      return ask(
+        "Пригласить сотрудника?",
+        "Создать ссылку",
+        "После принятия приглашения сотрудник получит указанные права.",
+        false,
+        [
+          phoneLabel(d.phone || ""),
+          roles[d.role],
+          d.editor && "Управление парком и расписанием",
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      );
+    case "editor":
+      return ask(
+        "Изменить права сотрудника?",
+        d.editor ? "Разрешить" : "Ограничить",
+        "Сотрудник " +
+          record +
+          (d.editor ? " сможет" : " больше не сможет") +
+          " менять парк и расписание.",
+        !d.editor,
+      );
+    case "revoke":
+      return ask(
+        "Отозвать доступ?",
+        "Отозвать",
+        "Сотрудник " + record + " потеряет доступ к этому кабинету.",
+        true,
+      );
+    case "plan":
+      return ask(
+        "Сохранить новый тариф?",
+        "Сохранить",
+        amount(d.price) +
+          " за слот в месяц. Пробный период — " +
+          d.days +
+          " дн.",
+      );
+    case "invoice":
+      return ask(
+        "Выставить учебный счёт?",
+        "Выставить счёт",
+        "Количество слотов · " + d.slots + "\nК оплате · " + amount(d.total),
+      );
+    case "pay":
+      return ask(
+        "Платёж получен?",
+        "Подтвердить платёж",
+        "Счёт " + record + " будет отмечен как оплаченный.",
+      );
+    case "settings":
+      return ask(
+        "Сохранить условия?",
+        "Сохранить",
+        d.sms || d.ticket
+          ? (d.sms ? "СМС" : "Билетная система") +
+              " · " +
+              modes[d.sms || d.ticket]
+          : "Контакты и способы оплаты будут обновлены.",
+      );
+    case "moderate":
+      return ask(
+        d.visible ? "Опубликовать отзыв?" : "Скрыть отзыв?",
+        d.visible ? "Опубликовать" : "Скрыть",
+        "Изменится видимость отзыва " + record + ".",
+        !d.visible,
+        d.reason,
+      );
+    case "reply":
+      return ask(
+        "Отправить ответ?",
+        "Ответить",
+        "Проверьте ответ на отзыв " + record + ".",
+        false,
+        d.text,
+      );
+    case "resolve":
+      return ask(
+        "Зафиксировать решение?",
+        "Зафиксировать",
+        "Обращение " + record + " будет закрыто.",
+        false,
+        [
+          "confirmed" in d &&
+            (d.confirmed
+              ? "Отказ в посадке подтверждён"
+              : "Отказ в посадке не подтверждён"),
+          d.reason,
+        ]
+          .filter(Boolean)
+          .join("\n"),
+      );
+    case "fallback":
+      return ask(
+        "Использовать резервный канал?",
+        "Передать",
+        "Операция " + record + " будет передана повторно.",
+        false,
+        d.reason,
+      );
+    default:
+      return ask(
+        "Подтвердить действие?",
+        "Подтвердить",
+        "Изменения будут сохранены.",
+      );
+  }
+}

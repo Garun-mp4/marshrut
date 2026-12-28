@@ -1,3 +1,4 @@
+import { useDecision } from "./Decision";
 import { useEffect, useRef, useState, useImperativeHandle } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -16,6 +17,7 @@ import { PhotoInput, jpeg } from "./DriverCard";
 import { layout, makes, templates, reconcile } from "./catalog";
 
 function Editor({ s, change }: any) {
+  const decide = useDecision();
   const [cell, C] = useState<number[]>([]),
     [history, H] = useState<Data[]>([]),
     [preview, P] = useState(false);
@@ -174,7 +176,18 @@ function Editor({ s, change }: any) {
                 <button
                   disabled={rows.length === 1}
                   className="plain"
-                  onClick={() => update(rows.filter((_, k) => k !== i))}
+                  onClick={async () => {
+                    if (
+                      await decide({
+                        title: "Удалить ряд № " + (i + 1) + "?",
+                        message:
+                          "Схема салона и номера мест будут пересчитаны.",
+                        accept: "Удалить ряд",
+                        danger: true,
+                      })
+                    )
+                      update(rows.filter((_, k) => k !== i));
+                  }}
                 >
                   Удалить ряд
                 </button>
@@ -282,6 +295,7 @@ export function Garage({
   const [draft, D] = useState<Data | null>(() =>
     driver ? JSON.parse(sessionStorage.getItem(draftKey) || "null") : null,
   );
+  const decide = useDecision();
   const action = useAction(),
     [path, setPath] = useState<number[]>([]),
     [dirty, setDirty] = useState(false),
@@ -325,13 +339,17 @@ export function Garage({
     if (driver) window.scrollTo(0, 0);
     else if (step >= 0) top.current?.scrollIntoView({ block: "start" });
   }, [step, driver]);
-  function open(v: Data) {
+  async function open(v: Data) {
     if (
       draft &&
       editable &&
-      !confirm(
-        "Открыть другую версию? При редактировании она заменит черновик.",
-      )
+      !(await decide({
+        title: "Открыть другую версию?",
+        message: "При редактировании она заменит черновик.",
+        detail: v.name,
+        accept: "Открыть",
+        cancel: "Остаться",
+      }))
     )
       return;
     const [model, plate] = v.name.split(" · ");
@@ -348,8 +366,18 @@ export function Garage({
     setDirty(false);
     setPath([editable && !v.plate && !plate ? 1 : start]);
   }
-  function pick(model: string, count: number) {
-    if (draft && !confirm("Выбрать модель и заменить черновик?")) return;
+  async function pick(model: string, count: number) {
+    if (
+      draft &&
+      !(await decide({
+        title: "Заменить черновик?",
+        message: "Вместо текущего черновика будет выбрана новая модель.",
+        detail: model,
+        accept: "Заменить",
+        danger: true,
+      }))
+    )
+      return;
     const rows = layout(count);
     S({
       model: model === "Своя модель" ? "" : model,
@@ -416,7 +444,21 @@ export function Garage({
               >
                 Продолжить настройку
               </button>
-              <button className="plain" onClick={clearDraft}>
+              <button
+                className="plain"
+                onClick={async () => {
+                  if (
+                    await decide({
+                      title: "Удалить черновик?",
+                      message: "Несохранённые настройки машины будут потеряны.",
+                      detail: draft.s.model,
+                      accept: "Удалить",
+                      danger: true,
+                    })
+                  )
+                    clearDraft();
+                }}
+              >
                 Удалить черновик
               </button>
             </div>
@@ -494,12 +536,18 @@ export function Garage({
             <button
               className="plain"
               disabled={uploading || action.busy}
-              onClick={() => {
+              onClick={async () => {
                 if (
                   step === 0 ||
                   !dirty ||
                   !editable ||
-                  confirm("Закрыть без сохранения?")
+                  (await decide({
+                    title: "Закрыть без сохранения?",
+                    message: "Изменения в настройках машины будут потеряны.",
+                    accept: "Закрыть",
+                    cancel: "Остаться",
+                    danger: true,
+                  }))
                 ) {
                   if (step > 0 && dirty) clearDraft();
                   setPath([]);

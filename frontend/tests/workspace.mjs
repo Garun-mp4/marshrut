@@ -1,3 +1,4 @@
+import { acceptDecision } from "./decide.mjs";
 // Run against a disposable, freshly seeded database only.
 import { chromium, webkit } from "playwright";
 import { preview } from "vite";
@@ -91,6 +92,7 @@ try {
   await p.locator(".portrait-view img").waitFor();
   await shot("preview");
   await click("Завершить");
+  await acceptDecision(p);
   await p.locator("h2").filter({ hasText: "Автопарк" }).waitFor();
   await shot("saved-profile");
   await click("Профиль");
@@ -129,6 +131,7 @@ try {
   await click("Наличные");
   await click("Далее");
   await click("Сохранить версию");
+  await acceptDecision(p);
   await p.getByText(/Назначить на выезд/).click();
   await shot("schedule");
   await click("К тарифам");
@@ -142,6 +145,7 @@ try {
     .slice(0, 10);
   await p.getByLabel("Дата", { exact: true }).fill(date);
   await click("Опубликовать в демо");
+  await acceptDecision(p);
   await p.getByText("Сохранено в учебном расписании").waitFor();
   const items = (
     await (
@@ -188,8 +192,10 @@ try {
   await p.goto(root + "/cab/garage");
   await p.getByText("Добавить автобус").click();
   await p.getByLabel("Марка").selectOption("Mercedes-Benz");
-  p.once("dialog", (dialog) => dialog.accept());
+
   await p.getByText("Sprinter длинный", { exact: false }).first().click();
+  if (await p.locator(".decision-accept").isVisible())
+    await acceptDecision(p, "Заменить");
   await p.getByLabel("Госномер").fill("К222ТТ");
   await click("Далее");
   await p.getByLabel("Место 1, ряд 1", { exact: true }).click();
@@ -207,11 +213,13 @@ try {
   await p.getByLabel(/Новый PIN/).fill("3624");
   await p.getByLabel(/Повторите PIN/).fill("3624");
   await click("Сменить PIN");
+  await acceptDecision(p, "Сменить PIN");
   await p.getByText("PIN изменён").waitFor();
   await p.getByLabel("Текущий PIN").fill("3624");
   await p.getByLabel(/Новый PIN/).fill("2718");
   await p.getByLabel(/Повторите PIN/).fill("2718");
   await click("Сменить PIN");
+  await acceptDecision(p, "Сменить PIN");
   await p.getByText("PIN изменён").waitFor();
   console.log("workspace OK");
 } catch (e) {

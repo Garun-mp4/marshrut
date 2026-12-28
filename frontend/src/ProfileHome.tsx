@@ -17,7 +17,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { type Data } from "./net";
-import { Session, logout, useData } from "./ui";
+import { Session, useLogout, useData } from "./ui";
 import { CurrentTrip } from "./CurrentTrip";
 import { driverScore, formatScore, jpeg } from "./DriverCard";
 import { phoneLabel, yearsLabel } from "./profileTools";
@@ -104,6 +104,7 @@ export function ProfileHome({
   children?: ReactNode;
 }) {
   const u = useContext(Session);
+  const logout = useLogout();
   const personal = useData(driver ? "" : "personal");
   const [panel, open] = useState<Panel>();
   const [notice, say] = useState("");

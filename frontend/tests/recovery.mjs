@@ -1,3 +1,4 @@
+import { acceptDecision } from "./decide.mjs";
 // Isolated demo only. A real SW and HTTP responses, no fixtures.
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
@@ -63,6 +64,7 @@ try {
   await other.close();
   await ctx.setOffline(true);
   await p.getByText("На посадке", { exact: true }).click();
+  await acceptDecision(p);
   await p
     .getByText(/Не отправлено 1/)
     .first()
@@ -71,6 +73,7 @@ try {
   p = await ctx.newPage();
   await p.goto(base + link);
   await p.getByText("Сел", { exact: true }).first().click();
+  await acceptDecision(p);
   await p
     .getByText(/Не отправлено 2/)
     .first()
@@ -82,6 +85,7 @@ try {
     .first()
     .waitFor();
   await tab.getByText("Принять оплату", { exact: true }).first().click();
+  await acceptDecision(tab);
   await tab
     .getByText(/Не отправлено 3/)
     .first()

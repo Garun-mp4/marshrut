@@ -1,3 +1,4 @@
+import { acceptDecision } from "./decide.mjs";
 // Owner and administrator sweep and a full 80-seat manifest, disposable API only.
 import assert from "node:assert/strict";
 import { webkit } from "playwright";
@@ -92,6 +93,7 @@ async function previousBookings(buyer) {
     .getByText(/Руслан Примеров/)
     .waitFor();
   await click(buyer, "Забронировать");
+  await acceptDecision(buyer);
   await buyer.getByText("Бронь подтверждена", { exact: true }).waitFor();
   console.log("Autofill complete");
   const oid = buyer.url().split("/").at(-1);
@@ -108,8 +110,9 @@ async function previousBookings(buyer) {
   });
   await buyer.reload();
   await buyer.getByText(/Билет перевозчика/).waitFor();
-  buyer.once("dialog", (x) => x.accept());
+
   await click(buyer, "Отменить");
+  await acceptDecision(buyer, "Запросить возврат");
   await buyer.getByText("Ожидает возврата").waitFor();
   assert((await manifest()).people.find((p) => p.id === seatId).returning);
   await post(dispatch, "return-ticket", {
@@ -130,6 +133,7 @@ try {
   await buyer.getByRole("button", { name: /^Данные пассажира/ }).click();
   await click(buyer, "Заполнить пример");
   await click(buyer, "Сохранить");
+  await acceptDecision(buyer);
   await buyer.getByText("Данные пассажира сохранены").waitFor();
   await buyer.reload();
   await buyer.getByRole("button", { name: /^Данные пассажира/ }).click();
@@ -150,14 +154,17 @@ try {
     .getByLabel("Сведения о перевозчике и маршруте")
     .fill("Северное направление");
   await click(buyer, "Отправить заявку");
+  await acceptDecision(buyer);
   await buyer.getByText("Заявка на проверке").waitFor();
   const admin = await sign(5, "admin");
   const record = admin.locator(".listitem").filter({ hasText: company });
   admin.once("dialog", (x) => x.accept("Проверка заявки"));
   await click(record, "Проверить");
+  await acceptDecision(admin);
   await admin.getByText("Северное направление", { exact: true }).waitFor();
   admin.once("dialog", (x) => x.accept("Учебная заявка"));
   await click(record, "Одобрить");
+  await acceptDecision(admin);
   await record.getByText(/Подтверждён/).waitFor();
   await buyer.reload();
   await buyer
@@ -166,6 +173,10 @@ try {
     .waitFor({ state: "attached" });
   await buyer.goto(base + "/app/profile");
   await click(buyer, "Выйти");
+  await click(buyer, "Остаться");
+  assert(await buyer.evaluate(() => localStorage.mrAccount));
+  await click(buyer, "Выйти");
+  await acceptDecision(buyer, "Выйти");
   await buyer.waitForURL(base + "/app");
   assert.equal(await buyer.evaluate(() => localStorage.mrAccount), "");
   const owner = await sign(4, "company/1");

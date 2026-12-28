@@ -1,0 +1,186 @@
+.decision-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  line-height: 1.45;
+  font-size: 16px;
+}
+.decision-body p {
+  white-space: pre-line;
+}
+.decision-details {
+  background: #f1f6fc;
+  color: #263e59;
+  font-size: 15px;
+  font-weight: 500;
+  padding: 14px 16px;
+  border-radius: 15px;
+}
+.decision-body textarea {
+  resize: vertical;
+  font: inherit;
+  font-size: 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 12px;
+}
+.decision-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 10px;
+  width: 100%;
+}
+.decision-actions button {
+  min-height: 48px;
+  padding: 10px 12px;
+  font-weight: 600;
+}
+.decision-accept.danger {
+  background: #bd3026;
+}
+.decision-accept.danger:hover {
+  background: #9f241c;
+}
+.trip-sheet:has(.review-footer) {
+  width: min(540px, 100% - 32px);
+}
+.review-route {
+  background: #edf5ff;
+  border-radius: 18px;
+  padding: 16px;
+}
+.review-route > div {
+  display: grid;
+  grid-template-columns: 60px 1fr;
+  gap: 10px;
+  position: relative;
+}
+.review-route > div:first-child {
+  padding-bottom: 15px;
+}
+.review-route > div b {
+  color: #005cbc;
+  font-size: 18px;
+}
+.review-route > div small {
+  margin-top: 3px;
+  line-height: 1.35;
+}
+.review-route > small {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid #d2e3f5;
+  font-size: 14px;
+}
+.review-person {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+}
+.review-person + .review-person {
+  border-top: 1px dashed var(--line);
+  padding-top: 12px;
+}
+.review-person .row > b,
+.review-person .plain,
+.review-bags span,
+.review-footer span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.review-person .row > b svg {
+  color: var(--blue);
+}
+.review-person .plain {
+  min-height: 44px;
+  font-size: 14px;
+  padding: 0;
+}
+.review-person small {
+  line-height: 1.35;
+}
+.review-bags {
+  font-size: 15px;
+  margin-top: 8px;
+}
+.review-bags span,
+.review-footer span {
+  color: var(--gray);
+  font-size: 14px;
+}
+.review-bags b {
+  white-space: nowrap;
+}
+.review-footer {
+  width: 100%;
+}
+.review-footer .row {
+  margin-bottom: 10px;
+}
+.review-footer strong {
+  font-size: 24px;
+  letter-spacing: -0.04em;
+}
+@media (max-width: 600px) {
+  .trip-sheet:has(.review-footer) {
+    width: 100%;
+  }
+  .trip-sheet:has(.decision-actions) .sheet-content {
+    gap: 12px;
+  }
+  .trip-sheet:has(.decision-actions) .sheet-layout header h2 {
+    font-size: 20px;
+  }
+  .review-person .row {
+    gap: 6px;
+  }
+  .review-person {
+    font-size: 16px;
+  }
+  .review-route {
+    padding: 13px;
+    font-size: 16px;
+  }
+  .review-route > div {
+    grid-template-columns: 53px 1fr;
+  }
+  .review-route small,
+  .review-person small {
+    font-size: 14px;
+  }
+  .decision-actions {
+    gap: 8px;
+  }
+  .decision-actions button {
+    font-size: 14px;
+    padding: 9px 8px;
+  }
+}
+@media (max-width: 359px) {
+  .sheet-layout > footer > .decision-actions {
+    grid-template-columns: 1fr;
+  }
+  .sheet-layout > footer > .decision-actions .decision-accept {
+    grid-row: 1;
+  }
+  .review-person .plain svg {
+    display: none;
+  }
+}
+@media (max-height: 640px) {
+  .trip-sheet:has(.review-footer) .sheet-content {
+    gap: 6px;
+    padding-block: 10px;
+  }
+  .review-route {
+    padding: 10px;
+  }
+  .review-route > div:first-child {
+    padding-bottom: 8px;
+  }
+  .review-route > small {
+    margin-top: 6px;
+    padding-top: 6px;
+  }
+}

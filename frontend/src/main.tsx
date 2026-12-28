@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -8,6 +8,7 @@ import { Driver } from "./Driver";
 import { Company } from "./Company";
 import { Search, Trip, Orders } from "./Passenger";
 import { Account } from "./Account";
+import { DecisionProvider } from "./Decision";
 import "./base.css";
 const Landing = lazy(() => import("./Landing"));
 const client = new QueryClient();
@@ -28,6 +29,16 @@ function App() {
   }, []);
   const offline =
     pathname.startsWith("/app/driver/") || pathname.startsWith("/app/orders");
+  // Keep an already displayed offline screen mounted while /me reconnects.
+  // Replacing its component would dismiss the user's open confirmation.
+  const cachedPage = useRef("");
+  const showCache =
+    offline &&
+    !q.data &&
+    (!navigator.onLine || q.isError || cachedPage.current === pathname);
+  useLayoutEffect(() => {
+    cachedPage.current = showCache ? pathname : "";
+  }, [pathname, showCache]);
   useEffect(() => {
     window.scrollTo(0, 0);
     if (
@@ -43,12 +54,7 @@ function App() {
         <Landing />
       </Suspense>
     );
-  if (
-    !q.data &&
-    (!offline || (navigator.onLine && !q.isError)) &&
-    pathname != "/app"
-  )
-    return <Wait q={q} />;
+  if (!q.data && !showCache && pathname != "/app") return <Wait q={q} />;
   return (
     <Session.Provider value={q.data || {}}>
       <Header />
@@ -82,25 +88,17 @@ function App() {
             <Route
               path="/app/orders/:id?"
               element={
-                !q.data ? (
+                <Gate cached={showCache}>
                   <Orders />
-                ) : (
-                  <Gate>
-                    <Orders />
-                  </Gate>
-                )
+                </Gate>
               }
             />
             <Route
               path="/app/driver/:id"
               element={
-                !q.data ? (
+                <Gate cached={showCache}>
                   <Driver />
-                ) : (
-                  <Gate>
-                    <Driver />
-                  </Gate>
-                )
+                </Gate>
               }
             />
             <Route
@@ -140,7 +138,9 @@ function App() {
 createRoot(document.getElementById("root")!).render(
   <QueryClientProvider client={client}>
     <BrowserRouter>
-      <App />
+      <DecisionProvider>
+        <App />
+      </DecisionProvider>
     </BrowserRouter>
   </QueryClientProvider>,
 );
