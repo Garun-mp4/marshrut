@@ -25,8 +25,11 @@ for (const engine of [chromium, webkit]) {
       const card = page.locator(".trip-link").first();
       await page.goto(search);
       await card.waitFor();
-      await page.getByText("Фильтры +").click();
+      const filters = page.getByRole("button", { name: /^Фильтры/ });
+      const before = await filters.boundingBox();
+      await filters.click();
       await page.getByLabel("Цена за место до").fill("5000");
+      await page.getByRole("button", { name: "Применить" }).click();
       await page.evaluate(() => document.fonts.ready);
       const href = await card.getAttribute("href");
       assert.match(href, /^\/app\/trip\/\d+\?pair=\d+-\d+&count=2&linked=42$/);
@@ -89,11 +92,14 @@ for (const engine of [chromium, webkit]) {
       await page.waitForURL(search);
       await card.waitFor();
       await page.locator(".trip-link:focus").waitFor();
+      assert(Math.abs((await card.boundingBox()).y - top) < 2);
+      await filters.click();
       assert.equal(
         await page.getByLabel("Цена за место до").inputValue(),
         "5000",
       );
-      assert(Math.abs((await card.boundingBox()).y - top) < 2);
+      await page.getByRole("button", { name: "Закрыть" }).click();
+      assert(Math.abs((await filters.boundingBox()).x - before.x) < 2);
       await page.close();
       console.log(engine.name(), width, "OK");
     }

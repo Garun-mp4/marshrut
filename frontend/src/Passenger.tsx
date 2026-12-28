@@ -18,7 +18,6 @@ import {
   ChevronRight,
   ChevronLeft,
   BadgeCheck,
-  BusFront,
   Star,
   Armchair,
   MapPin,
@@ -27,7 +26,10 @@ import {
 import { Baggage, Sheet, TripDetails, CheckoutTrip } from "./TripDetails";
 import { PassengerForm } from "./PassengerForm";
 import { Ticket } from "./Ticket";
-import { states, ticketData } from "./ticketData";
+import { ticketData } from "./ticketData";
+import { OrderList } from "./OrderList";
+import { Times } from "./Times";
+import { NoTrips, SearchTools, type TripFilters } from "./SearchTools";
 import { initialisePeople } from "./traveller";
 import { PassengerDriver } from "./DriverCard";
 import { type Data, db } from "./net";
@@ -39,7 +41,6 @@ import {
   Title,
   Session,
   Field,
-  Tick,
   Cabin,
   time,
   localDate,
@@ -47,7 +48,6 @@ import {
   today,
   date,
   stamp,
-  TripName,
   phase,
 } from "./ui";
 import { criteria, plural } from "./profileTools";
@@ -64,7 +64,7 @@ export function adjacent(t: Data, n: number) {
 }
 // Keep only the last opened result, scoped to its search history entry.
 let returnToResult:
-  { key: string; filter: Data; id: string; top: number } | undefined;
+  { key: string; filter: TripFilters; id: string; top: number } | undefined;
 export function Search() {
   const { key } = useLocation();
   const [p, set] = useSearchParams(),
@@ -72,7 +72,7 @@ export function Search() {
     to = p.get("to") || "Кизляр",
     day = p.get("date") || today(),
     count = +(p.get("count") || 1);
-  const [filter, F] = useState<Data>(() =>
+  const [filter, F] = useState<TripFilters>(() =>
     returnToResult?.key === key ? returnToResult.filter : {},
   );
   const q = useData(
@@ -107,6 +107,8 @@ export function Search() {
     return () => cancelAnimationFrame(frame);
   }, [key, q.data, q.isFetching]);
   const change = (x: Data) => {
+    if (x.from && x.from !== from) F((prev) => ({ ...prev, stop: undefined }));
+    if (x.count === "1") F((prev) => ({ ...prev, next: false }));
     set(
       {
         from,
@@ -121,13 +123,17 @@ export function Search() {
     );
   };
   const cities = useData("cities").data || ["Астрахань", "Кизляр", "Махачкала"];
-  const items: Data[] = (q.data?.items || []).filter(
-    (t: Data) =>
-      (!filter.next || adjacent(t, count).length) &&
-      (!filter.max || t.price <= filter.max * 100) &&
-      (!filter.time || time(t.stops[t.a], t.delay) >= filter.time) &&
-      (!filter.stop || t.stops[t.a].address === filter.stop),
-  );
+  const trips: Data[] = q.data?.items || [];
+  const matching = (f: TripFilters) =>
+    trips.filter(
+      (t) =>
+        (!f.next || count === 1 || adjacent(t, count).length > 0) &&
+        (!f.max || t.price <= Number(f.max) * 100) &&
+        (!f.time || time(t.stops[t.a], t.delay) >= f.time) &&
+        (!f.stop || t.stops[t.a].address === f.stop),
+    );
+  const items = matching(filter);
+  const selectDay = (d: string) => change({ date: d });
   return (
     <>
       <Title small="Междугородние поездки">Куда поедем?</Title>
@@ -171,69 +177,25 @@ export function Search() {
         />
         <button onClick={() => q.refetch()}>Найти рейсы</button>
       </div>
-      <div className="row tabs">
-        {[0, 1, 2].map((n, i) => (
-          <button
-            key={i}
-            className={day === today(n) ? "dark" : "white"}
-            onClick={() => change({ date: today(n) })}
-          >
-            {["Сегодня", "Завтра", date(today(2))][i]}
-          </button>
-        ))}
-        <button
-          className="plain right"
-          onClick={() => F({ ...filter, open: !filter.open })}
-        >
-          Фильтры {filter.open ? "−" : "+"}
-        </button>
-      </div>
-      {filter.open && (
-        <div className="panel formgrid">
-          {["time", "max", "stop"].map((k, i) => (
-            <Field
-              key={k}
-              label={["Не раньше", "Цена за место до, ₽", "Посадка"][i]}
-              type={i ? "number" : "time"}
-              value={filter[k]}
-              options={
-                i === 2
-                  ? [
-                      ["", "Все точки"],
-                      ...new Set(
-                        q.data?.items.map((t: Data) => t.stops[t.a].address),
-                      ),
-                    ]
-                  : null
-              }
-              on={(v: any) => F({ ...filter, [k]: v })}
-            />
-          ))}
-          <Tick
-            value={filter.next}
-            on={(v: boolean) => F({ ...filter, next: v })}
-          >
-            Только рядом
-          </Tick>
-          <button className="plain" onClick={() => F({})}>
-            Сбросить
-          </button>
-        </div>
-      )}
+      <SearchTools
+        day={day}
+        selectDay={selectDay}
+        filters={filter}
+        apply={F}
+        count={count}
+        trips={trips}
+        preview={(f) => matching(f).length}
+      />
       {!q.data ? (
         <Wait q={q} />
       ) : !items.length ? (
-        <div className="panel stack">
-          <h2 className="empty-search" tabIndex={-1}>
-            Подходящих рейсов нет
-          </h2>
-          <p>Попробуйте изменить дату или фильтры.</p>
-          {q.data.nearest.map((s: string) => (
-            <button key={s} onClick={() => change({ date: s })}>
-              {date(s)}
-            </button>
-          ))}
-        </div>
+        <NoTrips
+          day={day}
+          nearest={q.data.nearest || []}
+          filtered={trips.length > 0}
+          reset={() => F({})}
+          selectDay={selectDay}
+        />
       ) : (
         items.map((t, i) => (
           <div key={[t.id, t.a, t.b].join("-")}>
@@ -373,42 +335,6 @@ function TripResult({
   );
 }
 
-function Times({ t }: any) {
-  const a = t.stops[t.a],
-    b = t.stops[t.b],
-    minutes = Math.round((Date.parse(b.at) - Date.parse(a.at)) / 60000);
-  const localDay = (stop: Data) =>
-    new Date(Date.parse(stop.at) + (t.delay || 0) * 60000).toLocaleDateString(
-      "ru",
-      { day: "numeric", month: "long", timeZone: stop.zone },
-    );
-  const arrival = localDay(b);
-  return (
-    <div className="times">
-      {[a, b].map((stop, i) => (
-        <div key={i} className="endpoint">
-          <strong>{time(stop, t.delay)}</strong>
-          <b>{stop.city}</b>
-          {i === 1 && arrival !== localDay(a) && (
-            <small className="arrival-day">{arrival}</small>
-          )}
-          <small>{stop.address.replace(/, (?!.*,)/, ",\u00a0")}</small>
-        </div>
-      ))}
-      <div className="duration">
-        {[
-          minutes >= 60 && Math.floor(minutes / 60) + " ч",
-          minutes % 60 > 0 && (minutes % 60) + " мин",
-        ]
-          .filter(Boolean)
-          .join(" ")}
-        <div className="route-line" aria-hidden>
-          <BusFront size={16} />
-        </div>
-      </div>
-    </div>
-  );
-}
 function average(a: number[]) {
   return a.length
     ? (a.reduce((x, y) => x + y) / a.length).toFixed(1) + " из 5 · " + a.length
@@ -951,7 +877,7 @@ function Booking({ items }: { items: Data[] }) {
 
 export function Orders() {
   const { id } = useParams(),
-    q = useData("orders" + (id ? "/" + id : ""), 5000),
+    q = useData(id ? "orders/" + id : "orders?summary=1", id ? 5000 : 15000),
     [copy, C] = useState<any>();
   useEffect(() => {
     const owner = localStorage.mrAccount;
@@ -984,37 +910,7 @@ export function Orders() {
       {id ? (
         <Card key={x.id} o={x} cachedAt={q.data ? undefined : copy.at} />
       ) : (
-        <>
-          <Title back="/app">Мои поездки</Title>
-          {!q.data && copy && <p>Копия · {stamp(copy.at)}</p>}
-          {x.length ? (
-            x.map((o: Data) => (
-              <Link
-                className="panel stack ticket"
-                key={o.id}
-                to={"/app/orders/" + o.id}
-              >
-                <small>
-                  {localDate(o.trip.stops[o.a], o.trip.delay)} ·{" "}
-                  {states[o.status]}
-                </small>
-                <h2>
-                  <TripName t={{ ...o.trip, a: o.a, b: o.b }} />
-                </h2>
-                <b>
-                  {o.code} · {rub(o.total)} <ChevronRight />
-                </b>
-              </Link>
-            ))
-          ) : (
-            <Link className="panel stack ticket" to="/app">
-              <h2>Здесь появятся ваши брони</h2>
-              <span className="action-text">
-                Найти рейс <ChevronRight size={17} />
-              </span>
-            </Link>
-          )}
-        </>
+        <OrderList orders={x} cachedAt={q.data ? undefined : copy.at} />
       )}
     </div>
   );

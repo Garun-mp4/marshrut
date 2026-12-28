@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import {
   Armchair,
   ArrowUpRight,
@@ -20,6 +20,7 @@ import type { TicketData, TicketSeat } from "./ticketData";
 import "./ticket.css";
 
 function TicketTools({ data }: { data: TicketData }) {
+  const { state } = useLocation();
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
   async function save() {
@@ -38,7 +39,13 @@ function TicketTools({ data }: { data: TicketData }) {
     <>
       <div className="row ticket-tools">
         <h1>
-          <Link to="/app/orders">
+          <Link
+            to={
+              state?.list === "history"
+                ? "/app/orders?view=history"
+                : "/app/orders"
+            }
+          >
             <ChevronLeft size={18} />
             Мои поездки
           </Link>

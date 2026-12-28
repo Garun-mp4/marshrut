@@ -241,16 +241,90 @@ def card(o, u):
     )
 
 
+def order_summaries(qs, user):
+    # The list only needs the passenger's leg and visible seats. Fetch these
+    # in bulk, without per-order history, driver profiles or document data.
+    seats = Seat.objects.only(
+        "order_id", "person_id", "seat", "active", "state", "fare"
+    ).order_by("pk")
+    orders = (
+        qs.exclude(status="expired")
+        .exclude(status="cancelled", code="")
+        .select_related("trip__carrier")
+        .only(
+            "buyer_id",
+            "status",
+            "code",
+            "detail",
+            "expires",
+            "created",
+            "trip__state",
+            "trip__spec",
+            "trip__carrier__name",
+        )
+        .prefetch_related(Prefetch("seat_set", queryset=seats, to_attr="parts"))
+    )
+    result = []
+    for order in orders:
+        visible = [
+            s
+            for s in order.parts
+            if order.buyer_id == user.pk or s.person_id == user.pk
+        ]
+        if not visible:
+            continue
+        t = order.trip
+        stops = t.spec["stops"]
+        result.append(
+            {
+                "id": order.pk,
+                "status": order.status,
+                "code": order.code,
+                "expires": order.expires,
+                "total": sum(s.fare for s in visible if s.active),
+                "a": 0,
+                "b": 1,
+                "trip": {
+                    "phase": t.state.get("phase"),
+                    "delay": t.state.get("delay", 0),
+                    "carrier": t.carrier.name,
+                    "stops": [stops[order.detail[key]] for key in ("a", "b")],
+                },
+                "people": [
+                    {
+                        "seat": s.seat,
+                        "active": s.active,
+                        **{
+                            k: bool(s.state.get(k))
+                            for k in (
+                                "board",
+                                "exit",
+                                "cancelled",
+                                "absent",
+                                "returning",
+                                "ticket",
+                            )
+                        },
+                    }
+                    for s in visible
+                ],
+            }
+        )
+    return result
+
+
 def query(path, d, u):
     if path == "orders" or path.startswith("orders/"):
         qs = (
             Order.objects.filter(
                 Q(buyer=u, source__in=["web", "extension"]) | Q(seat__person=u)
             )
-            .select_related("trip__carrier", "trip__driver")
             .distinct()
             .order_by("-created")
         )
+        if path == "orders" and d.get("summary") == "1":
+            return order_summaries(qs, u)
+        qs = qs.select_related("trip__carrier", "trip__driver")
         if path != "orders":
             return card(qs.get(pk=path.split("/")[1]), u)
         if d.get("active") == "1":

@@ -158,6 +158,11 @@ try {
     confirmation.code,
   );
   const code = await p.locator(".inset .row b").first().innerText();
+  await p.locator(".ticket-tools h1 a").click();
+  const nextTrip = p.locator(".journey.featured");
+  assert.equal(await nextTrip.getAttribute("href"), ticketPath);
+  await nextTrip.click();
+  await p.getByText("Бронь подтверждена", { exact: true }).waitFor();
   const [pdf] = await Promise.all([
     p.waitForEvent("download"),
     p.getByRole("button", { name: "Скачать PDF" }).click(),
@@ -301,6 +306,17 @@ try {
     .fill("Тестовая поездка с багажом");
   await click(p, "Отправить отзыв");
   await p.getByText("Спасибо за отзыв").waitFor();
+  await p.locator(".ticket-tools h1 a").click();
+  await p.getByRole("link", { name: /^История/ }).click();
+  await p
+    .locator('.past-trip[href="' + ticketPath + '"]')
+    .getByText("Завершена")
+    .click();
+  await p.locator(".ticket-tools h1 a").click();
+  await p
+    .locator('.order-sections [aria-current="page"]')
+    .filter({ hasText: "История" })
+    .waitFor();
   const owner = panels[4],
     admin = panels[5];
   await click(owner, "Отзывы");

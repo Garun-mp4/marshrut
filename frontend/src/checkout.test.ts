@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { currentOrder } from "./currentOrder";
+import { currentOrder, splitOrders } from "./currentOrder";
 import {
   initialisePeople,
   parseBirth,
@@ -31,6 +31,36 @@ it("при смене мест сохраняет данные за кресло
 });
 
 const now = Date.parse("2030-01-01T10:00Z");
+it("разделяет поездки по участку пассажира, возвраты и срочные удержания", () => {
+  const active = booking(9, 60),
+    later = booking(14),
+    past = booking(8),
+    older = booking(6);
+  const cancelled = { ...booking(15), status: "cancelled", code: "A" };
+  const hold = {
+    ...later,
+    status: "hold",
+    expires: new Date(now + 10000).toISOString(),
+  };
+  const returning = { ...later, people: [{ active: true, returning: true }] };
+  const list = splitOrders(
+    [
+      older,
+      hold,
+      later,
+      returning,
+      past,
+      active,
+      cancelled,
+      { ...hold, expires: new Date(now).toISOString() },
+      { ...hold, status: "expired" },
+    ],
+    now,
+  );
+  expect(list.active.map((l) => l.order)).toEqual([active, later]);
+  expect(list.history.map((l) => l.order)).toEqual([cancelled, past, older]);
+  expect(list.pending.map((l) => l.order)).toEqual([hold, returning]);
+});
 function booking(hour: number, delay = 0) {
   return {
     a: 1,

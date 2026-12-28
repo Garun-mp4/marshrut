@@ -1,24 +1,56 @@
 import type { Data } from "./net";
 
+export function orderLeg(order: Data, now: number) {
+  const { trip, a, b, status, people } = order;
+  const delay = (trip.delay || 0) * 60000;
+  const departure = Date.parse(trip.stops[a].at) + delay;
+  const arrival = Date.parse(trip.stops[b].at) + delay;
+  const seats = (people as Data[]).filter(
+    (p) => p.active && !p.cancelled && !p.returning && !p.absent && !p.exit,
+  );
+  const finished = trip.phase === "done" || arrival <= now;
+  const active = status === "confirmed" && !finished && seats.length > 0;
+  const boarded = seats.some((p) => p.board);
+  return { order, seats, departure, arrival, active, boarded, finished };
+}
+export type OrderLeg = ReturnType<typeof orderLeg>;
+
+function byDeparture(a: OrderLeg, b: OrderLeg) {
+  return Number(b.boarded) - Number(a.boarded) || a.departure - b.departure;
+}
+
 export function currentOrder(orders: Data[], now = Date.now()) {
-  const candidates = [];
+  const candidates = orders
+    .map((o) => orderLeg(o, now))
+    .filter((leg) => leg.active);
+  return candidates.sort(byDeparture)[0];
+}
+
+export function splitOrders(orders: Data[], now = Date.now()) {
+  const active: OrderLeg[] = [],
+    pending: OrderLeg[] = [],
+    history: OrderLeg[] = [];
   for (const order of orders) {
-    const { trip, a, b, status, people } = order;
-    if (status !== "confirmed" || trip.phase === "done") continue;
-    const delay = (trip.delay || 0) * 60000;
-    const departure = Date.parse(trip.stops[a].at) + delay;
-    const arrival = Date.parse(trip.stops[b].at) + delay;
-    if (!(arrival > now)) continue;
-    const seats = people.filter(
-      (p: Data) =>
-        p.active && !p.cancelled && !p.returning && !p.absent && !p.exit,
-    );
-    if (!seats.length) continue;
-    const boarded = seats.some((p: Data) => p.board);
-    candidates.push({ order, seats, departure, boarded });
+    if (
+      order.status === "expired" ||
+      (order.status === "cancelled" && !order.code)
+    )
+      continue;
+    const leg = orderLeg(order, now);
+    if (leg.active) active.push(leg);
+    else if (order.status === "hold" || order.status === "waiting") {
+      if (!leg.finished && (!order.expires || Date.parse(order.expires) > now))
+        pending.push(leg);
+    } else if (
+      order.status === "confirmed" &&
+      order.people.some((p: Data) => p.returning)
+    )
+      pending.push(leg);
+    else history.push(leg);
   }
-  return candidates.sort(
-    (a, b) =>
-      Number(b.boarded) - Number(a.boarded) || a.departure - b.departure,
-  )[0];
+  return {
+    active: active.sort(byDeparture),
+    pending: pending.sort(byDeparture),
+    history: history.sort((a, b) => b.departure - a.departure),
+  };
 }

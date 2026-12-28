@@ -50,6 +50,39 @@ def test_profile_order_beyond_history_limit(env):
     assert not query("orders", {"active": "1"}, u)
 
 
+def test_order_summaries_include_old_bookings_without_other_seats(
+    env, django_assert_num_queries
+):
+    t, other, _, _, companion, u = env
+    active = book(t, u, more=[{"seat": 8}])
+    Seat.objects.filter(seat=8).update(person=companion)
+    past = Order.objects.bulk_create(
+        [
+            Order(
+                trip=t,
+                buyer=u,
+                status="cancelled",
+                code=f"C{i}",
+                detail={"a": 0, "b": 1},
+            )
+            for i in range(40)
+        ]
+    )
+    Seat.objects.bulk_create(
+        [Seat(trip=t, order=o, seat=7, span=(0, 1), active=False) for o in past]
+    )
+    with django_assert_num_queries(2):
+        summaries = query("orders", {"summary": "1"}, u)
+    assert len(summaries) == 41
+    assert summaries[-1]["id"] == active["id"]
+    assert [s["seat"] for s in summaries[-1]["people"]] == [7, 8]
+    assert not query("orders", {"summary": "1"}, other)
+    [visible] = query("orders", {"summary": "1"}, companion)
+    assert [s["seat"] for s in visible["people"]] == [8]
+    assert visible["total"] == Seat.objects.get(seat=8).fare
+    assert "code" not in visible["people"][0]
+
+
 def test_exit_after_close(env):
     t, _, m, *_, u = env
     sid = boarded(t, m, u, 1)
