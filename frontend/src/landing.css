@@ -64,8 +64,7 @@
 .localnav {
   position: sticky;
   top: 0;
-  background: #fffffff5;
-  backdrop-filter: blur(18px);
+  background: #fff;
   z-index: 5;
   border-bottom: 1px solid var(--line);
 }
@@ -421,5 +420,98 @@
   }
   .landing footer .row {
     justify-content: space-between;
+  }
+}
+
+/* Keep the unanimated layout usable at every point, even before images load. */
+@keyframes mr-lift {
+  from {
+    opacity: 0.72;
+    transform: translateY(0.48em);
+  }
+}
+@keyframes mr-arrive {
+  from {
+    transform: translate(7%, -50%) scale(0.91);
+  }
+}
+@keyframes mr-phone {
+  from {
+    transform: translate(-4%, -40%) rotate(6deg) scale(0.82);
+  }
+}
+@keyframes mr-drive {
+  to {
+    translate: -13% 0;
+  }
+}
+@keyframes mr-step {
+  from {
+    transform: translateY(36px);
+  }
+}
+@keyframes mr-ticket {
+  from {
+    transform: translateY(8%) rotate(-4deg) scale(0.86);
+  }
+}
+@media (prefers-reduced-motion: no-preference) and (update: fast) {
+  .landing[data-motion="true"] {
+    --settle: cubic-bezier(0.2, 0.75, 0.22, 1);
+  }
+  [data-motion="true"] .hero h1 {
+    animation: mr-lift 540ms var(--settle);
+  }
+  [data-motion="true"] .hero p {
+    animation: mr-lift 540ms 70ms var(--settle) backwards;
+  }
+  [data-motion="true"] .product > img {
+    animation: mr-arrive 820ms var(--settle);
+  }
+  [data-motion="true"] .phone:not(:only-child) {
+    animation: mr-phone 740ms 90ms var(--settle) backwards;
+  }
+  [data-motion="true"] .questions [open] p {
+    animation: mr-lift 260ms var(--settle);
+  }
+  [data-motion="true"] :is(.questions, .btn, #crew) svg {
+    transition: transform 320ms var(--settle);
+  }
+  @media (hover: hover) {
+    [data-motion="true"] :is(.btn, #crew a):hover svg {
+      transform: translateX(4px);
+    }
+  }
+
+  /* The browser owns scroll progress. No scroll handlers or polling. */
+  @supports (animation-timeline: view()) and
+    (animation-range: entry 0% cover 40%) {
+    [data-motion="true"] .product > img:not(:only-child) {
+      animation:
+        mr-arrive 820ms var(--settle),
+        mr-drive linear both;
+      animation-timeline: auto, view(18% 0%);
+      animation-range:
+        normal,
+        exit 0% exit 100%;
+    }
+    [data-motion="true"] .ride-steps article {
+      animation: mr-step ease-out backwards;
+      animation-timeline: view();
+      animation-range: entry 0% cover 32%;
+    }
+    @media (min-width: 821px) {
+      [data-motion="true"] .ride-steps article:nth-child(2) {
+        animation-range: cover 4% cover 36%;
+      }
+      [data-motion="true"] .ride-steps article:nth-child(3) {
+        animation-range: cover 8% cover 40%;
+      }
+    }
+    [data-motion="true"] #ticket img {
+      animation: mr-ticket ease-out backwards;
+      animation-timeline: view();
+      animation-range: entry 0% entry 62%;
+    }
   }
 }

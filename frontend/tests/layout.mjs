@@ -4,6 +4,64 @@ import sharp from "sharp";
 const b = await (process.argv.includes("webkit") ? webkit : chromium).launch();
 const url = process.env.MR_BASE || "http://localhost:5173";
 try {
+  // Exercise both paths even when the runner itself has limited resources.
+  for (const hints of [
+    {},
+    { hardwareConcurrency: 2 },
+    { deviceMemory: 2 },
+    { connection: { saveData: true } },
+    { connection: { effectiveType: "3g" } },
+  ]) {
+    const page = await b.newPage({
+      viewport: { width: 480, height: 820 },
+      reducedMotion: "no-preference",
+      serviceWorkers: "block",
+    });
+    await page.addInitScript(
+      (hints) => {
+        for (const [key, value] of Object.entries(hints))
+          Object.defineProperty(navigator, key, { value });
+      },
+      { hardwareConcurrency: 8, deviceMemory: 8, connection: {}, ...hints },
+    );
+    await page.goto(url);
+    await page.locator(".phone").waitFor();
+    const animated = !Object.keys(hints).length;
+    assert.equal(
+      await page.locator(".landing").getAttribute("data-motion"),
+      String(animated),
+    );
+    if (animated) {
+      await page.locator(".phone").evaluate((el) => {
+        el.style.animationPlayState = "paused";
+        el.style.animationDelay = "1s";
+      });
+      const phone = await page.locator(".phone").boundingBox();
+      const action = await page.locator(".hero-action .btn").boundingBox();
+      assert(phone.y + phone.height < action.y);
+      const ticket = page.locator("#ticket img");
+      assert.notEqual(
+        await ticket.evaluate((el) => getComputedStyle(el).transform),
+        "none",
+      );
+      await ticket.evaluate((el) => el.scrollIntoView({ block: "center" }));
+      await page.waitForFunction(
+        () =>
+          getComputedStyle(document.querySelector("#ticket img")).transform ===
+          "none",
+      );
+      await page.emulateMedia({ reducedMotion: "reduce" });
+    }
+    assert.equal(
+      await page
+        .locator(".landing")
+        .evaluate((el) => el.getAnimations({ subtree: true }).length),
+      0,
+    );
+    await page.locator(".localnav .btn").click();
+    await page.getByLabel("Дата отправления").waitFor();
+    await page.close();
+  }
   for (const width of [1440, 820, 768, 390, 320]) {
     const ctx = await b.newContext({
       viewport: {

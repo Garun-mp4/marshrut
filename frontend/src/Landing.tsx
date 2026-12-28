@@ -100,7 +100,23 @@ function TicketExample() {
   ) : null;
 }
 
+// Sample once per visit so a changing connection cannot restart the entrance.
+function allowMotion() {
+  const { hardwareConcurrency, deviceMemory, connection } =
+    navigator as Navigator & {
+      deviceMemory?: number;
+      connection?: { saveData?: boolean; effectiveType?: string };
+    };
+  return !(
+    hardwareConcurrency <= 2 ||
+    (deviceMemory !== undefined && deviceMemory <= 2) ||
+    connection?.saveData ||
+    (connection?.effectiveType && connection.effectiveType !== "4g")
+  );
+}
+
 export default function Landing() {
+  const [motion] = useState(allowMotion);
   const { hash, key, state } = useLocation();
   const navigation = useNavigationType();
   const previous = useRef("");
@@ -142,7 +158,7 @@ export default function Landing() {
   }, [hash, key, state, navigation]);
 
   return (
-    <div className="landing">
+    <div className="landing" data-motion={motion}>
       <div className="demo-note">
         <strong>Учебная версия.</strong> Рейсы вымышлены, билеты не продаются.
       </div>
