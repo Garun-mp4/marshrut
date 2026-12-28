@@ -31,7 +31,6 @@ import {
   useData,
   useAction,
   Wait,
-  Tick,
   logout,
   stamp,
 } from "./ui";
@@ -40,7 +39,11 @@ import { Driver } from "./Driver";
 import { type Data } from "./net";
 import { Garage } from "./Garage";
 import { Schedule } from "./Company";
-import { DriverCard, Reviews, PhotoInput, jpeg } from "./DriverCard";
+import { AvatarEditor } from "./AvatarEditor";
+import { Contacts, Notifications, Experience } from "./ProfileControls";
+import { validName } from "./profileTools";
+import "./profile.css";
+import { DriverCard, Reviews, jpeg } from "./DriverCard";
 import "./workspace.css";
 
 const home = "/app/driver";
@@ -201,8 +204,7 @@ function Settings({ d, c, section }: any) {
         p.years >= 0 &&
         p.years <= 80
       : screen !== "contacts" ||
-        !p.showTelegram ||
-        /^[a-zA-Z0-9_]{5,32}$/.test(p.telegram || "");
+        (!p.telegram ? !p.showTelegram : validName(p.telegram));
   const go = (n: number) => {
     T(n);
     window.scrollTo(0, 0);
@@ -238,21 +240,25 @@ function Settings({ d, c, section }: any) {
       },
     );
   return (
-    <div className="panel stack">
+    <div className="panel stack driver-settings">
       {first && (
         <>
           <div className="row">
             <small>Шаг {step + 1} из 4</small>
             <Link to={home}>К рейсам</Link>
           </div>
-          <progress max="4" value={step + 1} />
-          <h2>
+          <div className="steps" aria-hidden>
+            {[0, 1, 2, 3].map((i) => (
+              <i key={i} className={i <= step ? "passed" : ""} />
+            ))}
+          </div>
+          <h2 aria-live="polite">
             {
               [
                 "Как вас представить?",
                 "Как с вами связаться?",
-                "Что вам напоминать?",
-                "Как видит пассажир",
+                "Какие события показывать?",
+                "Так вас увидят пассажиры",
               ][step]
             }
           </h2>
@@ -260,9 +266,8 @@ function Settings({ d, c, section }: any) {
       )}
       {screen === "personal" && (
         <>
-          <PhotoInput
+          <AvatarEditor
             uploading={busyUpload}
-            label="Фото профиля"
             image={photo}
             carrier={c}
             on={(id: string, data: string) => {
@@ -277,29 +282,18 @@ function Settings({ d, c, section }: any) {
             on={edit("name")}
             maxLength={70}
           />
-          <Field
-            label="Стаж за рулём, лет"
-            type="number"
-            inputMode="numeric"
-            min={0}
-            max={80}
-            value={p.years}
-            on={edit("years")}
-          />
+          <Experience years={p.years} on={edit("years")} />
           <label>
             О себе · необязательно
             <textarea
-              rows={3}
+              rows={2}
               maxLength={350}
               value={p.about || ""}
               placeholder="Расскажите о поездках и помощи с багажом"
               onChange={(e) => edit("about")(e.target.value)}
             />
           </label>
-          <small>
-            Имя, фото, стаж и описание будут видны в карточке рейса. В демо
-            используйте вымышленные сведения.
-          </small>
+          <small>Эти данные увидят пассажиры в карточке рейса.</small>
           {!valid && (
             <small role="alert">Укажите имя и стаж от 0 до 80 лет</small>
           )}
@@ -307,48 +301,11 @@ function Settings({ d, c, section }: any) {
       )}
       {screen === "contacts" && (
         <>
-          <p>Номер для входа · +{u.phone}</p>
-          <Tick value={p.showPhone} on={edit("showPhone")}>
-            Показывать телефон пассажирам
-          </Tick>
-          <Field
-            label="Telegram · имя без @"
-            value={p.telegram}
-            on={(v: string) => edit("telegram")(v.replace(/^@/, "").trim())}
-            maxLength={32}
-          />
-          <Tick value={p.showTelegram} on={edit("showTelegram")}>
-            Показывать ссылку на Telegram
-          </Tick>
-          {!valid && (
-            <small role="alert">
-              Введите от 5 до 32 латинских букв, цифр или знаков _
-            </small>
-          )}
-          <small>
-            Включённые контакты доступны всем, кто открыл рейс, даже без входа.
-            По умолчанию они скрыты.
-          </small>
+          <Contacts p={p} edit={edit} phone={u.phone} />
           {!first && <Link to={url("security")}>Изменить номер входа →</Link>}
         </>
       )}
-      {screen === "alerts" && (
-        <>
-          <small>
-            События в кабинете обновляются каждые 30 секунд, пока он открыт. Без
-            СМС и системных уведомлений.
-          </small>
-          {["confirmed", "cancel", "reminder"].map((k, i) => (
-            <Tick key={k} value={p[k] ?? true} on={edit(k)}>
-              {
-                ["Новая бронь", "Отмена брони", "Отправление в ближайший час"][
-                  i
-                ]
-              }
-            </Tick>
-          ))}
-        </>
-      )}
+      {screen === "alerts" && <Notifications p={p} edit={edit} />}
       {screen === "preview" && (
         <>
           <DriverCard
@@ -363,9 +320,7 @@ function Settings({ d, c, section }: any) {
             }}
           />
           <small>
-            {d.editor
-              ? "Далее можно выбрать машину или собрать новый салон."
-              : "Автомобили и график назначает перевозчик."}
+            Проверьте данные перед сохранением. Изменить их можно в профиле.
           </small>
         </>
       )}

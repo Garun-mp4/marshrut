@@ -38,14 +38,7 @@ import {
   blank,
   phase,
 } from "./ui";
-export const criteria = [
-  "Соблюдение брони",
-  "Чистота",
-  "Комфорт",
-  "Пунктуальность",
-  "Вежливость",
-  "Вождение",
-];
+import { criteria } from "./profileTools";
 export function adjacent(t: Data, n: number) {
   for (const r of t.bus.rows) {
     let run: number[] = [];

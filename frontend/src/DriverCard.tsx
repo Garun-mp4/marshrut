@@ -1,5 +1,14 @@
 import { useState } from "react";
-import { Camera, UserRound } from "lucide-react";
+import { yearsLabel, phoneLabel, plural, criteria } from "./profileTools";
+import {
+  Camera,
+  UserRound,
+  Star,
+  MessageSquareText,
+  Phone,
+  Send,
+  CircleGauge as SteeringWheel,
+} from "lucide-react";
 import { type Data, api } from "./net";
 import { useData, Wait } from "./ui";
 export const jpeg = (s: string) => "data:image/jpeg;base64," + s;
@@ -52,54 +61,139 @@ export function PhotoInput({ image, on, carrier, label, uploading }: any) {
     </div>
   );
 }
+function Stars({ score }: { score: number }) {
+  return (
+    <span className="stars" role="img" aria-label={format(score) + " из 5"}>
+      {[1, 2, 3, 4, 5].map((i) => (
+        <span key={i}>
+          <Star size={16} />
+          <Star
+            size={16}
+            fill="currentColor"
+            style={{
+              clipPath:
+                "inset(0 " +
+                100 * Math.min(1, Math.max(0, i - score)) +
+                "% 0 0)",
+            }}
+          />
+        </span>
+      ))}
+    </span>
+  );
+}
+const format = (v: number) =>
+  v.toLocaleString("ru", {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  });
 export function Reviews({ data }: any) {
   const list = data.reviews as Data[];
-  return (
-    <div className="stack">
-      <b>
-        {list.length
-          ? "★ " +
-            (list.reduce((v, r) => v + r.score, 0) / list.length).toFixed(1) +
-            " из 5 · " +
-            list.length +
-            " отзывов"
-          : "Пока нет оценок"}
-      </b>
-      {list.map((r, i) => (
-        <div className="inset" key={i}>
-          <b>★ {r.score}</b>
-          <p>{r.text}</p>
+  const [expanded, expand] = useState(false);
+  if (!list.length)
+    return (
+      <div className="empty-reviews">
+        <MessageSquareText size={23} />
+        <div>
+          <b>Пока нет отзывов</b>
+          <small>
+            Здесь появятся оценки пассажиров после реальных поездок.
+          </small>
         </div>
+      </div>
+    );
+  const mean = (numbers: number[]) =>
+    numbers.reduce((v, n) => v + n, 0) / numbers.length;
+  const score = mean(list.map((r) => r.score));
+  const comments = list.filter((x) => x.text?.trim());
+  return (
+    <section className="driver-reviews">
+      <div className="score-head">
+        <strong>{format(score)}</strong>
+        <div>
+          <Stars score={score} />
+          <small>
+            {list.length} {plural(list.length, ["оценка", "оценки", "оценок"])}
+          </small>
+        </div>
+      </div>
+      <details>
+        <summary>Оценки по категориям</summary>
+        {criteria.map((label, i) => {
+          const values = list.map((r) => r.ratings?.[i]).filter(Boolean);
+          if (!values.length)
+            return <small key={label}>{label} · нет оценок</small>;
+          const avg = mean(values);
+          return (
+            <div key={label} className="score-line">
+              <span>{label}</span>
+              <span
+                role="meter"
+                aria-valuemin={0}
+                aria-valuemax={5}
+                aria-valuenow={Number(avg.toFixed(1))}
+                aria-label={label}
+              >
+                <span style={{ width: avg * 20 + "%" }} />
+              </span>
+              <b>{format(avg)}</b>
+            </div>
+          );
+        })}
+      </details>
+      {comments.slice(0, expanded ? comments.length : 2).map((r, i) => (
+        <blockquote key={i}>
+          <Stars score={r.score} />
+          <p>{r.text}</p>
+        </blockquote>
       ))}
-      <small>
-        Только опубликованные отзывы о реальных поездках. Учебные рейсы не
-        учитываются.
-      </small>
-    </div>
+      {comments.length > 2 && (
+        <button className="plain" onClick={() => expand(!expanded)}>
+          {expanded ? "Свернуть" : "Все отзывы · " + comments.length}
+        </button>
+      )}
+      <small>Только опубликованные оценки за реальные поездки.</small>
+    </section>
   );
 }
 export function DriverCard({ data }: any) {
   return (
-    <div className="stack">
-      <div className="row">
-        <div className="avatar">
-          {data.avatar ? <img alt="" src={jpeg(data.avatar)} /> : <UserRound />}
+    <section className="driver-public">
+      <div className="driver-bio">
+        <div className="portrait-view">
+          {data.avatar ? (
+            <img alt="" src={jpeg(data.avatar)} />
+          ) : (
+            <UserRound size={36} />
+          )}
         </div>
-        <div className="grow">
-          <small>Ваш водитель</small>
-          <h3>{data.name}</h3>
-          {data.years != null && <small>Стаж вождения · {data.years} г.</small>}
-        </div>
-      </div>
-      {data.about && <p>{data.about}</p>}
-      <div className="actions">
-        {data.phone && <a href={"tel:+" + data.phone}>+{data.phone}</a>}
-        {data.telegram && (
-          <a href={"https://t.me/" + data.telegram}>@{data.telegram}</a>
+        <small>Ваш водитель</small>
+        <h3>{data.name}</h3>
+        {data.years != null && (
+          <span className="tenure">
+            <SteeringWheel size={16} />
+            {yearsLabel(data.years)} за рулём
+          </span>
+        )}
+        {data.about && <p>{data.about}</p>}
+        {(data.phone || data.telegram) && (
+          <div className="contact-actions">
+            {data.phone && (
+              <a href={"tel:+" + data.phone}>
+                <Phone size={17} />
+                {phoneLabel(data.phone)}
+              </a>
+            )}
+            {data.telegram && (
+              <a href={"https://t.me/" + data.telegram}>
+                <Send size={17} />@{data.telegram}
+              </a>
+            )}
+          </div>
         )}
       </div>
       <Reviews data={data} />
-    </div>
+    </section>
   );
 }
 export function PassengerDriver({ trip }: any) {

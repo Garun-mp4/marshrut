@@ -55,17 +55,36 @@ try {
   await p.getByLabel(/Имя и фамилия/).fill("");
   assert(await p.getByText("Далее", { exact: true }).isDisabled());
   await p.getByLabel(/Имя и фамилия/).fill("Артём Примеров");
-  await p.getByLabel(/Стаж/).fill("12");
+  await p.getByRole("slider").press("Home");
+  for (let i = 0; i < 12; i++) await p.getByRole("slider").press("ArrowRight");
+  await p.getByText("12 лет", { exact: true }).waitFor();
   await shot("setup");
+  await p.locator("input[type=file]").setInputFiles("public/media/bus480.webp");
+  await p.locator(".cropper[open]").waitFor();
+  await click("Повернуть");
+  await click("Сбросить");
+  await p.getByLabel("Масштаб фото").fill("1.5");
+  await p.locator("canvas").press("ArrowLeft");
+  await shot("crop");
+  await click("Готово");
+  await p.locator(".photo-orb img").waitFor();
+
   await click("Далее");
-  await p.getByLabel(/Telegram ·/).fill("demo_test");
+  await p.getByLabel("Имя в Telegram").fill("https://t.me/demo_test");
+  await p.getByRole("switch", { name: "Telegram" }).check();
+  await shot("contacts");
+  await p.getByRole("switch", { name: "Telegram" }).uncheck();
   await p.reload();
-  assert.equal(await p.getByLabel(/Telegram ·/).inputValue(), "demo_test");
+  assert.equal(await p.getByLabel("Имя в Telegram").inputValue(), "demo_test");
   await click("Далее");
   await p.locator(".work-next").getByText("Назад").click();
-  assert.equal(await p.getByLabel(/Telegram ·/).inputValue(), "demo_test");
+  assert.equal(await p.getByLabel("Имя в Telegram").inputValue(), "demo_test");
   await click("Далее");
+  await p.getByRole("switch", { name: "Отмена брони" }).uncheck();
+  await shot("notifications");
   await click("Далее");
+  await p.locator(".portrait-view img").waitFor();
+  await shot("preview");
   await click("Завершить");
   await p.locator("h2").filter({ hasText: "Автопарк" }).waitFor();
   await shot("saved-profile");
@@ -131,7 +150,12 @@ try {
       "http://localhost:5193/api/v1/driver-card?trip=" + item.id,
     )
   ).json();
-  assert(card.vehiclePhoto && !card.telegram && card.name === "Артём Примеров");
+  assert(
+    card.avatar &&
+      card.vehiclePhoto &&
+      !card.telegram &&
+      card.name === "Артём Примеров",
+  );
   for (const width of [320, 820, 1440]) {
     await p.setViewportSize({ width, height: 800 });
     for (const key of [
