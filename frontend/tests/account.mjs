@@ -1,0 +1,240 @@
+// Synthetic accounts only. Both reads and writes stay inside Playwright.
+import { chromium, webkit, firefox } from "playwright";
+import assert from "node:assert/strict";
+const base = process.env.MR_BASE || "http://localhost:5174",
+  out = process.env.MR_LOCAL;
+const carrier = {
+  role: "driver",
+  carrier_id: 1,
+  carrier__name: "Северный берег",
+  editor: true,
+};
+const order = {
+  id: 7,
+  a: 0,
+  b: 1,
+  status: "confirmed",
+  people: [{ active: true, seat: 12, ticket: true }],
+  trip: {
+    phase: "ready",
+    delay: 0,
+    stops: ["Астрахань", "Кизляр"].map((city, i) => ({
+      city,
+      zone: "Europe/Astrakhan",
+      at: new Date(Date.now() + 86400000 + i * 14400000).toISOString(),
+    })),
+  },
+};
+for (const engine of [chromium, webkit, firefox]) {
+  const browser = await engine.launch();
+  try {
+    const p = await browser.newPage({
+      hasTouch: true,
+      serviceWorkers: "block",
+      locale: "ru-RU",
+    });
+    p.setDefaultTimeout(8500);
+    const errors = [];
+    p.on("pageerror", (e) => errors.push(e.message));
+    const user = {
+      id: 1,
+      name: "Руслан",
+      phone: "70000000000",
+      prefs: {},
+      roles: [],
+      profile: {},
+    };
+    const personal = { cases: [], grants: [] };
+    let orders = [order];
+    let change = "";
+    await p.route("**/api/v1/**", (r) => {
+      const req = r.request();
+      const url = new URL(req.url()),
+        path = url.pathname.slice(8);
+      const data = req.postDataJSON() || {};
+      const reply = (json) => r.fulfill({ json });
+      if (path === "me") return reply(user);
+      if (path === "orders") return reply(orders);
+      if (path === "personal") return reply(personal);
+      if (path === "profile") {
+        if ("identity" in data) user.profile = data.identity || {};
+        if ("prefs" in data) user.prefs = data.prefs;
+        return reply({});
+      }
+      if (path === "companion") return reply({ token: "demo-test" });
+      if (path === "appeal") {
+        personal.cases[0].closed = false;
+        return reply({});
+      }
+      if (path === "auth/challenges") {
+        change = data.phone;
+        return reply({ id: data.phone, demo: "123456" });
+      }
+      if (path === "auth/change") {
+        user.phone = change;
+        return reply(user);
+      }
+      if (path === "work")
+        return reply({
+          p: { ready: true },
+          editor: url.searchParams.get("carrier") === "1",
+          vehicles: [],
+          alerts: [],
+          public: {
+            name: "Артём Примеров",
+            years: 15,
+            reviews: [{ score: 4.8 }],
+          },
+        });
+      return reply({});
+    });
+    const button = (name) =>
+      p.getByRole("button", { name, exact: typeof name === "string" });
+    const close = () => button("Закрыть").click();
+    const dialog = p.getByRole("dialog");
+    const shot = async (label) => {
+      await p.evaluate(() => document.fonts.ready);
+      assert(
+        await p.evaluate(
+          () =>
+            document.documentElement.scrollWidth <= innerWidth &&
+            Array.from(
+              document.querySelectorAll(
+                "dialog[open], .sheet-content, .profile-row",
+              ),
+            ).every((el) => el.scrollWidth <= el.clientWidth + 1),
+        ),
+        label,
+      );
+      if (out && engine === chromium)
+        await p.screenshot({
+          path: out + "/account-" + label + ".png",
+          animations: "disabled",
+        });
+    };
+    for (const width of [320, 390, 1280]) {
+      await p.setViewportSize({ width, height: width === 320 ? 568 : 844 });
+      await p.goto(base + "/app/profile");
+      assert.equal(
+        await p.locator(".current-trip").getAttribute("href"),
+        "/app/orders/7",
+      );
+      await shot("ticket" + width);
+      await button(/^Данные пассажира/).click();
+      await dialog.waitFor();
+      await shot("form" + width);
+      await button("Сохранить").click();
+      await p.getByText("Укажите фамилию и имя").waitFor();
+      await button("Заполнить пример").click();
+      await button("Сохранить").click();
+      await p.getByText("Данные пассажира сохранены").waitFor();
+      assert.equal(user.profile.number, "DEMO-000");
+      assert(
+        !(await p
+          .locator(".account-home")
+          .innerText()
+          .then((t) => t.includes("DEMO-000"))),
+      );
+      await button(/^Уведомления/).click();
+      await shot("notifications" + width);
+      const toggle = p.getByRole("switch", { name: "Перед поездкой" });
+      await toggle.uncheck();
+      await p.keyboard.press("Escape");
+      await button(/^Уведомления/).click();
+      assert(await toggle.isChecked());
+      await toggle.uncheck();
+      await button("Сохранить").click();
+      await p.getByText("Включено 1 из 3").waitFor();
+      assert.equal(user.profile.number, "DEMO-000");
+      await button(/^Данные пассажира/).click();
+      await button("Удалить сохранённые данные").click();
+      await button("Отмена").click();
+      assert.equal(
+        await p.getByLabel(/Фамилия/).inputValue(),
+        "Руслан Примеров",
+      );
+      await button("Удалить сохранённые данные").click();
+      await button("Удалить").click();
+      await p.getByText("Данные пассажира удалены").waitFor();
+      assert.equal(user.prefs.before, false);
+      user.prefs = {};
+    }
+    await p.setViewportSize({ width: 390, height: 844 });
+    await button(/^Попутчики/).click();
+    await p.getByLabel("Телефон взрослого").fill("+7 000 000-00-01");
+    await button("Создать одноразовую ссылку").click();
+    assert.equal(
+      await p.getByLabel("Ссылка для приглашения").inputValue(),
+      base + "/app/invite#demo-test",
+    );
+    await button("Готово").click();
+    await button(/^Изменить номер/).click();
+    await p.getByLabel("Новый номер").fill("+7 000 000-00-03");
+    await button("Получить два кода").click();
+    await p.getByLabel(/^Код для прежнего/).fill("123456");
+    await p.getByLabel(/^Код для \+7/).fill("123456");
+    await button("Подтвердить смену").click();
+    await button(/Изменить номер .*00-03/).waitFor();
+    orders = [];
+    personal.cases = [
+      {
+        id: 1,
+        kind: "Жалоба на отзыв",
+        closed: true,
+        detail: { resolution: "Проверено" },
+      },
+    ];
+    user.roles = [
+      { ...carrier, role: "owner" },
+      {
+        ...carrier,
+        carrier_id: 2,
+        role: "dispatch",
+        carrier__name: "Пригородный экспресс",
+      },
+    ];
+    user.admin = true;
+    await p.reload();
+    for (const target of ["company/1", "company/2", "admin"])
+      await p.locator('.account-home a[href="/app/' + target + '"]').waitFor();
+    await shot("owner");
+    await button(/^Мои обращения/).click();
+    await button("Обжаловать").click();
+    await p.getByLabel("Основание пересмотра").fill("Проверка");
+    await button("Отправить").click();
+    await p.getByText("На рассмотрении", { exact: true }).waitFor();
+    await close();
+    user.admin = false;
+    user.roles = [carrier];
+    user.name = "Артём";
+    for (const width of [320, 390, 1280]) {
+      await p.setViewportSize({ width, height: 844 });
+      await p.goto(base + "/app/driver/cab/profile");
+      await p.getByText("4,8 из 5").waitFor();
+      await shot("driver" + width);
+      await p.locator(".account-roles").getByText("Пассажир").click();
+      await button(/^Данные пассажира/).waitFor();
+      await p.locator(".account-roles").getByText("Водитель").click();
+      await p.locator(".work-menu").getByText("Бронирование").waitFor();
+    }
+    user.roles.push({
+      ...carrier,
+      editor: false,
+      carrier_id: 2,
+      carrier__name: "Восток",
+    });
+    await p.reload();
+    await p.getByRole("combobox", { name: "Перевозчик" }).selectOption("2");
+    await p.getByText("Назначенный транспорт").waitFor();
+    assert.equal(await p.getByText("Продажа билетов").count(), 0);
+    await p.locator(".work-menu").getByText("Машины").click();
+    await p.getByText("Назначенные машины").waitFor();
+    assert.deepEqual(errors, []);
+    console.log(
+      engine.name(),
+      "profiles, settings, phone, companions, appeals, roles, permissions OK",
+    );
+  } finally {
+    await browser.close();
+  }
+}

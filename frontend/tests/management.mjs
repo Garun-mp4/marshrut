@@ -127,17 +127,22 @@ async function previousBookings(buyer) {
 }
 try {
   const buyer = await sign(0, "profile");
+  await buyer.getByRole("button", { name: /^Данные пассажира/ }).click();
   await click(buyer, "Заполнить пример");
   await click(buyer, "Сохранить");
-  await buyer.getByText("Сохранено", { exact: true }).waitFor();
+  await buyer.getByText("Данные пассажира сохранены").waitFor();
   await buyer.reload();
+  await buyer.getByRole("button", { name: /^Данные пассажира/ }).click();
   assert.equal(
     await buyer.getByLabel(/Фамилия/).inputValue(),
     "Руслан Примеров",
   );
+  await click(buyer, "Закрыть");
   if (process.argv.includes("history")) await previousBookings(buyer);
+  await buyer.getByRole("button", { name: /^Данные пассажира/ }).click();
   await click(buyer, "Удалить сохранённые данные");
-  await buyer.getByText("Сохранено", { exact: true }).waitFor();
+  await click(buyer, "Удалить");
+  await buyer.getByText("Данные пассажира удалены").waitFor();
   await buyer.goto(base + "/app/business");
   const company = "Учебный перевозчик " + Date.now().toString().slice(-5);
   await buyer.getByLabel("Название", { exact: true }).fill(company);

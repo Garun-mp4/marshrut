@@ -54,6 +54,113 @@ function Switch({
   );
 }
 
+type UpdatePerson = (patch: Data) => void;
+export function ExamplePerson({ update }: { update: UpdatePerson }) {
+  return (
+    <button
+      type="button"
+      className="plain"
+      onClick={() =>
+        update({
+          name: "Руслан Примеров",
+          birth: "1995-02-01",
+          type: "Паспорт",
+          number: "DEMO-000",
+          gender: "Мужской",
+          country: "Россия",
+        })
+      }
+    >
+      <WandSparkles size={16} />
+      Заполнить пример
+    </button>
+  );
+}
+
+export function PersonFields({
+  p,
+  update,
+  error,
+  touch,
+}: {
+  p: Data;
+  update: UpdatePerson;
+  error: (key: string) => string | undefined;
+  touch: React.Dispatch<React.SetStateAction<string[]>>;
+}) {
+  function field(
+    key: string,
+    label: string,
+    placeholder = "",
+    options?: string[],
+  ) {
+    const message = error(key);
+    const props = {
+      value: key === "birth" ? displayBirth(p.birth) : (p[key] ?? ""),
+      onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
+        update({
+          [key]: key === "birth" ? parseBirth(e.target.value) : e.target.value,
+        }),
+      onBlur: () =>
+        touch((prev) => (prev.includes(key) ? prev : [...prev, key])),
+      "aria-invalid": !!message,
+      "aria-describedby": message ? "error-" + key : undefined,
+      "aria-label": label,
+      required: true,
+    };
+    return (
+      <label className={"person-field person-" + key}>
+        {label}
+        {options ? (
+          <select {...props}>
+            {options.map((option) => (
+              <option key={option}>{option}</option>
+            ))}
+          </select>
+        ) : (
+          <input
+            {...props}
+            placeholder={placeholder}
+            autoComplete="off"
+            spellCheck={false}
+            inputMode={key === "birth" ? "numeric" : "text"}
+            maxLength={key === "birth" ? 10 : undefined}
+          />
+        )}
+        {message && <small id={"error-" + key}>{message}</small>}
+      </label>
+    );
+  }
+
+  return (
+    <div className="person-fields">
+      {field("name", "Фамилия, имя, отчество (если есть)", "Как в документе")}
+      {field("birth", "Дата рождения", "ДД.ММ.ГГГГ")}
+      <Switch
+        label="Пол"
+        value={p.gender}
+        options={[
+          ["Мужской", "М"],
+          ["Женский", "Ж"],
+        ]}
+        change={(gender) => update({ gender })}
+        error={error("gender")}
+      />
+      {field("country", "Гражданство")}
+      {field("type", "Документ", "", [
+        "Паспорт",
+        "Свидетельство о рождении",
+        "Другой",
+      ])}
+      {field(
+        "number",
+        p.type === "Паспорт" ? "Серия и номер паспорта" : "Номер документа",
+        p.type === "Паспорт" ? "Серия и номер" : "Как в документе",
+      )}
+    </div>
+  );
+}
+
 export function PassengerForm({
   people,
   setPeople,
@@ -131,49 +238,6 @@ export function PassengerForm({
       ? problems[index][key]
       : undefined;
   }
-  function field(
-    key: string,
-    label: string,
-    placeholder = "",
-    options?: string[],
-  ) {
-    const message = error(key);
-    const props = {
-      value: key === "birth" ? displayBirth(p.birth) : (p[key] ?? ""),
-      onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
-        update({
-          [key]: key === "birth" ? parseBirth(e.target.value) : e.target.value,
-        }),
-      onBlur: () =>
-        touch((prev) => (prev.includes(key) ? prev : [...prev, key])),
-      "aria-invalid": !!message,
-      "aria-describedby": message ? "error-" + key : undefined,
-      "aria-label": label,
-      required: true,
-    };
-    return (
-      <label className={"person-field person-" + key}>
-        {label}
-        {options ? (
-          <select {...props}>
-            {options.map((option) => (
-              <option key={option}>{option}</option>
-            ))}
-          </select>
-        ) : (
-          <input
-            {...props}
-            placeholder={placeholder}
-            autoComplete="off"
-            spellCheck={false}
-            inputMode={key === "birth" ? "numeric" : "text"}
-            maxLength={key === "birth" ? 10 : undefined}
-          />
-        )}
-        {message && <small id={"error-" + key}>{message}</small>}
-      </label>
-    );
-  }
   const jump = useRef<"error" | "person" | null>(null);
   function open(i: number) {
     if (i === index) return;
@@ -218,25 +282,7 @@ export function PassengerForm({
               ? "Пассажир " + (index + 1) + " из " + people.length
               : "Пассажир"}
           </h2>
-          {!p.token && (
-            <button
-              type="button"
-              className="plain"
-              onClick={() =>
-                update({
-                  name: "Руслан Примеров",
-                  birth: "1995-02-01",
-                  type: "Паспорт",
-                  number: "DEMO-000",
-                  gender: "Мужской",
-                  country: "Россия",
-                })
-              }
-            >
-              <WandSparkles size={16} />
-              Заполнить пример
-            </button>
-          )}
+          {!p.token && <ExamplePerson update={update} />}
         </div>
         {isGroup && (
           <div
@@ -283,37 +329,7 @@ export function PassengerForm({
           <p className="note">Данные попутчика получены по приглашению.</p>
         ) : (
           <>
-            <div className="person-fields">
-              {field(
-                "name",
-                "Фамилия, имя, отчество (если есть)",
-                "Как в документе",
-              )}
-              {field("birth", "Дата рождения", "ДД.ММ.ГГГГ")}
-              <Switch
-                label="Пол"
-                value={p.gender}
-                options={[
-                  ["Мужской", "М"],
-                  ["Женский", "Ж"],
-                ]}
-                change={(gender) => update({ gender })}
-                error={error("gender")}
-              />
-              {field("country", "Гражданство")}
-              {field("type", "Документ", "", [
-                "Паспорт",
-                "Свидетельство о рождении",
-                "Другой",
-              ])}
-              {field(
-                "number",
-                p.type === "Паспорт"
-                  ? "Серия и номер паспорта"
-                  : "Номер документа",
-                p.type === "Паспорт" ? "Серия и номер" : "Как в документе",
-              )}
-            </div>
+            <PersonFields p={p} update={update} error={error} touch={touch} />
             <label className="tick">
               <input
                 type="checkbox"

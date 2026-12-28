@@ -108,7 +108,7 @@ type InputProps = {
   p: Data;
   edit: (key: string) => (v: boolean | string) => void;
 };
-function Switch({
+export function Switch({
   value,
   on,
   title,

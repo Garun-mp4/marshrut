@@ -1,4 +1,4 @@
-import { CurrentTrip } from "./CurrentTrip";
+import { ProfileHome, ProfileGroup, ProfileRow } from "./ProfileHome";
 import {
   useContext,
   useState,
@@ -31,7 +31,6 @@ import {
   Settings2,
   ArrowRight,
   ArrowLeft,
-  LogOut,
 } from "lucide-react";
 import {
   Session,
@@ -43,7 +42,7 @@ import {
   logout,
   stamp,
 } from "./ui";
-import { NewPhone } from "./Account";
+import { PhoneChange } from "./AccountDialogs";
 import { Driver } from "./Driver";
 import { type Data } from "./net";
 import { Garage } from "./Garage";
@@ -52,7 +51,7 @@ import { AvatarEditor } from "./AvatarEditor";
 import { Contacts, Notifications, Experience } from "./ProfileControls";
 import { validName } from "./profileTools";
 import "./profile.css";
-import { DriverCard, Reviews, jpeg } from "./DriverCard";
+import { DriverCard, Reviews } from "./DriverCard";
 import "./workspace.css";
 
 const home = "/app/driver";
@@ -75,37 +74,65 @@ const pages: Record<string, [string, typeof BusFront]> = {
   preview: ["Публичный профиль", Eye],
   setup: ["Первая настройка", Settings2],
 };
-function Menu({ keys }: { keys: string[] }) {
+function DriverOptions({ d }: { d: Data }) {
+  const row = (
+    key: string,
+    hint?: string,
+    tone: "blue" | "violet" | "green" | "slate" = "blue",
+  ) => (
+    <ProfileRow
+      title={pages[key][0]}
+      icon={pages[key][1]}
+      hint={hint}
+      tone={tone}
+      to={url(key)}
+      fromCab
+    />
+  );
   return (
-    <div className="work-menu">
-      {keys.map((key) => {
-        const [label, Icon] = pages[key];
-        return (
-          <Link
-            key={key}
-            className="work-link"
-            to={url(key)}
-            state={{ fromCab: true }}
-          >
-            <Icon size={20} />
-            <span className="grow">{label}</span>
-            <ChevronRight size={17} />
-          </Link>
-        );
-      })}
-    </div>
+    <>
+      <ProfileGroup title="Транспорт и рейсы">
+        {row(
+          "garage",
+          d.editor ? "Управление автопарком" : "Назначенный транспорт",
+        )}
+        {d.editor && row("seats")}
+        {d.editor && row("routes")}
+        {row("schedule", d.editor ? undefined : "Расписание задаёт диспетчер")}
+      </ProfileGroup>
+      {d.editor && (
+        <ProfileGroup title="Продажа билетов">
+          {row("fares", undefined, "green")}
+          {row("booking", undefined, "green")}
+          {row("payment", undefined, "green")}
+        </ProfileGroup>
+      )}
+      <ProfileGroup title="Настройки водителя">
+        {row("alerts", "События рейсов и напоминания", "violet")}
+        {row("security", "PIN и активные сеансы", "slate")}
+      </ProfileGroup>
+    </>
   );
 }
 function Security({ c }: { c: number }) {
   const q = useData("work?carrier=" + c + "&sessions=1"),
     a = useAction();
+  const [changePhone, togglePhone] = useState(false);
   const [old, O] = useState(""),
     [pin, P] = useState(""),
     [repeat, R] = useState("");
   if (!q.data) return <Wait q={q} />;
   return (
     <div className="panel stack">
-      <NewPhone />
+      <button className="soft" onClick={() => togglePhone(true)}>
+        Изменить номер
+      </button>
+      {changePhone && (
+        <PhoneChange
+          close={() => togglePhone(false)}
+          saved={() => togglePhone(false)}
+        />
+      )}
       <h2>PIN сотрудника</h2>
       <small>
         {q.data.customPin
@@ -486,7 +513,14 @@ export function Workspace() {
     });
   }
   return (
-    <div className="work narrow stack" key={section + c}>
+    <div
+      className={
+        section === "profile"
+          ? "work medium stack account-work"
+          : "work narrow stack"
+      }
+      key={section + c}
+    >
       <nav aria-label="Кабинет водителя" className="work-tabs">
         {["trips", "garage", "schedule", "profile"].map((k) => {
           const [title, Icon] = pages[k];
@@ -515,7 +549,7 @@ export function Workspace() {
           }}
         />
       )}
-      {section !== "trips" && (
+      {section !== "trips" && section !== "profile" && (
         <div className="work-heading">
           <button
             type="button"
@@ -562,55 +596,9 @@ export function Workspace() {
         </>
       )}
       {section === "profile" && (
-        <>
-          <CurrentTrip />
-          <Link
-            className="work-link"
-            to={url("personal")}
-            state={{ fromCab: true }}
-          >
-            <div className="avatar">
-              {d.public.avatar ? (
-                <img src={jpeg(d.public.avatar)} alt="" />
-              ) : (
-                <UserRound />
-              )}
-            </div>
-            <span className="grow">
-              {d.public.name}
-              <small>
-                {role.carrier__name} ·{" "}
-                {d.editor ? "Можно менять парк и график" : "Назначенные рейсы"}
-              </small>
-            </span>
-            <ChevronRight />
-          </Link>
-          {!d.p.ready && (
-            <Link className="btn" to={url("setup")} state={{ fromCab: true }}>
-              Начать настройку
-            </Link>
-          )}
-          <Menu keys={["personal", "contacts", "preview", "ratings"]} />
-          <Menu
-            keys={[
-              "garage",
-              "seats",
-              "routes",
-              "schedule",
-              "fares",
-              "booking",
-              "payment",
-            ]}
-          />
-          <Menu keys={["alerts", "security"]} />
-          <Link className="plain" to="/app/profile">
-            Пассажирский профиль
-          </Link>
-          <button className="plain" onClick={logout}>
-            <LogOut size={18} />
-            Выйти
-          </button>
-        </>
+        <ProfileHome driver={d} role={role} back={back}>
+          <DriverOptions d={d} />
+        </ProfileHome>
       )}
       {fleet && (
         <Garage
