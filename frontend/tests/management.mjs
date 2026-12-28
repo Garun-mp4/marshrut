@@ -75,18 +75,22 @@ async function previousBookings(buyer) {
     )
     .at(-1);
   await buyer.goto(base + "/app/trip/" + trip.id + "?pair=0-1&count=1");
+  await click(buyer, "Выбрать место");
   const chair = buyer
     .getByRole("button", { name: /Место \d+,/ })
     .and(buyer.locator("button:enabled"))
     .first();
   await chair.click();
-  await click(buyer, "Удержать на 5 минут");
+  await click(buyer, "Продолжить");
   await buyer.getByLabel(/Фамилия/).waitFor();
   assert.equal(
     await buyer.getByLabel(/Фамилия/).inputValue(),
     "Руслан Примеров",
   );
-  await click(buyer, "Проверить заказ");
+  await buyer
+    .locator(".checkout-summary")
+    .getByText(/Руслан Примеров/)
+    .waitFor();
   await click(buyer, "Забронировать");
   await buyer.getByText("Бронь подтверждена", { exact: true }).waitFor();
   console.log("Autofill complete");

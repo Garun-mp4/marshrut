@@ -73,6 +73,27 @@ def test_no_show_status(env):
     assert card["status"] == "absent" and card["total"] == 0
 
 
+def test_back_releases_only_an_unsubmitted_hold(env):
+    t, *_, u = env
+
+    def back(order):
+        act(
+            u,
+            t,
+            "orders/" + order["id"] + "/cancel",
+            seatId=order["first"],
+            reason="Изменение выбора",
+            holdOnly=True,
+        )
+
+    back(book(t, u, more=[{"seat": 8}], submit=False))
+    assert not Seat.objects.filter(active=True).exists()
+    confirmed = book(t, u)
+    with pytest.raises(Fault):
+        back(confirmed)
+    assert Seat.objects.get(pk=confirmed["first"]).active
+
+
 def test_order_path_must_match(env):
     t, _, m, *_, u = env
     one, two = book(t, u), book(t, u, n=8)

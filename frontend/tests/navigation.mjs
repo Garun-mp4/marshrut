@@ -117,15 +117,21 @@ for (const engine of [chromium, webkit, firefox]) {
     const tab = await page.context().newPage();
     await tab.goto(base + link);
     await tab.waitForURL(base + link);
-    await tab.locator(".chair").first().waitFor();
+    await tab
+      .getByRole("button", { name: "Выбрать место", exact: true })
+      .waitFor();
     await tab.close();
     await first.press("Enter");
-    await page.locator(".chair").first().waitFor();
+    await page
+      .getByRole("button", { name: "Выбрать место", exact: true })
+      .waitFor();
     await page.goBack();
     await page.locator(".trip-link:focus").waitFor();
     // Remove the result in the network response just before returning.
     await first.press("Enter");
-    await page.locator(".chair").first().waitFor();
+    await page
+      .getByRole("button", { name: "Выбрать место", exact: true })
+      .waitFor();
     await page.route(/\/api\/v1\/trips\?/, async (r) =>
       r.fulfill({ json: { items: [], nearest: [] } }),
     );

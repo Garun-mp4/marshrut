@@ -1,4 +1,10 @@
-import { useContext, useState, useEffect } from "react";
+import {
+  useContext,
+  useState,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+} from "react";
 import {
   Link,
   useLocation,
@@ -10,6 +16,7 @@ import {
   ArrowRightLeft,
   ArrowRight,
   ChevronRight,
+  ChevronLeft,
   BadgeCheck,
   BusFront,
   Star,
@@ -25,7 +32,7 @@ import {
   useAction,
   useData,
   Wait,
-  Gate,
+  Login,
   Title,
   Session,
   Field,
@@ -358,7 +365,7 @@ function TripResult({
             ])}
           </span>
           <span className="btn">
-            Выбрать места <ChevronRight size={17} aria-hidden />
+            О рейсе <ChevronRight size={17} aria-hidden />
           </span>
         </div>
       </Link>
@@ -449,24 +456,51 @@ function Reviews({ t }: any) {
   );
 }
 export function Trip() {
-  const { id } = useParams(),
-    [params] = useSearchParams(),
-    nav = useNavigate(),
-    u = useContext(Session),
-    a = useAction();
+  const { id } = useParams();
+  const [params] = useSearchParams();
   const q = useData(
     "trips/" + id + "/availability?pair=" + (params.get("pair") || ""),
     5000,
   );
+  if (!q.data) return <Wait q={q} />;
+  if (!q.data.items.length)
+    return (
+      <>
+        <Title back="/app">Продажи закрыты</Title>
+        <Link to="/app">Найти другие рейсы</Link>
+      </>
+    );
+  return <Booking items={q.data.items} />;
+}
+
+function Booking({ items }: { items: Data[] }) {
+  const { pathname, search, state } = useLocation();
+  const [params] = useSearchParams();
+  const nav = useNavigate();
+  const u = useContext(Session);
+  const a = useAction(),
+    release = useAction();
+  const stage =
+    state?.booking === "checkout"
+      ? "checkout"
+      : state?.booking === "seats"
+        ? "seats"
+        : "info";
+  const t = items[0],
+    id = t.id;
+  const requested = Number(params.get("count"));
+  const count = Number.isInteger(requested) && requested > 0 ? requested : 1;
+  const title = useRef<HTMLHeadingElement>(null);
+  const [pending, setPending] = useState<{ price: number; total: number }>();
   const [chosen, set] = useState<Data[]>([]),
     [list, L] = useState(false),
     [bagsOpen, showBags] = useState(false),
-    [step, S] = useState(0),
     [hold, H] = useState<Data>(),
     [people, P] = useState<Data[]>([]),
     [seconds, T] = useState(0);
-  const grants = useData(u.id ? "personal" : "", 10000);
+  const grants = useData(stage === "checkout" && u.id ? "personal" : "", 10000);
   useEffect(() => {
+    if (!hold) return;
     const tick = () =>
       T(
         Math.max(
@@ -478,16 +512,6 @@ export function Trip() {
     const h = setInterval(tick, 1000);
     return () => clearInterval(h);
   }, [hold]);
-  if (!q.data) return <Wait q={q} />;
-  const t = q.data.items[0],
-    count = Number(params.get("count") || 1);
-  if (!t)
-    return (
-      <>
-        <Title back="/app">Продажи закрыты</Title>
-        <Link to="/app">Найти другие рейсы</Link>
-      </>
-    );
   const start = t.stops[t.a],
     pair = adjacent(t, count),
     bus = t.bus;
@@ -527,31 +551,60 @@ export function Trip() {
         : "Превышен лимит мест в заказе"}
     </p>
   );
-  function back() {
-    if (step === 0) {
-      if (history.state?.idx) nav(-1);
-      else nav("/app");
-      return;
-    }
-    if (step === 2 && hold && seconds === 0) {
-      H(undefined);
-      S(0);
-      return;
-    }
-    if (step === 2 && hold) {
-      a.run(
-        "orders/" + hold.id + "/cancel",
-        { seatId: hold.first, reason: "Изменение выбора" },
-        () => {
-          H(undefined);
-          S(0);
-        },
-        "",
-      );
-      return;
-    }
-    S(step - 1);
+
+  const unavailable =
+    t.error ||
+    (count > (bus.limit || 16)
+      ? "Слишком много пассажиров для одного заказа"
+      : t.free < count
+        ? t.free
+          ? "Недостаточно свободных мест"
+          : "Свободных мест нет"
+        : "");
+  function go(booking: "seats" | "checkout") {
+    nav({ pathname, search }, { state: { booking } });
   }
+  function back() {
+    if (history.state?.idx) nav(-1);
+    else nav("/app");
+  }
+  useLayoutEffect(() => {
+    showBags(false);
+    title.current?.focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+  }, [stage]);
+  // Browser history stores only the step. Returning to a page must never
+  // create a fresh hold without a new click on Continue.
+  useEffect(() => {
+    if (stage !== "checkout") {
+      setPending(undefined);
+      if (hold && !a.busy) {
+        H(undefined);
+        if (Date.parse(hold.expires) > Date.now()) {
+          release.run(
+            "orders/" + hold.id + "/cancel",
+            { seatId: hold.first, reason: "Изменение выбора", holdOnly: true },
+            undefined,
+            "",
+          );
+        }
+      }
+      return;
+    }
+    if (!chosen.length) {
+      back();
+      return;
+    }
+    if (!u.id || !pending || a.busy || hold) return;
+    setPending(undefined);
+    if (
+      !invalid &&
+      !t.error &&
+      pending.price === t.price &&
+      pending.total === total
+    )
+      reserve();
+  }, [stage, u.id, hold, a.busy]);
   function reserve() {
     a.run(
       "holds",
@@ -564,7 +617,7 @@ export function Trip() {
         items: chosen,
         linked: params.get("linked"),
       },
-      async (x) => {
+      (x) => {
         H(x);
         P(
           chosen.map((s, i) => ({
@@ -575,48 +628,35 @@ export function Trip() {
             seat: s.seat,
           })),
         );
-        S(2);
+        T(Math.max(0, Math.floor((Date.parse(x.expires) - Date.now()) / 1000)));
         scrollTo(0, 0);
       },
       "",
     );
   }
-  const sidebar = (
-    <aside className="stack trip-sidebar">
-      <TripDetails t={t} carrierReviews={<Reviews t={t} />}>
-        <Times t={t} />
-        <small className="trip-clock">
-          {t.delay > 0 && <b>Задержка {t.delay} мин · </b>}Обновлено{" "}
-          {stamp(t.updated)}
-        </small>
-      </TripDetails>
-      {step !== 0 && (
-        <div className="panel stack">
-          <h3>Багаж и стоимость</h3>
-          <Baggage chosen={chosen} price={t.price} bus={bus} fare={fare} />
-          <div className="row">
-            <b>При посадке</b>
-            <h2>{rub(total)}</h2>
-          </div>
-          {terms}
-          {step === 1 && t.error && <p className="alert">{t.error}</p>}
-        </div>
-      )}
-    </aside>
-  );
+
+  const heading =
+    stage === "info"
+      ? "О рейсе"
+      : stage === "seats"
+        ? "Выбор мест"
+        : "Оформление";
+  const step = stage === "info" ? 1 : stage === "seats" ? 2 : 3;
+  const day = localDate(start, t.delay);
   return (
-    <>
-      <div className="booking-title">
-        <Title
-          back={back}
-          small={localDate(start, t.delay) + " · местное время"}
-        >
-          <TripName t={t} />
-        </Title>
-      </div>
-      {q.data.items.length > 1 && (
+    <div className="booking">
+      <header className="booking-title">
+        <button className="plain" onClick={back} disabled={a.busy}>
+          <ChevronLeft size={17} /> Назад
+        </button>
+        <h1 ref={title} tabIndex={-1}>
+          {heading}
+        </h1>
+        <small aria-label={"Шаг " + step + " из 3"}>{step} из 3</small>
+      </header>
+      {stage === "info" && items.length > 1 && (
         <div className="tabs row">
-          {q.data.items.map((x: Data) => (
+          {items.map((x: Data) => (
             <Link
               className="btn soft"
               key={x.a + "-" + x.b}
@@ -635,191 +675,108 @@ export function Trip() {
           ))}
         </div>
       )}
-      <div className={step === 0 ? "split picking" : "split"}>
-        {step === 0 && sidebar}
-        <div className="panel stack">
-          {step === 0 ? (
-            <>
-              <div className="row seat-heading">
-                <h2>
-                  Выберите места
-                  {count > 1 ? " · " + chosen.length + "/" + count : ""}
-                </h2>
-                <button className="plain" onClick={() => L(!list)}>
-                  {list ? "Схема" : "Списком"}
-                </button>
-              </div>
-              {count > 1 && (
-                <button
-                  className="soft"
-                  onClick={() =>
-                    set(
-                      (pair.length
-                        ? pair
-                        : bus.rows
-                            .flat()
-                            .filter((n: number) => n > 0 && !t.taken[n])
-                            .slice(0, count)
-                      ).map(
-                        (seat: number) =>
-                          chosen.find((s) => s.seat === seat) || { seat },
-                      ),
-                    )
-                  }
-                >
-                  {pair.length
-                    ? "Выбрать рядом"
-                    : "Рядом нет · предложить отдельно"}
-                </button>
-              )}
-              <Cabin
-                bus={bus}
-                onBaggage={openBaggage}
-                taken={Object.fromEntries(
-                  Object.entries(t.taken).filter(
-                    ([n]) => !chosen.some((s) => s.seat === +n),
-                  ),
-                )}
-                list={list}
-                selected={chosen.map((s) => s.seat)}
-                on={(n: number) =>
-                  set(
-                    chosen.some((s) => s.seat === n)
-                      ? chosen.filter((s) => s.seat !== n)
-                      : [...chosen, { seat: n }],
-                  )
-                }
-              />
-            </>
-          ) : step === 1 ? (
-            <Gate>
-              <h2>Удержать места на 5 минут?</h2>
-              <p>Кресла останутся доступны другим до начала оформления.</p>
-              <button
-                disabled={a.busy || invalid || !!t.error}
-                onClick={reserve}
-              >
-                Начать оформление
-              </button>
-            </Gate>
-          ) : (
-            <>
-              <div className="row">
-                <h2>{step === 2 ? "Пассажиры" : "Проверьте заказ"}</h2>
-                <b>
-                  {seconds
-                    ? "Осталось " +
-                      Math.floor(seconds / 60) +
-                      ":" +
-                      String(seconds % 60).padStart(2, "0")
-                    : "Срок истёк"}
-                </b>
-              </div>
-              {people.map((p, i) => (
-                <section className="stack inset" key={p.seat}>
-                  <h3>Место № {p.seat}</h3>
-                  {step === 2 ? (
-                    <>
-                      <Field
-                        label="Кто едет"
-                        value={p.token || (p.self ? "me" : "other")}
-                        options={[
-                          ["me", "Я"],
-                          ["other", "Другой пассажир или ребёнок"],
-                          ...(grants.data?.grants || [])
-                            .filter((g: Data) => g.ready)
-                            .map((g: Data) => [
-                              g.token,
-                              "Приглашённый · " + g.token.slice(-4),
-                            ]),
-                        ]}
-                        on={(v: string) =>
-                          person(i, {
-                            self: v === "me",
-                            token: v.length > 10 ? v : "",
-                            ...(v === "me" ? u.profile : {}),
-                          })
-                        }
-                      />
-                      {!p.token && (
-                        <>
-                          <Identity p={p} set={(x: Data) => person(i, x)} />
-                          {p.self ? (
-                            <Tick
-                              value={p.save}
-                              on={(v: boolean) => person(i, { save: v })}
-                            >
-                              Сохранить мои данные в профиле
-                            </Tick>
-                          ) : (
-                            <Tick
-                              value={p.consent}
-                              on={(v: boolean) => person(i, { consent: v })}
-                            >
-                              Я получил разрешение или представляю ребёнка
-                            </Tick>
-                          )}
-                        </>
-                      )}
-                    </>
-                  ) : (
-                    <p>
-                      {p.token ? "Попутчик по приглашению" : p.name} ·{" "}
-                      {rub(fare(chosen[i]))}
-                    </p>
-                  )}
-                </section>
-              ))}
-              <div className="row">
-                <b>При посадке</b>
-                <h3>{rub(total)}</h3>
-              </div>
-              {seconds ? (
-                step === 2 ? (
-                  <button onClick={() => S(3)}>Проверить заказ</button>
-                ) : (
-                  <button
-                    disabled={a.busy}
-                    onClick={() =>
-                      a.run(
-                        "orders",
-                        { trip: t.id, order: hold?.id, people },
-                        (x) => nav("/app/orders/" + x.id),
-                        "",
-                      )
-                    }
-                  >
-                    Забронировать
-                  </button>
-                )
-              ) : (
-                <button
-                  onClick={() => {
-                    H(undefined);
-                    S(0);
-                  }}
-                >
-                  Проверить места заново
-                </button>
-              )}
-            </>
-          )}
-          {step === 1 && conflict}
-          {step > 0 && a.feedback}
-        </div>
-        {step !== 0 && sidebar}
-        {step === 0 && terms}
-      </div>
-      {step === 0 && (
+
+      {stage === "info" && (
         <>
-          <section className="booking-dock" aria-label="Ваш выбор">
-            {conflict}
-            {t.error && (
+          <TripDetails t={t} carrierReviews={<Reviews t={t} />}>
+            <div className="trip-date">
+              <small>{day} · местное время</small>
+              <small className="trip-clock">
+                {t.delay > 0 && <b>Задержка {t.delay} мин · </b>}Обновлено{" "}
+                {stamp(t.updated)}
+              </small>
+            </div>
+            <Times t={t} />
+          </TripDetails>
+          {terms}
+          <section className="booking-dock" aria-label="Стоимость поездки">
+            {unavailable && (
               <p role="alert" className="alert">
-                {t.error}
+                {unavailable}
               </p>
             )}
-            {a.feedback}
+            <div className="dock-line">
+              <div className="dock-price">
+                <small>
+                  {count === 1 ? "За место" : count + " × " + rub(t.price)}
+                </small>
+                <strong>{rub(t.price * count)}</strong>
+              </div>
+              <button
+                className="dock-go"
+                disabled={!!unavailable}
+                onClick={() => go("seats")}
+              >
+                {count === 1 ? "Выбрать место" : "Выбрать места"}{" "}
+                <ArrowRight size={18} />
+              </button>
+            </div>
+          </section>
+        </>
+      )}
+      {stage === "seats" && (
+        <>
+          <div className="panel stack picking">
+            <div className="row seat-heading">
+              <b>
+                {count > 1
+                  ? "Выбрано " + chosen.length + " из " + count
+                  : day + " · " + time(start, t.delay)}
+              </b>
+              <button className="plain" onClick={() => L(!list)}>
+                {list ? "Схема" : "Списком"}
+              </button>
+            </div>
+            {count > 1 && (
+              <button
+                className="soft"
+                onClick={() =>
+                  set(
+                    (pair.length
+                      ? pair
+                      : bus.rows
+                          .flat()
+                          .filter((n: number) => n > 0 && !t.taken[n])
+                          .slice(0, count)
+                    ).map(
+                      (seat: number) =>
+                        chosen.find((s) => s.seat === seat) || { seat },
+                    ),
+                  )
+                }
+              >
+                {pair.length
+                  ? "Выбрать рядом"
+                  : "Рядом нет · предложить отдельно"}
+              </button>
+            )}
+            <Cabin
+              bus={bus}
+              onBaggage={openBaggage}
+              taken={Object.fromEntries(
+                Object.entries(t.taken).filter(
+                  ([n]) => !chosen.some((s) => s.seat === +n),
+                ),
+              )}
+              list={list}
+              selected={chosen.map((s) => s.seat)}
+              on={(n: number) =>
+                set(
+                  chosen.some((s) => s.seat === n)
+                    ? chosen.filter((s) => s.seat !== n)
+                    : [...chosen, { seat: n }],
+                )
+              }
+            />
+          </div>
+          <section className="booking-dock" aria-label="Ваш выбор">
+            {!release.busy && !hold && conflict}
+            {unavailable && !invalid && (
+              <p role="alert" className="alert">
+                {unavailable}
+              </p>
+            )}
+            {release.feedback}
             <div className="dock-line">
               <div className="dock-seats">
                 <Armchair size={23} />
@@ -868,16 +825,18 @@ export function Trip() {
               <button
                 className="dock-go"
                 disabled={
-                  chosen.length < count || invalid || a.busy || !!t.error
+                  chosen.length < count ||
+                  invalid ||
+                  a.busy ||
+                  release.busy ||
+                  !!t.error
                 }
                 onClick={() => {
-                  if (u.id) reserve();
-                  else S(1);
-                  scrollTo(0, 0);
+                  setPending({ price: t.price, total });
+                  go("checkout");
                 }}
               >
-                {u.id ? "Удержать на 5 минут" : "Продолжить"}{" "}
-                <ArrowRight size={18} />
+                Продолжить <ArrowRight size={18} />
               </button>
             </div>
           </section>
@@ -909,7 +868,162 @@ export function Trip() {
           )}
         </>
       )}
-    </>
+
+      {stage === "checkout" && chosen.length > 0 && (
+        <div className="stack checkout">
+          <div className="panel stack checkout-trip">
+            <div className="row">
+              <h2>
+                <TripName t={t} />
+              </h2>
+              {hold && (
+                <b className="hold-time">
+                  {seconds
+                    ? Math.floor(seconds / 60) +
+                      ":" +
+                      String(seconds % 60).padStart(2, "0")
+                    : "Срок истёк"}
+                </b>
+              )}
+            </div>
+            <small>
+              {day}, {time(start, t.delay)} · {start.address}
+            </small>
+            <div className="row">
+              <b>№ {chosen.map((s) => s.seat).join(", ")}</b>
+              <strong>{rub(hold?.total ?? total)}</strong>
+            </div>
+          </div>
+          {!hold ? (
+            <>
+              {!a.busy && conflict}
+              {t.error && (
+                <p role="alert" className="alert">
+                  {t.error}
+                </p>
+              )}
+              {a.feedback}
+              {a.busy ? null : invalid || t.error ? (
+                <button onClick={back}>Вернуться к выбору мест</button>
+              ) : !u.id ? (
+                <>
+                  <small>
+                    После входа закрепим выбранные места за вами на 5 минут.
+                  </small>
+                  <Login />
+                </>
+              ) : (
+                !pending && (
+                  <>
+                    {!a.error && (
+                      <p>
+                        Проверьте выбранные места и стоимость перед оформлением.
+                      </p>
+                    )}
+                    <button onClick={reserve}>Удержать места на 5 минут</button>
+                  </>
+                )
+              )}
+            </>
+          ) : !seconds ? (
+            <button onClick={back}>Проверить места заново</button>
+          ) : (
+            <>
+              {people.map((p, i) => (
+                <section className="stack panel" key={p.seat}>
+                  <h3>Место № {p.seat}</h3>
+                  <Field
+                    label="Кто едет"
+                    value={p.token || (p.self ? "me" : "other")}
+                    options={[
+                      ["me", "Я"],
+                      ["other", "Другой пассажир или ребёнок"],
+                      ...(grants.data?.grants || [])
+                        .filter((g: Data) => g.ready)
+                        .map((g: Data) => [
+                          g.token,
+                          "Приглашённый · " + g.token.slice(-4),
+                        ]),
+                    ]}
+                    on={(v: string) =>
+                      person(i, {
+                        self: v === "me",
+                        token: v.length > 10 ? v : "",
+                        ...(v === "me" ? u.profile : {}),
+                      })
+                    }
+                  />
+                  {!p.token && (
+                    <>
+                      <Identity p={p} set={(x: Data) => person(i, x)} />
+                      {p.self ? (
+                        <Tick
+                          value={p.save}
+                          on={(v: boolean) => person(i, { save: v })}
+                        >
+                          Сохранить мои данные в профиле
+                        </Tick>
+                      ) : (
+                        <Tick
+                          value={p.consent}
+                          on={(v: boolean) => person(i, { consent: v })}
+                        >
+                          Я получил разрешение или представляю ребёнка
+                        </Tick>
+                      )}
+                    </>
+                  )}
+                </section>
+              ))}
+              <section className="panel stack checkout-summary">
+                <h2>Проверьте заказ</h2>
+                {chosen.map((s, i) => (
+                  <div className="row" key={s.seat}>
+                    <div>
+                      <b>
+                        № {s.seat} ·{" "}
+                        {people[i].token
+                          ? "Попутчик по приглашению"
+                          : people[i].name || "Пассажир"}
+                      </b>
+                      <small>
+                        {[
+                          s.hand && "Ручная кладь",
+                          s.bags > 0 && "до 10 кг × " + s.bags,
+                          s.large > 0 && "до 20 кг × " + s.large,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ") || "Без багажа"}
+                      </small>
+                    </div>
+                    <b>{rub(fare(s))}</b>
+                  </div>
+                ))}
+                <div className="row">
+                  <b>При посадке</b>
+                  <h2>{rub(hold.total)}</h2>
+                </div>
+                {terms}
+                {a.feedback}
+                <button
+                  disabled={a.busy}
+                  onClick={() =>
+                    a.run(
+                      "orders",
+                      { trip: t.id, order: hold.id, people },
+                      (x) => nav("/app/orders/" + x.id, { replace: true }),
+                      "",
+                    )
+                  }
+                >
+                  Забронировать
+                </button>
+              </section>
+            </>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 const states: Data = {

@@ -71,7 +71,10 @@ for (const engine of [chromium, webkit]) {
         else await el.click();
       } else await card.press("Enter");
       await page.waitForURL(base + href);
-      await page.locator(".chair").first().waitFor();
+      await page
+        .getByRole("button", { name: "Выбрать места", exact: true })
+        .waitFor();
+      assert.equal(await page.locator(".chair").count(), 0);
       assert(
         await page
           .locator(".point")

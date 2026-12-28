@@ -42,16 +42,22 @@ for (const engine of [chromium, webkit, firefox]) {
     };
     await p.goto(url);
     await p.getByText("Нет оценок", { exact: true }).waitFor();
-    await price(1450);
+    await price(2900);
+    assert.equal(await p.locator(".cabin, .dock-bags, .checkout").count(), 0);
     const map = p.locator("a.point");
     assert.equal(
       new URL(await map.getAttribute("href")).searchParams.get("text"),
       trip.stops[trip.a].coords,
     );
     assert.equal(await map.getAttribute("target"), "_blank");
+    await button("Выбрать места").tap();
+    await button("Багаж").waitFor();
+    await price(1450);
     await button("Багаж").tap();
     await dialog.getByText(/Выберите место на схеме/).waitFor();
     await button("К выбору мест").click();
+    await button("Назад").click();
+    await button("Выбрать места").waitFor();
     await p.route("**/api/v1/driver-card?*", async (route) => {
       const response = await route.fetch();
       const json = await response.json();
@@ -77,6 +83,9 @@ for (const engine of [chromium, webkit, firefox]) {
     await p.locator(".carrier-link").click();
     await dialog.getByText("Оценки · Нет оценок").waitFor();
     await button("Закрыть").click();
+    await button("Выбрать места").click();
+    await p.locator(".cabin").waitFor();
+    assert.equal(await p.locator(".trip-info, .checkout").count(), 0);
     const seat = (n) =>
       p.getByRole("button", { name: new RegExp("^Место " + n + ",") });
     const cabin = p.locator(".cabin");
@@ -105,6 +114,21 @@ for (const engine of [chromium, webkit, firefox]) {
       .waitFor();
     await button("Готово").click();
     assert(await trunk.evaluate((el) => el === document.activeElement));
+    await price(3350);
+    await button("Продолжить").click();
+    await p.getByRole("heading", { name: "Оформление" }).waitFor();
+    await p.getByLabel("Телефон", { exact: true }).waitFor();
+    assert.equal(
+      await p.locator(".cabin, .trip-info, .booking-dock").count(),
+      0,
+    );
+    await p.goBack();
+    await p.locator(".cabin").waitFor();
+    await price(3350);
+    await button("Назад").click();
+    await button("Выбрать места").waitFor();
+    await p.goForward();
+    await p.locator(".cabin").waitFor();
     await price(3350);
     for (const [width, height] of [
       [320, 568],

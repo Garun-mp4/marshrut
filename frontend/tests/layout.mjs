@@ -115,6 +115,11 @@ try {
     await p.locator(".result").first().waitFor();
     await capture("results", false);
     await p.locator(".result .btn").first().click();
+    await p
+      .getByRole("button", { name: "Выбрать место", exact: true })
+      .waitFor();
+    await capture("details", false);
+    await p.getByRole("button", { name: "Выбрать место", exact: true }).click();
     await p.locator(".chair").first().waitFor();
     await capture("seats", false);
     await ctx.close();

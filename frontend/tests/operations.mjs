@@ -72,6 +72,7 @@ try {
   const trip = await q.locator(".driver h2+small").first().innerText();
   const r = await b.newPage({ viewport: { width: 360, height: 800 } });
   await r.goto(base + "/app/trip/" + trip.replace(/\D/g, ""));
+  await click(r, "Выбрать место");
   const seat = r.getByRole("button", { name: /Место 10,/ });
   await seat.waitFor();
   assert(await seat.isDisabled());
@@ -90,17 +91,18 @@ try {
     .first()
     .waitFor({ state: "attached" });
   await guest.goto(base + "/app/trip/" + id + "?pair=0-1&count=2");
+  await click(guest, "Выбрать места");
   await click(guest, "Выбрать рядом");
   await guest.getByRole("button", { name: "Багаж", exact: true }).click();
   await guest
     .getByRole("button", { name: "Добавить чемодан · место 1", exact: true })
     .click();
   await guest.getByRole("button", { name: "Готово", exact: true }).click();
-  await click(guest, "Удержать на 5 минут");
+  await click(guest, "Продолжить");
   await guest.getByText("Заполнить пример").first().click();
   await guest.getByText("Заполнить пример").last().click();
   await guest.getByText("Я получил разрешение", { exact: false }).click();
-  await click(guest, "Проверить заказ");
+  assert.equal(await guest.locator(".checkout-summary .row").count(), 3);
   await click(guest, "Забронировать");
   await guest.getByText("Бронь подтверждена", { exact: true }).waitFor();
   const orderPath =

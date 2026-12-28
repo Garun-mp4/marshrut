@@ -72,7 +72,8 @@ try {
   else await p.getByLabel("Дата отправления").fill(date);
   await p.locator(".result").first().waitFor();
   await shot(p, "search");
-  await click(p, "Выбрать места");
+  await click(p, "О рейсе");
+  await click(p, "Выбрать место");
   await p.getByRole("button", { name: /Место 7,/ }).click();
   await p.getByRole("button", { name: "Багаж", exact: true }).click();
   await p
@@ -84,12 +85,28 @@ try {
   await shot(p, "cabin", 844);
   await click(p, "Продолжить");
   await login(p, 0);
-  await click(p, "Начать оформление");
   await click(p, "Заполнить пример");
-  await click(p, "Проверить заказ");
+  await p
+    .locator(".checkout-summary")
+    .getByText(/Руслан Примеров/)
+    .waitFor();
+  const released = p.waitForResponse(
+    (r) => r.url().endsWith("/cancel") && r.ok(),
+  );
   await click(p, "Назад");
+  await released;
+  assert.equal(await p.locator(".chair.selected").innerText(), "7");
+  await p
+    .locator(".dock-bags")
+    .filter({ hasText: /Багаж · 1/ })
+    .waitFor();
+  await click(p, "Продолжить");
   assert.equal(await p.getByLabel(/Фамилия/).inputValue(), "Руслан Примеров");
-  await click(p, "Проверить заказ");
+  await p
+    .locator(".checkout-summary")
+    .getByText(/Руслан Примеров/)
+    .first()
+    .waitFor();
   await click(p, "Забронировать");
   await p.getByText("Бронь подтверждена", { exact: true }).waitFor();
   const code = await p.locator(".inset .row b").first().innerText();
@@ -260,13 +277,18 @@ try {
   await p.waitForFunction(() =>
     document.querySelector(".result a")?.href.includes("count=2"),
   );
+  await click(p, "О рейсе");
   await click(p, "Выбрать места");
   await click(p, "Выбрать рядом");
-  await click(p, "Удержать на 5 минут");
+  await click(p, "Продолжить");
   await p.getByText("Заполнить пример").first().click();
   await p.getByText("Заполнить пример").last().click();
   await p.getByText("Я получил разрешение", { exact: false }).click();
-  await click(p, "Проверить заказ");
+  await p
+    .locator(".checkout-summary")
+    .getByText(/Руслан Примеров/)
+    .first()
+    .waitFor();
   await click(p, "Забронировать");
   await p.getByText("Бронь подтверждена", { exact: true }).waitFor();
   p.once("dialog", (d) => d.accept());

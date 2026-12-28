@@ -85,6 +85,9 @@ try {
       );
       await p.screenshot({ path: "../.local/check/large-text.png" });
       await card.press("Enter");
+      await p
+        .getByRole("button", { name: "Выбрать место", exact: true })
+        .click();
       await p.getByRole("button", { name: /Место 7,/ }).click();
       await p.route("**/api/v1/trips/*/availability?*", async (route) => {
         const response = await route.fetch();

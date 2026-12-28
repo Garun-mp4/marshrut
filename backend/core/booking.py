@@ -329,6 +329,9 @@ def change(t, u, d, op):
         staff(u, t)
     else:
         require(u in [s.person, o.buyer])
+    if op == "cancel" and d.get("holdOnly"):
+        # A late Back action must not cancel an order already submitted.
+        check(o.status == "hold", "Удержание уже завершено")
     if op == "cancel" and o.status in ("hold", "waiting"):
         release(o, "cancelled")
     else:
