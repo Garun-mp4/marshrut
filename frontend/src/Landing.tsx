@@ -6,7 +6,7 @@ import {
   ChevronDown,
   ChevronRight,
 } from "lucide-react";
-import { Brand, Navigation } from "./ui";
+import { Brand, Navigation, SiteHeader } from "./ui";
 import { LandingFilm, useLandingFilms } from "./LandingFilm";
 import "./landing.css";
 
@@ -78,23 +78,20 @@ export default function Landing() {
 
   return (
     <div className="landing" data-motion={films.motion}>
+      <SiteHeader>
+        <Navigation
+          links={[
+            ["Расписание", "/app"],
+            ["Мои поездки", "/app/orders"],
+            ["Водителю", "/app/driver"],
+            ["Перевозчикам", "/app/business"],
+            ["Профиль", "/app/profile"],
+          ]}
+        />
+      </SiteHeader>
       <div className="demo-note">
         <strong>Учебная версия.</strong> Рейсы вымышлены, билеты не продаются.
       </div>
-      <header className="global">
-        <div className="band row">
-          <Brand />
-          <Navigation
-            links={[
-              ["Расписание", "/app"],
-              ["Мои поездки", "/app/orders"],
-              ["Водителю", "/app/driver"],
-              ["Перевозчикам", "/app/business"],
-              ["Профиль", "/app/profile"],
-            ]}
-          />
-        </div>
-      </header>
       <nav className="localnav" aria-label="Пассажирам">
         <div className="band row">
           <b>Междугородние поездки</b>

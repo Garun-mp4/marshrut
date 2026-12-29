@@ -73,9 +73,6 @@ button.feed-item:hover {
   color: var(--blue);
 }
 @media (max-width: 480px) {
-  .appbar .wrap:has(.feed-entry) {
-    gap: 2px;
-  }
   .service h1 {
     font-size: 28px;
   }

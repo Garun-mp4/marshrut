@@ -36,32 +36,6 @@
   text-align: center;
   text-wrap: balance;
 }
-.global {
-  position: relative;
-  background: var(--paper);
-  z-index: 6;
-}
-.global nav {
-  display: none;
-}
-.global nav a {
-  color: var(--ink);
-}
-.global nav.open {
-  display: flex;
-  flex-direction: column;
-  position: absolute;
-  top: 100%;
-  inset-inline: 0;
-  background: var(--frost);
-  border-bottom: 1px solid var(--line);
-}
-.landing .global nav.open {
-  max-height: calc(100dvh - 64px - 5rem - env(safe-area-inset-bottom));
-}
-.landing .global nav.open a {
-  font-size: 1rem;
-}
 .localnav {
   position: sticky;
   top: 0;
@@ -419,15 +393,8 @@
   }
 }
 @media (min-width: 821px) {
-  .global nav a[href="/app/orders"] {
+  .landing .appbar nav a[href="/app/orders"] {
     display: none;
-  }
-  .global nav {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    column-gap: clamp(18px, 3.4vw, 48px);
-    font-size: 0.83rem;
   }
   .landing footer .row {
     justify-content: space-between;

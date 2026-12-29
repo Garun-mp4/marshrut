@@ -31,6 +31,7 @@ import {
   Clock3,
   Ban,
   Bell,
+  CircleUserRound,
 } from "lucide-react";
 import { api, db, device, purgeCopies, requestId, type Data } from "./net";
 export const Session = createContext<Data>({});
@@ -152,17 +153,33 @@ export function Wait({ q }: { q: any }) {
     </div>
   );
 }
-export function Brand() {
+export function Brand({ onBlack = false }: { onBlack?: boolean }) {
   return (
     <Link className="brand" to="/">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcSet={whiteLogo} />
-        <img src={blackLogo} width="42" height="20" alt="" />
+        <img
+          src={onBlack ? whiteLogo : blackLogo}
+          width="42"
+          height="20"
+          alt=""
+        />
       </picture>
       MARSHRUT
     </Link>
   );
 }
+export function SiteHeader({ children }: { children: ReactNode }) {
+  return (
+    <header className="appbar">
+      <div className="row wrap">
+        <Brand onBlack />
+        {children}
+      </div>
+    </header>
+  );
+}
+
 export function Navigation({
   links,
   account,
@@ -179,7 +196,7 @@ export function Navigation({
     if (!open) return;
     const button = trigger.current!,
       menu = panel.current!;
-    const header = button.closest(".appbar,.global")!;
+    const header = button.closest(".appbar")!;
     const background = Array.from(header.parentElement!.children).filter(
       (el): el is HTMLElement =>
         el !== header && el instanceof HTMLElement && !el.inert,
@@ -291,63 +308,70 @@ export function Header() {
     <Link
       className="account"
       to={driver ? "/app/driver/cab/profile" : "/app/profile"}
+      aria-label={
+        u.id
+          ? (driver ? "Настройки водителя" : "Профиль") +
+            (u.name ? ", " + u.name : "")
+          : undefined
+      }
     >
-      {u.name || (!navigator.onLine ? "Офлайн" : "Войти")}
+      {u.id ? (
+        <>
+          <CircleUserRound size={21} aria-hidden />
+          <span>{u.name || "Профиль"}</span>
+        </>
+      ) : !navigator.onLine ? (
+        "Офлайн"
+      ) : (
+        "Войти"
+      )}
     </Link>
   );
   return (
     <>
-      <header className="appbar">
-        <div className="row wrap">
-          <Brand />
-          {work ? (
-            <>
-              {admin && (
-                <Link className="leave-admin" to="/app/profile">
-                  Выйти из режима администратора
-                </Link>
-              )}
-              {!admin && (
-                <div className="work-account">
-                  {driver && (
-                    <Link
-                      aria-label="События рейсов"
-                      to="/app/driver/cab/alerts"
-                    >
-                      <Bell size={20} />
-                    </Link>
-                  )}
-                  {account}
-                </div>
-              )}
-            </>
-          ) : (
-            <Navigation
-              links={links}
-              account={
-                <>
-                  {!!u.id && (
-                    <Link
-                      to="/app/notices"
-                      className="feed-entry"
-                      aria-label={
-                        "Лента поездок" +
-                        (unread ? ", непрочитанных " + unread : "")
-                      }
-                    >
-                      <Bell size={20} />
-                      {!!unread && (
-                        <small>{unread > 99 ? "99+" : unread}</small>
-                      )}
-                    </Link>
-                  )}
-                  {account}
-                </>
-              }
-            />
-          )}
-        </div>
-      </header>
+      <SiteHeader>
+        {work ? (
+          <>
+            {admin && (
+              <Link className="leave-admin" to="/app/profile">
+                Выйти из режима администратора
+              </Link>
+            )}
+            {!admin && (
+              <div className="work-account">
+                {driver && (
+                  <Link aria-label="События рейсов" to="/app/driver/cab/alerts">
+                    <Bell size={20} />
+                  </Link>
+                )}
+                {account}
+              </div>
+            )}
+          </>
+        ) : (
+          <Navigation
+            links={links}
+            account={
+              <>
+                {!!u.id && (
+                  <Link
+                    to="/app/notices"
+                    className="feed-entry"
+                    aria-label={
+                      "Лента поездок" +
+                      (unread ? ", непрочитанных " + unread : "")
+                    }
+                  >
+                    <Bell size={20} />
+                    {!!unread && <small>{unread > 99 ? "99+" : unread}</small>}
+                  </Link>
+                )}
+                {account}
+              </>
+            }
+          />
+        )}
+      </SiteHeader>
       {!admin && modes.length > 1 && <ModeBar modes={modes} active={active} />}
     </>
   );

@@ -1,7 +1,6 @@
 @media (pointer: fine) {
   html:has(.search-tools) {
     background: var(--mist);
-    scrollbar-gutter: stable;
   }
 }
 .search-tools {

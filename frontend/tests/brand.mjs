@@ -14,7 +14,8 @@ async function checkBrand(page, scheme) {
           const ctx = document.createElement("canvas").getContext("2d");
           ctx.drawImage(img, 0, 0, 100, 100);
           const [red, , , alpha] = ctx.getImageData(40, 50, 1, 1).data;
-          return red === (dark ? 255 : 0) && alpha === 255;
+          const onBlack = dark || !!img.closest(".appbar");
+          return red === (onBlack ? 255 : 0) && alpha === 255;
         })
       );
     },
@@ -31,13 +32,41 @@ async function checkBrand(page, scheme) {
   assert.equal(icons.length, 1);
   assert.ok(icons[0].includes(dark ? "logo-white" : "logo-black"));
   for (const logo of await page.locator(".brand").all()) {
-    const bg = await logo.evaluate(
-      (link) =>
-        getComputedStyle(link.closest(".global, .appbar, footer"))
-          .backgroundColor,
-    );
-    assert.equal(parseInt(bg.slice(4)) < 128, dark);
+    const { bg, header } = await logo.evaluate((link) => ({
+      bg: getComputedStyle(link.closest(".appbar, footer")).backgroundColor,
+      header: !!link.closest(".appbar"),
+    }));
+    assert.equal(parseInt(bg.slice(4)) < 128, header || dark);
   }
+}
+
+async function headerLayout(page) {
+  const layouts = [];
+  for (const width of [320, 390, 820, 821, 1280, 1920]) {
+    await page.setViewportSize({ width, height: 844 });
+    const layout = await page.locator(".appbar").evaluate(async (bar) => {
+      await document.fonts.ready;
+      await new Promise((done) =>
+        requestAnimationFrame(() => requestAnimationFrame(done)),
+      );
+      const bounds = (el) => el.getBoundingClientRect().toJSON();
+      const link = bar.querySelector("nav a");
+      const font = getComputedStyle(link);
+      return {
+        bar: bounds(bar),
+        logo: bounds(bar.querySelector(".brand")),
+        content: bounds(bar.querySelector(".wrap")),
+        color: getComputedStyle(bar).backgroundColor,
+        font: [font.fontSize, font.fontWeight, font.lineHeight],
+        overflow: bar.scrollWidth - bar.clientWidth,
+      };
+    });
+    assert.equal(layout.bar.y, 0);
+    assert.equal(layout.bar.height, 56);
+    assert.equal(layout.overflow, 0);
+    layouts.push(layout);
+  }
+  return layouts;
 }
 
 for (const engine of [chromium, webkit]) {
@@ -51,10 +80,13 @@ for (const engine of [chromium, webkit]) {
     await page.locator("footer .brand").waitFor();
     await checkBrand(page, "light");
     await checkBrand(page, "dark");
+    const landing = await headerLayout(page);
     await page.locator(".localnav .btn").click();
+    await page.locator(".landing").waitFor({ state: "detached" });
     await page.locator(".appbar .brand").waitFor();
     await checkBrand(page, "dark");
     await checkBrand(page, "light");
+    assert.deepEqual(await headerLayout(page), landing);
     if (engine === chromium) {
       await page.evaluate(() => navigator.serviceWorker.ready);
       await page.waitForFunction(() => !!navigator.serviceWorker.controller);

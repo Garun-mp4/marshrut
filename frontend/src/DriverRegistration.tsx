@@ -9,7 +9,7 @@ import {
   MousePointer2,
   UserRound,
 } from "lucide-react";
-import logo from "./assets/logo-black-no-bg.svg";
+import logo from "./assets/logo-white-no-bg.svg";
 import { Field, Session, useAction } from "./ui";
 import { phoneLabel } from "./profileTools";
 import { ModeBar, modesFor } from "./Modes";
