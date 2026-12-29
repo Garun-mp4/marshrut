@@ -1,4 +1,4 @@
-import {staffPin} from "./staffPin.mjs";
+import { staffPin } from "./staffPin.mjs";
 import { acceptDecision } from "./decide.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
@@ -390,7 +390,7 @@ try {
   await click(owner, "Отзывы");
   owner.setDefaultTimeout(12000);
   const review = owner
-    .locator(".listitem")
+    .locator(".ad-record")
     .filter({ hasText: "Тестовая поездка с багажом" })
     .first();
   await review.getByRole("button", { name: "Ответить" }).click();

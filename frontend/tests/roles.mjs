@@ -57,7 +57,14 @@ try {
       carrier: 1,
       editor: role === "driver",
     });
-    await post(driver, "accept", { token });
+    await driver.goto(base + "/app/invite#" + token);
+    await driver.getByText("Принять приглашение", { exact: true }).waitFor();
+    assert.equal(await driver.getByLabel("Номер документа").count(), 0);
+    await driver.getByText("Принять приглашение", { exact: true }).click();
+    await driver.locator(".decision-accept").click();
+    await driver
+      .getByText(role === "driver" ? /Поздравляем/ : /Приглашение принято/)
+      .waitFor();
     await post(driver, "accept", { token }, 409);
   }
   await driver.goto(base + "/app/driver/cab/garage?carrier=1");

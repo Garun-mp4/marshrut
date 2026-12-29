@@ -1,3 +1,4 @@
+import { Empty } from "./Entry";
 import { Link } from "react-router-dom";
 import { ArrowRight, BusFront, ChevronRight, CalendarDays } from "lucide-react";
 import { useState } from "react";
@@ -90,14 +91,14 @@ export function DriverTrips({
         {items.length ? (
           items.map(ride)
         ) : (
-          <p className="panel">Завершённых рейсов пока нет.</p>
+          <Empty icon={CalendarDays} title="Завершённых рейсов пока нет">
+            <p>Здесь появится история выездов после завершения рейса.</p>
+          </Empty>
         )}
       </section>
     );
   const empty = (
-    <div className="panel stack">
-      <CalendarDays />
-      <h2>Нет назначенных рейсов</h2>
+    <Empty icon={CalendarDays} title="Нет назначенных рейсов">
       {editor ? (
         <>
           <p>
@@ -116,7 +117,7 @@ export function DriverTrips({
       ) : (
         <small>Здесь появятся рейсы, которые вам назначит диспетчер.</small>
       )}
-    </div>
+    </Empty>
   );
   if (overview)
     return (

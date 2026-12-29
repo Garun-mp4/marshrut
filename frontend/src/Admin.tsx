@@ -38,7 +38,7 @@ import { plural } from "./profileTools";
 import { eventName, eventGroup } from "./adminEvents";
 import "./admin.css";
 
-type PageProps = { d: Data };
+type PageProps = { d: Data; carrier?: number };
 const pages = [
   { key: "carriers", title: "Перевозчики", icon: Building2, Page: Carriers },
   { key: "places", title: "Справочник", icon: MapPin, Page: Directory },
@@ -60,7 +60,13 @@ const status: Record<string, string> = {
   backup: "Резервный канал",
 };
 const slots = (n: number) => n + " " + plural(n, ["слот", "слота", "слотов"]);
-function Tag({ state, children }: { state: string; children?: ReactNode }) {
+export function Tag({
+  state,
+  children,
+}: {
+  state: string;
+  children?: ReactNode;
+}) {
   return (
     <span className={"ad-tag ad-" + state}>
       {children || status[state] || state}
@@ -86,7 +92,7 @@ function Badge({
     </span>
   );
 }
-function Summary({
+export function Summary({
   items,
 }: {
   items: [string, number | string, LucideIcon, string][];
@@ -105,7 +111,7 @@ function Summary({
     </div>
   );
 }
-function SearchList({
+export function SearchList({
   items,
   placeholder,
   search,
@@ -628,7 +634,7 @@ function reviewState(x: Data) {
       ? "hidden"
       : "pending";
 }
-function Reviews({ d }: PageProps) {
+export function Reviews({ d, carrier }: PageProps) {
   return (
     <SearchList
       items={d.reviews}
@@ -648,12 +654,24 @@ function Reviews({ d }: PageProps) {
       }}
       empty="Отзывов пока нет"
       render={(x) => (
-        <Review x={x} name={company(d, x.seat__trip__carrier_id)} />
+        <Review
+          x={x}
+          carrier={carrier}
+          name={company(d, x.seat__trip__carrier_id)}
+        />
       )}
     />
   );
 }
-function Review({ x, name }: { x: Data; name: string }) {
+function Review({
+  x,
+  name,
+  carrier,
+}: {
+  x: Data;
+  name: string;
+  carrier?: number;
+}) {
   const a = useAction({ label: name + " · отзыв № " + x.id });
   const state = reviewState(x);
   return (
@@ -689,24 +707,35 @@ function Review({ x, name }: { x: Data; name: string }) {
         </div>
       )}
       <div className="ad-actions">
-        {[true, false]
-          .filter((v) => (v ? state !== "active" : state !== "hidden"))
-          .map((v) => (
-            <button
-              key={String(v)}
-              disabled={a.busy}
-              className={v ? "" : "ad-danger"}
-              onClick={() => a.run("admin/moderate", { id: x.id, visible: v })}
-            >
-              {v ? "Опубликовать" : "Скрыть"}
-            </button>
-          ))}
+        {carrier ? (
+          <button
+            disabled={a.busy}
+            onClick={() => a.run("company/reply", { carrier, id: x.id })}
+          >
+            {x.detail.reply ? "Изменить ответ" : "Ответить"}
+          </button>
+        ) : (
+          [true, false]
+            .filter((v) => (v ? state !== "active" : state !== "hidden"))
+            .map((v) => (
+              <button
+                key={String(v)}
+                disabled={a.busy}
+                className={v ? "" : "ad-danger"}
+                onClick={() =>
+                  a.run("admin/moderate", { id: x.id, visible: v })
+                }
+              >
+                {v ? "Опубликовать" : "Скрыть"}
+              </button>
+            ))
+        )}
       </div>
       {a.feedback}
     </article>
   );
 }
-function Cases({ d }: PageProps) {
+export function Cases({ d, carrier }: PageProps) {
   return (
     <SearchList
       items={d.cases}
@@ -727,11 +756,21 @@ function Cases({ d }: PageProps) {
       filter={(x) => (x.closed ? "closed" : "open")}
       options={{ "": "Все обращения", open: "Открытые", closed: "Закрытые" }}
       empty="Обращений пока нет"
-      render={(x) => <Case x={x} name={company(d, x.carrier_id)} />}
+      render={(x) => (
+        <Case x={x} carrier={carrier} name={company(d, x.carrier_id)} />
+      )}
     />
   );
 }
-function Case({ x, name }: { x: Data; name: string }) {
+function Case({
+  x,
+  name,
+  carrier,
+}: {
+  x: Data;
+  name: string;
+  carrier?: number;
+}) {
   const a = useAction({ label: x.kind + " · " + name });
   const details = x.detail;
   const refusal = x.kind === "Отказ в посадке";
@@ -780,7 +819,9 @@ function Case({ x, name }: { x: Data; name: string }) {
       )}
       {!x.closed && (
         <div className="ad-actions">
-          {refusal ? (
+          {carrier && (refusal || x.kind === "Жалоба на отзыв") ? (
+            <small>На проверке платформы</small>
+          ) : refusal ? (
             [true, false].map((v) => (
               <button
                 key={String(v)}
@@ -796,7 +837,11 @@ function Case({ x, name }: { x: Data; name: string }) {
           ) : (
             <button
               disabled={a.busy}
-              onClick={() => a.run("admin/resolve", { id: x.id })}
+              onClick={() =>
+                carrier
+                  ? a.run("company/resolve", { carrier, id: x.id })
+                  : a.run("admin/resolve", { id: x.id })
+              }
             >
               Зафиксировать решение
             </button>
@@ -808,13 +853,13 @@ function Case({ x, name }: { x: Data; name: string }) {
   );
 }
 
-function Delivery({ d }: PageProps) {
+export function Delivery({ d, carrier }: PageProps) {
   const [view, pick] = useState("jobs");
   const channel = (x: Data) => (x.kind === "sms" ? "СМС" : "Билетная система");
   const views: [string, string, number][] = [
-    ["jobs", "Очередь", d.jobCount],
+    ["jobs", "Очередь", d.jobCount ?? d.jobs.length],
     ["failed", "Ошибки", d.failures],
-    ["receipts", "Квитанции", d.receiptCount],
+    ["receipts", "Квитанции", d.receiptCount ?? d.receipts.length],
   ];
   const items =
     view === "failed"
@@ -906,6 +951,9 @@ function Delivery({ d }: PageProps) {
               )}
               {x.deadline && <small>Срок · {stamp(x.deadline)}</small>}
               {x.receipt && <b>Квитанция · {x.receipt}</b>}
+              {carrier && ["failed", "waiting"].includes(x.state) && (
+                <Fallback carrier={carrier} id={x.id} />
+              )}
             </div>
           </details>
         )}
@@ -913,6 +961,22 @@ function Delivery({ d }: PageProps) {
     </>
   );
 }
+function Fallback({ carrier, id }: { carrier: number; id: number }) {
+  const a = useAction();
+  return (
+    <>
+      <button
+        className="soft"
+        disabled={a.busy}
+        onClick={() => a.run("company/fallback", { carrier, id })}
+      >
+        Резервный канал
+      </button>
+      {a.feedback}
+    </>
+  );
+}
+
 const groups: Record<string, string> = {
   admin: "Администрирование",
   company: "Перевозчики",
@@ -927,7 +991,7 @@ const symbols: Record<string, LucideIcon> = {
   travel: BusFront,
   profile: UserRound,
 };
-function Journal({ d }: PageProps) {
+export function Journal({ d }: PageProps) {
   const actor = (x: Data) =>
     x.actor_id
       ? (x.actor__name || "Пользователь") + " · № " + x.actor_id

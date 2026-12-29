@@ -442,6 +442,12 @@ def query(path, d, u):
             for t in trips
             if not t.state.get("cancel")
         ][:60]
+    if path == "applications":
+        return list(
+            Carrier.objects.filter(config__owner=u.pk)
+            .order_by("-id")
+            .values("id", "name", "state")
+        )
     plan = Plan.objects.latest("id")
     out = dict(price=plan.price, days=plan.days, stops=list(Directory.objects.values()))
     if path == "platform":
@@ -494,24 +500,21 @@ def query(path, d, u):
     else:
         raise Fault()
     admin = path == "platform"
-    limit = min(1000, max(80, int(d.get("limit", 80)))) if admin else 80
+    limit = min(1000, max(80, int(d.get("limit", 80))))
     events = Event.objects.filter(**scope).order_by("-id")
     reviews = Review.objects.filter(**({"seat__trip__carrier": c} if scope else {}))
-    if admin:
-        out["caseCount"] = Case.objects.count()
-        out["openCaseCount"] = Case.objects.filter(closed=False).count()
-        out["eventCount"] = events.count()
-        out["jobCount"] = Job.objects.exclude(
-            state__in=["done", "backup", "obsolete"]
-        ).count()
-        out["receiptCount"] = Job.objects.filter(state__in=["done", "backup"]).count()
+    cases = Case.objects.filter(**scope)
+    jobs = Job.objects.filter(**scope)
+    out.update(
+        caseCount=cases.count(),
+        openCaseCount=cases.filter(closed=False).count(),
+        eventCount=events.count(),
+        jobCount=jobs.exclude(state__in=["done", "backup", "obsolete"]).count(),
+        receiptCount=jobs.filter(state__in=["done", "backup"]).count(),
+    )
     out.update(
         invoices=list(Invoice.objects.filter(**scope).order_by("-id").values()),
-        cases=list(
-            Case.objects.filter(**scope)
-            .order_by("closed", "-id")
-            .values()[: limit if admin else 100]
-        ),
+        cases=list(cases.order_by("closed", "-id").values()[:limit]),
         events=list(
             events.values(
                 "id",
@@ -520,17 +523,21 @@ def query(path, d, u):
                 "info",
                 "at",
                 "trip_id",
-                *(["carrier_id", "actor__name"] if admin else []),
+                "carrier_id",
+                *(["actor__name"] if admin else []),
             )[:limit]
         ),
         reviews=list(
             reviews.order_by("-id").values(
-                *(
-                    ["id", "seat_id", "driver_id", "score", "detail", "visible"]
-                    + ["seat__trip_id", "seat__trip__carrier_id", "driver__name"]
-                    if admin
-                    else []
-                )
+                "id",
+                "seat_id",
+                "driver_id",
+                "score",
+                "detail",
+                "visible",
+                "seat__trip_id",
+                "seat__trip__carrier_id",
+                "driver__name",
             )
         ),
         sms=Job.objects.filter(kind="sms", **scope).count(),
@@ -549,7 +556,7 @@ def query(path, d, u):
                 "trip_id",
                 "carrier_id",
                 "created",
-            )[: limit if admin else 20]
+            )[:limit]
         ),
         jobs=list(
             Job.objects.filter(**scope)

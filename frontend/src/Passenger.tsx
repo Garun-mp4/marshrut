@@ -1,3 +1,4 @@
+import { Empty } from "./Entry";
 import { BookingReview, luggage } from "./BookingReview";
 import {
   useContext,
@@ -497,10 +498,16 @@ export function Trip() {
   if (!q.data) return <Wait q={q} />;
   if (!q.data.items.length)
     return (
-      <>
-        <Title back="/app">Продажи закрыты</Title>
-        <Link to="/app">Найти другие рейсы</Link>
-      </>
+      <Empty icon={Armchair} title="Продажи закрыты">
+        <p>
+          Этот рейс больше нельзя забронировать. Попробуйте другое время или
+          дату.
+        </p>
+        <Link className="btn" to="/app">
+          Найти другие рейсы
+        </Link>
+        <Link to="/app/orders">Мои поездки</Link>
+      </Empty>
     );
   return <Booking items={q.data.items} />;
 }

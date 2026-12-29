@@ -1,3 +1,5 @@
+import { Wallet } from "lucide-react";
+import { Empty } from "./Entry";
 import { readDraft, writeDraft } from "./drafts";
 import { useState, useContext, useEffect } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -271,11 +273,27 @@ export function Shifts({
             </div>
           )}
           {!visible.length && (
-            <p className="panel">
-              {company
-                ? "Смен по этим условиям нет"
-                : "Смена откроется при первой подтверждённой отметке в ведомости."}
-            </p>
+            <Empty
+              icon={Wallet}
+              title={company ? "Смен по этим условиям нет" : "Смен пока нет"}
+            >
+              <p>
+                {company
+                  ? "Измените дату или выберите другой статус."
+                  : "Смена откроется при первой подтверждённой отметке в ведомости."}
+              </p>
+              {!company && (
+                <Link
+                  className="btn soft"
+                  to={
+                    "/app/driver/cab/trips" +
+                    (carrier ? "?carrier=" + carrier : "")
+                  }
+                >
+                  К рейсам
+                </Link>
+              )}
+            </Empty>
           )}
           {visible.map((s) => (
             <button

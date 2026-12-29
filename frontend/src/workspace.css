@@ -3,6 +3,7 @@
   overflow-wrap: anywhere;
   padding-bottom: calc(var(--dock) + 32px);
 }
+.work .work-body,
 .work .narrow {
   width: 100%;
 }
@@ -46,6 +47,8 @@
   margin: 8px 0;
 }
 .work-tabs {
+  width: min(100%, 620px);
+  margin-inline: auto;
   display: flex;
   justify-content: space-evenly;
   position: sticky;
@@ -305,6 +308,7 @@ body:has(.cell-sheet[open]) {
   }
   .work-tabs {
     position: fixed;
+    width: 100%;
     inset: auto 0 0;
     border-radius: 0;
     border-width: 1px 0 0;

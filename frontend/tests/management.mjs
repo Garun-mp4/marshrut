@@ -132,20 +132,26 @@ async function previousBookings(buyer) {
 }
 try {
   const buyer = await sign(0, "profile");
-  await buyer.getByRole("button", { name: /^Данные пассажира/ }).click();
+  async function openPassengerData() {
+    // The active trip loads above the profile buttons on narrow screens.
+    if (process.argv.includes("history"))
+      await buyer.locator(".current-trip").waitFor();
+    await buyer.getByRole("button", { name: /^Данные пассажира/ }).click();
+  }
+  await openPassengerData();
   await click(buyer, "Заполнить пример");
   await click(buyer, "Сохранить");
   await acceptDecision(buyer);
   await buyer.getByText("Данные пассажира сохранены").waitFor();
   await buyer.reload();
-  await buyer.getByRole("button", { name: /^Данные пассажира/ }).click();
+  await openPassengerData();
   assert.equal(
     await buyer.getByLabel(/Фамилия/).inputValue(),
     "Руслан Примеров",
   );
   await click(buyer, "Закрыть");
   if (process.argv.includes("history")) await previousBookings(buyer);
-  await buyer.getByRole("button", { name: /^Данные пассажира/ }).click();
+  await openPassengerData();
   await click(buyer, "Удалить сохранённые данные");
   await click(buyer, "Удалить");
   await buyer.getByText("Данные пассажира удалены").waitFor();
@@ -206,14 +212,16 @@ try {
       tab,
     );
   }
-  for (const tab of await owner.locator(".tabs button").allTextContents()) {
-    await click(owner, tab);
+  await owner.getByRole("button", { name: "Разделы", exact: true }).waitFor();
+  const companyTabs = await owner.locator(".co-tabs button").allTextContents();
+  assert.equal(companyTabs.length, 11);
+  for (const tab of companyTabs) {
+    await click(owner, "Разделы");
+    await click(owner.locator("dialog[open]"), tab);
+    await owner.locator(".co-section-title").filter({ hasText: tab }).waitFor();
     assert.equal(
-      await owner
-        .getByRole("button", { name: tab, exact: true })
-        .first()
-        .getAttribute("aria-pressed"),
-      "true",
+      await owner.locator(".co-tabs [aria-pressed=true]").first().textContent(),
+      tab,
     );
     assert(
       await owner.evaluate(

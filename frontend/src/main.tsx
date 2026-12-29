@@ -1,6 +1,14 @@
+import { ShieldAlert, MapPinOff } from "lucide-react";
+import { Empty } from "./Entry";
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
-import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
+import {
+  BrowserRouter,
+  Routes,
+  Route,
+  useLocation,
+  Link,
+} from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Gate, Session, Header, useData, Wait } from "./ui";
 import { DriverRegistration } from "./DriverRegistration";
@@ -165,10 +173,15 @@ function App() {
                   {q.data?.admin ? (
                     <Admin />
                   ) : (
-                    <div className="panel narrow stack">
-                      <h1>Нет доступа</h1>
-                      <a href="/app/profile">Вернуться в профиль</a>
-                    </div>
+                    <Empty icon={ShieldAlert} title="Нет доступа">
+                      <p>
+                        Панель доступна только администратору сервиса. Проверьте
+                        аккаунт в профиле.
+                      </p>
+                      <Link className="btn" to="/app/profile">
+                        Вернуться в профиль
+                      </Link>
+                    </Empty>
                   )}
                 </Gate>
               }
@@ -184,7 +197,17 @@ function App() {
                 }
               />
             ))}
-            <Route path="*" element={<a href="/app">Вернуться к поиску</a>} />
+            <Route
+              path="*"
+              element={
+                <Empty icon={MapPinOff} title="Страница не найдена">
+                  <p>Проверьте адрес или выберите другой раздел.</p>
+                  <Link className="btn" to="/app">
+                    Вернуться к поиску
+                  </Link>
+                </Empty>
+              }
+            />
           </Routes>
         </main>
       </div>

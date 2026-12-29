@@ -1,10 +1,11 @@
 import { useContext, useState, useEffect, type CSSProperties } from "react";
-import { Link } from "react-router-dom";
+import { Entry, Choice } from "./Entry";
+import { Link, useLocation, Navigate } from "react-router-dom";
 import {
   ArrowRight,
   BusFront,
   Check,
-  ChevronLeft,
+  MailOpen,
   MousePointer2,
   UserRound,
 } from "lucide-react";
@@ -75,7 +76,57 @@ export function DriverSuccess({ carrier }: { carrier: number }) {
   );
 }
 
+export const validPin = (pin: string, again: string) =>
+  /^\d{4,8}$/.test(pin) && pin === again;
+export function StaffPin({
+  pin,
+  again,
+  setPin,
+  confirm,
+}: {
+  pin: string;
+  again: string;
+  setPin: (s: string) => void;
+  confirm: (s: string) => void;
+}) {
+  return (
+    <>
+      <div className="pin-fields">
+        <Field
+          label="Придумайте PIN"
+          type="password"
+          inputMode="numeric"
+          autoComplete="new-password"
+          maxLength={8}
+          required
+          value={pin}
+          on={setPin}
+        />
+        <Field
+          label="Повторите PIN"
+          type="password"
+          inputMode="numeric"
+          autoComplete="new-password"
+          maxLength={8}
+          required
+          value={again}
+          on={confirm}
+        />
+      </div>
+      <small>
+        Запомните PIN из 4–8 цифр. Он понадобится при следующем входе вместе с
+        кодом из СМС.
+      </small>
+      {pin && !/^\d{4,8}$/.test(pin) && (
+        <small role="alert">Введите от 4 до 8 цифр.</small>
+      )}
+      {again && again !== pin && <small role="alert">PIN не совпадают</small>}
+    </>
+  );
+}
+
 export function DriverRegistration() {
+  const fromDriver = useLocation().state?.fromDriver;
   const u = useContext(Session),
     a = useAction();
   const [name, setName] = useState(u.name === "Пассажир" ? "" : u.name || "");
@@ -84,21 +135,24 @@ export function DriverRegistration() {
   const [again, confirm] = useState("");
   const [joined, finish] = useState<number>();
   const role = u.roles?.find((r: Data) => r.role === "driver");
-  if (joined || role)
-    return <DriverSuccess carrier={joined || role.carrier_id} />;
+  if (joined) return <DriverSuccess carrier={joined} />;
+  if (role && !a.busy) return <Navigate replace to="/app/driver" />;
   const valid =
     name.trim().length >= 2 &&
     /\p{L}/u.test(name) &&
     /^\d{1,2}$/.test(years) &&
     +years <= 80 &&
-    (u.hasStaffPin || (/^\d{4,8}$/.test(pin) && pin === again));
+    (u.hasStaffPin || validPin(pin, again));
   return (
-    <div className="narrow stack signup-driver">
-      <Link to="/app/profile">
-        <ChevronLeft size={18} /> Мой профиль
-      </Link>
+    <Entry
+      title="Стать водителем"
+      icon={BusFront}
+      subtitle="Добавьте автомобиль и настройте расписание своих рейсов. Билеты останутся в режиме пассажира."
+      back={fromDriver ? "/app/driver" : "/app/profile"}
+      backTitle={fromDriver ? "Назад" : "Мой профиль"}
+    >
       <form
-        className="panel stack"
+        className="entry-block"
         onSubmit={(e) => {
           e.preventDefault();
           if (valid)
@@ -114,15 +168,8 @@ export function DriverRegistration() {
             );
         }}
       >
-        <div className="win-icon">
-          <BusFront size={30} />
-        </div>
-        <h1>Стать водителем</h1>
-        <p>
-          Создайте личный кабинет для своих рейсов. Билеты и поездки останутся в
-          режиме пассажира.
-        </p>
-        <b>{phoneLabel(u.phone)}</b>
+        <h2>Профиль водителя</h2>
+        <small>Номер для входа · {phoneLabel(u.phone)}</small>
         <Field
           label="Имя и фамилия"
           placeholder="Алексей Иванов"
@@ -147,50 +194,21 @@ export function DriverRegistration() {
           <small role="alert">Укажите целое число от 0 до 80.</small>
         )}
         {!u.hasStaffPin && (
-          <>
-            <div className="pin-fields">
-              <Field
-                label="Придумайте PIN"
-                type="password"
-                inputMode="numeric"
-                autoComplete="new-password"
-                maxLength={8}
-                required
-                value={pin}
-                on={setPin}
-              />
-              <Field
-                label="Повторите PIN"
-                type="password"
-                inputMode="numeric"
-                autoComplete="new-password"
-                maxLength={8}
-                required
-                value={again}
-                on={confirm}
-              />
-            </div>
-            <small>
-              Запомните PIN из 4–8 цифр. Он понадобится при следующем входе
-              вместе с кодом из СМС.
-            </small>
-            {pin && !/^\d{4,8}$/.test(pin) && (
-              <small role="alert">Введите от 4 до 8 цифр.</small>
-            )}
-            {again && again !== pin && (
-              <small role="alert">PIN не совпадают</small>
-            )}
-          </>
+          <StaffPin pin={pin} again={again} setPin={setPin} confirm={confirm} />
         )}
         {a.feedback}
         <button disabled={a.busy || !valid}>
           Зарегистрироваться <ArrowRight size={18} />
         </button>
-        <small>
-          Работаете в компании? Откройте приглашение от перевозчика, чтобы
-          получить доступ к его рейсам.
-        </small>
       </form>
-    </div>
+      <section className="entry-block">
+        <Choice
+          icon={MailOpen}
+          title="Уже есть приглашение?"
+          hint="Открыть ссылку от компании"
+          to="/app/invite"
+        />
+      </section>
+    </Entry>
   );
 }

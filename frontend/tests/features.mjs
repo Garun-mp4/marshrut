@@ -283,7 +283,8 @@ try {
   await shot(driver, "shortage");
   await action(driver, "Передать диспетчеру");
   await driver.getByText("Передано на сверку").waitFor();
-  await click(manager, "Смены");
+  await click(manager, "Разделы");
+  await manager.getByRole("button", { name: "Смены", exact: true }).click();
   await manager
     .locator(".feed-item")
     .filter({ hasText: "Рейсы № " + ride.id })

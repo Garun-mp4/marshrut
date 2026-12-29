@@ -12,7 +12,7 @@ from rest_framework.decorators import api_view
 
 from .common import Fault, check, digest, logged, phone, require, staff
 from .driver import manifest, mark
-from .models import Account, Challenge, Trip, now
+from .models import Account, Challenge, Invite, Trip, now
 
 
 @transaction.atomic
@@ -167,6 +167,23 @@ def execute(r, path):
     ):
         raise Fault("Сеанс истёк. Войдите снова", "SESSION_EXPIRED", 401)
     require(u)
+    if path == "invite-preview":
+        # The token stays in the POST body. Preview never consumes the invitation.
+        invite = (
+            Invite.objects.select_related("carrier")
+            .filter(pk=d["token"], phone=u.phone)
+            .first()
+        )
+        if not invite:
+            raise Fault("Проверьте ссылку и номер, на который пришло приглашение")
+        check(not invite.used_id, "Это приглашение уже принято")
+        check(invite.until > now(), "Срок приглашения истёк. Попросите новую ссылку")
+        return {
+            "role": invite.role,
+            "company": invite.carrier.name if invite.carrier else "",
+            "editor": bool(invite.detail.get("editor")),
+            "until": invite.until,
+        }
     if not post:
         if parts[-1] == "manifest":
             with transaction.atomic():

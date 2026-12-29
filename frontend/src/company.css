@@ -1,0 +1,215 @@
+.company {
+  --hair: #e8e9ef;
+  --muted: #626674;
+}
+.co-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.co-head .heading {
+  margin: 0;
+  min-width: 0;
+}
+.co-head h1 {
+  font-size: clamp(28px, 3vw, 38px);
+  letter-spacing: -0.04em;
+}
+.co-head small {
+  font-size: 15px;
+}
+.co-switch,
+.co-section-title {
+  display: none;
+}
+.tabs.co-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 7px;
+  border-radius: 20px;
+  background: #fff;
+  margin: 18px 0 24px;
+  flex-wrap: wrap;
+  box-shadow: 0 0 0 1px #1923490c;
+}
+.tabs.co-tabs button {
+  flex: 1 0 auto;
+  min-height: 60px;
+  flex-direction: column;
+  gap: 5px;
+  border-radius: 14px;
+  font-size: 13px;
+  font-weight: 550;
+  background: transparent;
+  color: #565e6e;
+  padding: 8px;
+}
+.co-tabs button:hover {
+  background: #f2f7ff;
+  color: var(--blue);
+}
+.co-tabs button[aria-pressed="true"] {
+  color: #005fc1;
+  background: #e6f1ff;
+}
+.co-editor .co-tabs {
+  max-width: 620px;
+  margin-inline: auto;
+}
+.co-records {
+  font-size: 16px;
+}
+.co-box {
+  background: white;
+  border-radius: 22px;
+  padding: 22px;
+}
+details.co-box {
+  padding: 7px 22px;
+}
+details.co-box[open] {
+  padding-bottom: 22px;
+}
+.co-box summary {
+  min-height: 44px;
+}
+.co-box button {
+  min-height: 46px;
+}
+.co-box .duo {
+  gap: 14px;
+}
+.co-no-trips {
+  grid-column: span 2;
+}
+.company .workspace > aside > label {
+  padding: 14px;
+  border-radius: 18px;
+  background: white;
+}
+.company .workspace > aside .triptab {
+  border: 1px solid #e8ebf0;
+  margin: 0;
+}
+.company .workspace > aside .triptab[aria-pressed="true"] {
+  background: #e5f1ff;
+  color: var(--blue);
+  border-color: #b9daff;
+}
+.company .workspace > aside .triptab[aria-pressed="true"] small {
+  color: #375a80;
+}
+.company .controls .panel {
+  padding: 18px;
+  gap: 13px;
+  border-radius: 20px;
+}
+.company .controls .panel > button.plain {
+  background: #f4f7fb;
+  padding: 12px;
+  border-radius: 14px;
+  min-height: 44px;
+}
+.company .controls .panel > button.plain:last-child {
+  color: #af2027;
+  background: #fff0ee;
+}
+@media (min-width: 701px) and (max-width: 1150px) {
+  .company:not(.co-editor) .co-tabs {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .co-tabs button {
+    min-width: 0;
+  }
+}
+@media (max-width: 820px) {
+  .company .co-no-trips {
+    grid-column: 1/-1;
+  }
+}
+@media (max-width: 700px) {
+  .co-head {
+    margin-bottom: 14px;
+  }
+  .co-head h1 {
+    font-size: clamp(20px, 5.8vw, 26px);
+  }
+  .co-head small {
+    font-size: 14px;
+  }
+  .company:not(.co-editor) > .co-tabs {
+    display: none;
+  }
+  .company:not(.co-editor) .co-switch {
+    display: flex;
+    flex: none;
+    gap: 4px;
+    padding: 8px 12px;
+    background: white;
+    color: var(--blue);
+    font-size: 14px;
+  }
+  .company:not(.co-editor) .co-section-title {
+    display: block;
+    font-size: 23px;
+    font-weight: 620;
+    letter-spacing: -0.03em;
+    margin: 12px 0;
+  }
+  .co-title,
+  .company .service .row > h1 {
+    display: none;
+  }
+  dialog .tabs.co-tabs {
+    margin: 0;
+    box-shadow: none;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  dialog .tabs.co-tabs button {
+    font-size: 15px;
+    min-height: 76px;
+    background: #f5f6f9;
+  }
+  dialog .tabs.co-tabs button[aria-pressed="true"] {
+    background: #e2efff;
+  }
+  .co-box {
+    padding: 17px;
+  }
+  .company .workspace > aside {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .company .workspace > aside .triptab {
+    font-size: 14px;
+    padding: 13px;
+  }
+  .company .workspace > aside .triptab:only-of-type {
+    grid-column: 1/-1;
+  }
+  .co-records .ad-stats small {
+    font-size: 12px;
+    hyphens: auto;
+  }
+}
+
+.co-stop small {
+  margin: 5px 2px 0;
+  font-size: 13px;
+}
+.co-stop {
+  min-width: 0;
+}
+.company .co-schedule .formgrid {
+  align-items: start;
+}
+@media (max-width: 600px) {
+  .co-schedule .duo,
+  .co-box .duo {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

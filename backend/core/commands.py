@@ -110,9 +110,16 @@ def command(path, u, d, e):
         e.carrier = c
         return {"carrier": c.id}
     if path == "apply":
-        check(d["name"].strip())
+        name, details = d["name"].strip(), d["details"].strip()
+        check(name and details, "Укажите название компании и сведения о маршруте")
+        check(
+            not Carrier.objects.filter(
+                config__owner=u.pk, state="pending", name__iexact=name
+            ).exists(),
+            "Заявка на эту компанию уже на проверке",
+        )
         c = Carrier.objects.create(
-            name=d["name"], config={"application": seal(d["details"]), "owner": u.pk}
+            name=name, config={"application": seal(details), "owner": u.pk}
         )
         e.carrier = c
         return {"id": c.id}
@@ -144,6 +151,14 @@ def command(path, u, d, e):
         elif inv.role == "companion":
             inv.detail["identity"] = seal(identity(d["identity"]))
         else:
+            if "pin" in d:
+                u.refresh_from_db(fields=["pin_hash"])
+                check(not u.has_staff_pin, "PIN уже установлен. Откройте ссылку заново")
+                check(
+                    re.fullmatch(r"[0-9]{4,8}", d["pin"]), "Придумайте PIN из 4–8 цифр"
+                )
+                u.pin_hash = make_password(d["pin"])
+                u.save(update_fields=["pin_hash"])
             Member.objects.update_or_create(
                 carrier=inv.carrier,
                 user=u,
@@ -152,9 +167,7 @@ def command(path, u, d, e):
             )
             e.carrier = inv.carrier
         inv.save()
-        if inv.role == "driver":
-            return {"carrier": inv.carrier_id, "role": "driver"}
-        return
+        return {"role": inv.role, "carrier": inv.carrier_id}
     if path in ("invite", "companion"):
         c = None
         if path == "invite":

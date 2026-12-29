@@ -1,3 +1,4 @@
+import { Empty } from "./Entry";
 import { dayGroups } from "./features";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useContext, useEffect, Fragment } from "react";
@@ -94,13 +95,21 @@ export function Notices() {
       {action.feedback}
       {(q.isPaused || q.isError) && <Wait q={q} />}
       {!items.length && (
-        <div className="panel">
-          {filter === "reply"
-            ? "Сейчас отвечать не нужно"
-            : filter === "unread"
-              ? "Всё прочитано"
-              : "Здесь появятся изменения поездок и напоминания"}
-        </div>
+        <Empty
+          icon={CheckCheck}
+          title={
+            filter === "reply"
+              ? "Сейчас отвечать не нужно"
+              : filter === "unread"
+                ? "Всё прочитано"
+                : "Уведомлений пока нет"
+          }
+        >
+          {filter !== "reply" && filter !== "unread" && (
+            <p>Здесь появятся изменения поездок и напоминания</p>
+          )}
+          <Link to="/app/orders">Мои поездки</Link>
+        </Empty>
       )}
       {items.map((n, i) => {
         const info = n.snapshot,

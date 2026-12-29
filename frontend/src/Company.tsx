@@ -1,9 +1,39 @@
+import { useParams, useSearchParams } from "react-router-dom";
+import {
+  Ticket as TicketIcon,
+  BusFront,
+  CalendarDays,
+  ChartNoAxesCombined,
+  Clock3,
+  MessagesSquare,
+  Send,
+  Star,
+  UsersRound,
+  Wallet,
+  History,
+  Route,
+  UserPlus,
+  Copy,
+  ChevronDown,
+  type LucideIcon,
+} from "lucide-react";
+import {
+  Reviews,
+  Cases,
+  Delivery,
+  Journal,
+  Summary,
+  Tag,
+  SearchList,
+} from "./Admin";
+import { Empty } from "./Entry";
+import { Sheet } from "./Sheet";
+import "./company.css";
 import { eventName as statusName } from "./adminEvents";
 import { EditSheet } from "./EditSheet";
 import { Shifts } from "./Shifts";
 import { useDecision } from "./Decision";
 import { useContext, useState } from "react";
-import { useParams } from "react-router-dom";
 import { Garage } from "./Garage";
 import { type Data } from "./net";
 import {
@@ -23,10 +53,29 @@ import {
 } from "./ui";
 import { Manifest, CommandButton } from "./Driver";
 
+const sections: Record<string, [string, LucideIcon]> = {
+  Рейсы: ["trips", Route],
+  Смены: ["shifts", Clock3],
+  Расписание: ["schedule", CalendarDays],
+  Автопарк: ["fleet", BusFront],
+  Сотрудники: ["team", UsersRound],
+  Подписка: ["billing", Wallet],
+  Показатели: ["stats", ChartNoAxesCombined],
+  Отзывы: ["reviews", Star],
+  Обращения: ["cases", MessagesSquare],
+  Доставка: ["delivery", Send],
+  Журнал: ["log", History],
+};
 export function Company() {
   const { id } = useParams(),
-    q = useData("company?id=" + id, 5000),
-    [tab, T] = useState(""),
+    [params, setParams] = useSearchParams(),
+    [limit, more] = useState(80),
+    q = useData(
+      "company?id=" + id + (limit > 80 ? "&limit=" + limit : ""),
+      5000,
+      true,
+    ),
+    [menu, open] = useState(false),
     [trip, I] = useState(0),
     [day, D] = useState(today());
   const roles = useContext(Session).roles || [],
@@ -50,26 +99,78 @@ export function Company() {
         "Доставка",
         "Журнал",
       ];
-  const name = tabs.includes(tab) ? tab : tabs[0],
+  const name =
+      tabs.find((label) => sections[label][0] === params.get("tab")) || tabs[0],
+    title = roles.find((r: Data) => r.carrier_id === c)?.carrier__name,
+    total =
+      name === "Журнал"
+        ? d.eventCount
+        : name === "Доставка"
+          ? Math.max(d.jobCount, d.receiptCount)
+          : name === "Обращения"
+            ? d.caseCount
+            : 0,
     items = d.trips?.filter((t: Data) => t.day === day) || [],
     t = items.find((x: Data) => x.id === trip) || items[0];
-  return (
-    <>
-      <Title small={roles.find((r: Data) => r.carrier_id === c)?.carrier__name}>
-        {owner ? "Управление" : "Диспетчерская"}
-      </Title>
-      <div className="tabs row">
-        {tabs.map((x) => (
-          <button
-            key={x}
-            aria-pressed={x === name}
-            className={x === name ? "dark" : "white"}
-            onClick={() => T(x)}
-          >
+  function go(x: string) {
+    open(false);
+    if (name !== x) {
+      setParams({ tab: sections[x][0] });
+      window.scrollTo(0, 0);
+    }
+  }
+  const nav = (
+    <nav aria-label="Разделы компании" className="tabs co-tabs">
+      {tabs.map((x) => {
+        const Icon = sections[x][1];
+        return (
+          <button key={x} aria-pressed={x === name} onClick={() => go(x)}>
+            <Icon size={20} aria-hidden />
             {x}
           </button>
-        ))}
+        );
+      })}
+    </nav>
+  );
+  const missing = !drivers(d).length
+    ? "Сначала добавьте водителя"
+    : !d.vehicles.length
+      ? "Сначала добавьте автобус"
+      : d.stops.length < 2
+        ? "Недостаточно остановок"
+        : "";
+  return (
+    <div className={"company" + (editor ? " co-editor" : "")}>
+      <div className="co-head">
+        <Title small={title}>
+          {owner
+            ? "Управление"
+            : editor
+              ? "Парк и расписание"
+              : "Диспетчерская"}
+        </Title>
+        <button
+          className="co-switch"
+          onClick={() => open(true)}
+          aria-expanded={menu}
+        >
+          Разделы <ChevronDown size={16} />
+        </button>
       </div>
+      {nav}
+      {menu && (
+        <Sheet title="Разделы компании" close={() => open(false)}>
+          {nav}
+        </Sheet>
+      )}
+      <div className="co-section-title" role="heading" aria-level={2}>
+        {name}
+      </div>
+      {d.state === "suspended" && (
+        <p className="alert">
+          Работа компании приостановлена. Продажи недоступны.
+        </p>
+      )}
       {name === "Рейсы" ? (
         <div className="workspace">
           <aside className="stack">
@@ -90,8 +191,17 @@ export function Company() {
                 </small>
               </button>
             ))}
-            {!items.length && <p>Нет выездов на эту дату</p>}
           </aside>
+          {!t && (
+            <div className="co-no-trips">
+              <Empty icon={CalendarDays} title="Нет выездов на эту дату">
+                <p>Выберите другую дату или откройте расписание компании.</p>
+                <button className="soft" onClick={() => go("Расписание")}>
+                  Открыть расписание
+                </button>
+              </Empty>
+            </div>
+          )}
           {t && (
             <>
               <Manifest key={t.id} dispatch id={t.id} />
@@ -106,13 +216,57 @@ export function Company() {
           ) : name === "Автопарк" ? (
             <Garage d={d} c={c} />
           ) : name === "Расписание" ? (
-            <Schedule d={d} c={c} />
+            missing ? (
+              <Empty icon={CalendarDays} title={missing}>
+                {!drivers(d).length ? (
+                  owner ? (
+                    <button className="soft" onClick={() => go("Сотрудники")}>
+                      К сотрудникам
+                    </button>
+                  ) : (
+                    <p>Попросите владельца пригласить водителя.</p>
+                  )
+                ) : !d.vehicles.length ? (
+                  <button className="soft" onClick={() => go("Автопарк")}>
+                    К автопарку
+                  </button>
+                ) : (
+                  <p>Попросите администратора добавить точки в справочник.</p>
+                )}
+              </Empty>
+            ) : (
+              <Schedule d={d} c={c} />
+            )
           ) : (
-            <Manage key={name} name={name} d={d} c={c} owner={owner} />
+            <div className="co-records ad-content" key={name}>
+              <h2 className="co-title">{name}</h2>
+              <Manage
+                name={name}
+                d={{ ...d, names: new Map([[c, title]]) }}
+                c={c}
+                owner={owner}
+              />
+              {total > limit && (
+                <div className="ad-more">
+                  <small>
+                    Поиск по загруженным записям · {limit} из {total}
+                  </small>
+                  {limit < 1000 && (
+                    <button
+                      className="soft"
+                      disabled={q.isFetching}
+                      onClick={() => more(Math.min(limit * 2, 1000))}
+                    >
+                      Загрузить ещё
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
           )}
         </div>
       )}
-    </>
+    </div>
   );
 }
 function Control({ t, d }: any) {
@@ -387,7 +541,7 @@ function Schedule({ d, c }: any) {
   }
   return (
     <>
-      <div className="panel stack">
+      <div className="panel stack co-schedule">
         <h2>{s.edit ? "Изменить будущие выпуски" : "Новый выезд"}</h2>
         <div className="duo">
           <Field
@@ -427,15 +581,20 @@ function Schedule({ d, c }: any) {
                 Убрать остановку и сбросить дополнительные тарифы
               </button>
             )}
-            <Field
-              label={"Остановка " + (i + 1)}
-              value={p.id}
-              options={d.stops.map((x: Data) => [
-                x.id,
-                x.detail.city + " · " + x.detail.address,
-              ])}
-              on={(v: string) => stop(i, { id: +v })}
-            />
+            <div className="co-stop">
+              <Field
+                label={"Остановка " + (i + 1)}
+                value={p.id}
+                options={d.stops.map((x: Data) => [
+                  x.id,
+                  x.detail.city + " · " + x.detail.address,
+                ])}
+                on={(v: string) => stop(i, { id: +v })}
+              />
+              <small>
+                {d.stops.find((x: Data) => x.id === p.id)?.detail.address}
+              </small>
+            </div>
             <Field
               type="time"
               label="Местное время"
@@ -657,246 +816,345 @@ function Schedule({ d, c }: any) {
     </>
   );
 }
-function Manage({ name, d, c, owner }: any) {
-  const a = useAction(),
-    [out, O] = useState(""),
-    [slots, S] = useState(d.slots || 1),
-    [form, F] = useState<Data>({ role: "driver", zone: "Europe/Moscow" });
-  const field = (k: string, label: string, options?: any[]) => (
-    <Field
-      key={k}
-      label={label}
-      options={options}
-      value={form[k]}
-      on={(v: string) => F({ ...form, [k]: v })}
-    />
-  );
-  const op = (path: string, body: Data = {}) =>
-    a.run("company/" + path, { carrier: c, ...body });
-  const reason = (path: string, id: number, extra: Data = {}) =>
-    op(path, { id, ...extra });
-  function list(items: Data[], fn: any) {
-    return items.length ? (
-      items.map((x) => (
-        <section className="listitem stack" key={x.id}>
-          {fn(x)}
-        </section>
-      ))
-    ) : (
-      <p>Записей пока нет</p>
+type CompanyProps = { d: Data; c: number; owner: boolean };
+function Manage({ name, d, c, owner }: CompanyProps & { name: string }) {
+  const a = useAction();
+  if (name === "Отзывы") return <Reviews d={d} carrier={c} />;
+  if (name === "Обращения") return <Cases d={d} carrier={c} />;
+  if (name === "Журнал") return <Journal d={d} />;
+  if (name === "Доставка")
+    return (
+      <>
+        {owner && (
+          <details className="co-box">
+            <summary>Настроить симулятор доставки</summary>
+            <div className="duo">
+              {["sms", "ticket"].map((k, i) => (
+                <Field
+                  key={k}
+                  label={i ? "Билетная система" : "СМС"}
+                  value={d.config[k] || "ok"}
+                  options={[
+                    ["ok", "Приём"],
+                    ["lost", "Потеря ответа"],
+                    ["reject", "Отказ"],
+                    ["delay", "Задержка"],
+                    ["duplicate", "Повтор квитанции"],
+                  ]}
+                  disabled={a.busy}
+                  on={(v: string) =>
+                    a.run("company/settings", { carrier: c, [k]: v })
+                  }
+                />
+              ))}
+            </div>
+            {a.feedback}
+          </details>
+        )}
+        <Delivery d={d} carrier={c} />
+      </>
     );
-  }
+  if (name === "Сотрудники") return <Team d={d} c={c} />;
+  if (name === "Подписка") return <Subscription d={d} c={c} />;
   return (
-    <div className="panel stack">
-      <h2>{name}</h2>
+    <>
+      <h3>Учебные поездки</h3>
+      <Summary
+        items={[
+          ["Брони", d.orders, TicketIcon, "blue"],
+          ["Через сайт", d.web, UsersRound, "green"],
+          ["Неявки", d.missed, Clock3, "amber"],
+        ]}
+      />
+      <div className="ad-plan">
+        <div>
+          <small>Расход на СМС по модели</small>
+          <b>
+            {rub(d.smsUsed * 1200)} <span>за {d.smsUsed} СМС</span>
+          </b>
+          <p>{rub(Math.round((d.smsUsed * 1200) / d.slots))} на слот</p>
+        </div>
+      </div>
+      <h3>Реальные поездки</h3>
+      <Summary
+        items={[
+          ["Посадки", d.stats.boarded, BusFront, "blue"],
+          [
+            "На своём месте",
+            d.stats.same + " из " + d.stats.answers,
+            UsersRound,
+            "green",
+          ],
+          ["Отказы", d.stats.denied, MessagesSquare, "amber"],
+        ]}
+      />
+      <small>
+        Поездки на своём месте учитываются по ответам пассажиров. В число
+        отказов входят только подтверждённые случаи.
+      </small>
+    </>
+  );
+}
+
+function Team({ d, c }: Pick<CompanyProps, "d" | "c">) {
+  const [show, open] = useState(false);
+  const user = useContext(Session);
+  return (
+    <>
+      <SearchList
+        items={d.members}
+        placeholder="Имя или роль"
+        empty="Сотрудников пока нет"
+        search={(x) => [x.user__name, statusName(x.role)]}
+        filter={(x) => x.role}
+        options={{
+          "": "Все роли",
+          driver: "Водители",
+          dispatch: "Диспетчеры",
+          owner: "Владельцы",
+        }}
+        extra={
+          <button onClick={() => open(true)}>
+            <UserPlus size={18} />
+            Пригласить
+          </button>
+        }
+        render={(x) => <Staff x={x} c={c} me={user.id === x.user_id} />}
+      />
+      {show && <InviteStaff c={c} close={() => open(false)} />}
+    </>
+  );
+}
+function Staff({ x, c, me }: { x: Data; c: number; me: boolean }) {
+  const a = useAction({ label: x.user__name + " · " + statusName(x.role) });
+  return (
+    <div className="ad-record">
+      <div className="ad-meta">
+        <b>
+          {x.user__name || "Сотрудник № " + x.user_id}
+          {me && " · Вы"}
+        </b>
+        <Tag state={x.role === "owner" ? "purple" : "blue"}>
+          {statusName(x.role)}
+        </Tag>
+      </div>
+      {(!me || x.role === "driver") && (
+        <div className="ad-meta">
+          {x.role === "driver" && (
+            <Tick
+              value={x.editor}
+              on={(editor: boolean) =>
+                a.run("company/editor", { carrier: c, id: x.id, editor })
+              }
+            >
+              Парк и расписание
+            </Tick>
+          )}
+          {!me && (
+            <button
+              className="ad-danger"
+              disabled={a.busy}
+              onClick={() => a.run("company/revoke", { carrier: c, id: x.id })}
+            >
+              Отозвать доступ
+            </button>
+          )}
+        </div>
+      )}
       {a.feedback}
-      {out && <p className="note">{out}</p>}
-      {name === "Сотрудники" && (
+    </div>
+  );
+}
+function InviteStaff({ c, close }: { c: number; close: () => void }) {
+  const [role, setRole] = useState("driver"),
+    [phone, setPhone] = useState(""),
+    [editor, allow] = useState(false),
+    [link, show] = useState(""),
+    [note, say] = useState("");
+  const a = useAction();
+  return (
+    <Sheet
+      title={link ? "Приглашение готово" : "Пригласить сотрудника"}
+      close={close}
+    >
+      {link ? (
         <>
-          {field("phone", "Телефон")}
-          {field("role", "Роль", [
-            ["driver", "Водитель"],
-            ["dispatch", "Диспетчер"],
-            ["owner", "Владелец"],
-          ])}
-          <Tick
-            value={form.editor}
-            on={(editor: boolean) => F({ ...form, editor })}
-          >
-            Разрешить менять парк и расписание
-          </Tick>
+          <p>
+            Передайте ссылку сотруднику с номером {phone}. Она действует сутки.
+          </p>
+          <label>
+            Ссылка на приглашение
+            <input value={link} readOnly onFocus={(e) => e.target.select()} />
+          </label>
           <button
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(link);
+                say("Ссылка скопирована");
+              } catch {
+                say("Выделите ссылку и скопируйте вручную");
+              }
+            }}
+          >
+            <Copy size={17} />
+            Скопировать ссылку
+          </button>
+          <small role="status">{note}</small>
+        </>
+      ) : (
+        <>
+          <Field
+            label="Телефон"
+            type="tel"
+            placeholder="+7 900 000-00-00"
+            value={phone}
+            on={setPhone}
+          />
+          <Field
+            label="Роль"
+            options={[
+              ["driver", "Водитель"],
+              ["dispatch", "Диспетчер"],
+              ["owner", "Владелец"],
+            ]}
+            value={role}
+            on={setRole}
+          />
+          {role === "driver" ? (
+            <Tick value={editor} on={allow}>
+              Разрешить менять парк и расписание
+            </Tick>
+          ) : (
+            <small>
+              {role === "owner"
+                ? "Владелец может управлять сотрудниками и подпиской."
+                : "Диспетчер управляет рейсами и сменами."}
+            </small>
+          )}
+          {a.feedback}
+          <button
+            disabled={
+              a.busy || !/^7\d{10}$/.test(phone.replace(/[ ()+-]/g, ""))
+            }
             onClick={() =>
-              a.run("invite", { carrier: c, ...form }, (x) =>
-                O(location.origin + "/app/invite#" + x.token),
+              a.run(
+                "invite",
+                {
+                  carrier: c,
+                  phone,
+                  role,
+                  editor: role === "driver" && editor,
+                },
+                (r) => show(location.origin + "/app/invite#" + r.token),
+                "",
               )
             }
           >
             Создать ссылку на сутки
           </button>
-          {list(d.members, (x: Data) => (
-            <div className="row">
-              <div>
-                {x.user__name} · {statusName(x.role)}
-                {x.role === "driver" && (
-                  <Tick
-                    value={x.editor}
-                    on={(editor: boolean) => op("editor", { id: x.id, editor })}
-                  >
-                    Парк и расписание
-                  </Tick>
-                )}
+        </>
+      )}
+    </Sheet>
+  );
+}
+function Subscription({ d, c }: Pick<CompanyProps, "d" | "c">) {
+  const a = useAction(),
+    settings = useAction();
+  const [slots, setSlots] = useState(d.slots);
+  const [contact, changeContact] = useState(d.config.contact || "");
+  const [payments, changePayments] = useState(d.config.payments || "");
+  const valid = Number.isInteger(slots) && slots >= 1 && slots <= 100;
+  return (
+    <>
+      <div className="ad-plan">
+        <div>
+          <small>Доступно слотов · {d.slots}</small>
+          <b>
+            {rub(d.price)} <span>за слот в месяц</span>
+          </b>
+          <p>
+            {d.until
+              ? "Подписка до " + stamp(d.until)
+              : d.days
+                ? "Бесплатных дней с первого реального выезда · " + d.days
+                : "Без пробного периода"}
+          </p>
+        </div>
+      </div>
+      <section className="co-box stack">
+        <h3>Выставить счёт</h3>
+        <small>
+          Один слот позволяет выпускать на линию один автомобиль одновременно.
+        </small>
+        <Field
+          label="Одновременно на линии"
+          type="number"
+          min={1}
+          max={100}
+          value={slots || ""}
+          on={setSlots}
+        />
+        <button
+          disabled={!valid || a.busy}
+          onClick={() =>
+            a.run("company/invoice", {
+              carrier: c,
+              slots,
+              total: slots * d.price,
+            })
+          }
+        >
+          {valid
+            ? "Согласен · счёт на " + rub(slots * d.price)
+            : "Укажите от 1 до 100 слотов"}
+        </button>
+        {a.feedback}
+      </section>
+      <details className="co-box">
+        <summary>Контакты и способы оплаты</summary>
+        <div className="stack">
+          <Field
+            label="Контакт диспетчера"
+            value={contact}
+            on={changeContact}
+          />
+          <Field label="Способы оплаты" value={payments} on={changePayments} />
+          <button
+            className="soft"
+            disabled={settings.busy}
+            onClick={() =>
+              settings.run("company/settings", {
+                carrier: c,
+                contact,
+                payments,
+              })
+            }
+          >
+            Сохранить условия
+          </button>
+          {settings.feedback}
+        </div>
+      </details>
+      <h3>Счета</h3>
+      {d.invoices.length ? (
+        <div className="ad-list">
+          {d.invoices.map((x: Data) => (
+            <div className="ad-item ad-record" key={x.id}>
+              <div className="ad-meta">
+                <strong>{rub(x.price)}</strong>
+                <Tag state={x.paid ? "active" : "pending"}>
+                  {x.paid ? "Оплачен" : "Ожидает оплаты"}
+                </Tag>
               </div>
-              <button
-                className="plain"
-                onClick={() => op("revoke", { id: x.id })}
-              >
-                Отозвать
-              </button>
-            </div>
-          ))}
-        </>
-      )}
-      {name === "Подписка" && (
-        <>
-          <p>
-            {rub(d.price)} за слот в месяц · {d.days} дней бесплатно с первого
-            реального выезда
-          </p>
-          <>
-            <h3>
-              {d.slots} слотов ·{" "}
-              {d.until ? stamp(d.until) : "пробный период ещё не начался"}
-            </h3>
-            <Field
-              label="Одновременно на линии"
-              type="number"
-              min="1"
-              value={slots}
-              on={S}
-            />
-            <button
-              onClick={() => op("invoice", { slots, total: slots * d.price })}
-            >
-              Согласен · счёт на {rub(slots * d.price)}
-            </button>
-            {field("contact", "Контакт диспетчера")}
-            {field("payments", "Способы оплаты")}
-            <button className="soft" onClick={() => op("settings", form)}>
-              Сохранить условия
-            </button>
-          </>
-          {list(d.invoices, (x: Data) => (
-            <div className="row">
-              № {x.id} · {rub(x.price)} · {x.paid ? "Оплачен" : "Ожидает"}
-            </div>
-          ))}
-        </>
-      )}
-      {name === "Показатели" && (
-        <>
-          <h3>Учебные брони · {d.orders}</h3>
-          <p>
-            Через сайт · {d.web} · Неявки · {d.missed}
-          </p>
-          <p>
-            Расход СМС по модели · {rub(d.smsUsed * 1200)} ·{" "}
-            {rub(Math.round((d.smsUsed * 1200) / d.slots))} на слот
-          </p>
-          <h3>Реальные поездки</h3>
-          <p>
-            Уехали на своём месте · {d.stats.same} из {d.stats.answers} ответов.
-            Посадок · {d.stats.boarded}. Подтверждённых отказов ·{" "}
-            {d.stats.denied}.
-          </p>
-        </>
-      )}
-      {name === "Отзывы" &&
-        list(d.reviews, (x: Data) => (
-          <>
-            <b>
-              {x.score} ★ · {x.visible ? "Одобрен" : "На проверке"}
-            </b>
-            <p>{x.detail.text}</p>
-            <p>{x.detail.reply}</p>
-            <button onClick={() => op("reply", { id: x.id })}>Ответить</button>
-          </>
-        ))}
-      {name === "Обращения" &&
-        list(d.cases, (x: Data) => (
-          <>
-            <h3>
-              № {x.id} · {x.kind}
-            </h3>
-            <p>
-              {x.detail.reason} {x.detail.appeal}
-              {x.trip_id && <small> · Рейс № {x.trip_id}</small>}
-              {x.detail.action && (
-                <small>
-                  {" "}
-                  · {statusName(x.detail.action)} · событие {x.detail.seq}
-                </small>
-              )}
-            </p>
-            {x.closed ? (
-              <p>{x.detail.resolution}</p>
-            ) : !["Отказ в посадке", "Жалоба на отзыв"].includes(x.kind) ? (
-              <button onClick={() => reason("resolve", x.id)}>
-                Зафиксировать решение
-              </button>
-            ) : (
-              <p>На проверке платформы</p>
-            )}
-          </>
-        ))}
-      {name === "Доставка" && (
-        <>
-          <p>
-            СМС · {d.smsUsed} отправлено · {d.errors} ошибок · Остаток демо ·{" "}
-            {Math.max(0, 10000 - d.smsUsed)} СМС · Ошибок доставки ·{" "}
-            {d.failures} · Ответственный — диспетчер
-          </p>
-          {owner &&
-            ["sms", "ticket"].map((k, i) => (
-              <Field
-                key={k}
-                label={i ? "Билетная система" : "СМС"}
-                value={d.config[k] || "ok"}
-                options={[
-                  ["ok", "Приём"],
-                  ["lost", "Потеря ответа"],
-                  ["reject", "Отказ"],
-                  ["delay", "Задержка"],
-                  ["duplicate", "Повтор квитанции"],
-                ]}
-                on={(v: string) => op("settings", { [k]: v })}
-              />
-            ))}
-          <details>
-            <summary>Квитанции и резервная передача</summary>
-            {list(d.receipts, (x: Data) => (
-              <p>
-                Рейс № {x.trip_id} · {x.receipt} · {x.attempts} попыток
-              </p>
-            ))}
-          </details>
-          {list(d.jobs, (x: Data) => (
-            <>
-              <b>
-                № {x.id} · {x.trip_id && "Рейс № " + x.trip_id + " · "}
-                {x.kind === "sms" ? "СМС" : "Билетная система"} ·{" "}
-                {statusName(x.state)} {x.receipt}
-              </b>
               <small>
-                Попытки · {x.attempts} ·{" "}
-                {x.deadline ? "Срок " + stamp(x.deadline) : stamp(x.due)}
+                № {x.id} · {stamp(x.created)} · слотов {x.slots}
               </small>
-              {x.deadline && Date.now() - Date.parse(x.created) > 300000 && (
-                <p className="alert">
-                  Нет ответа более{" "}
-                  {Date.now() - Date.parse(x.created) > 900000 ? 15 : 5} мин
-                </p>
-              )}
-              {["failed", "waiting"].includes(x.state) && (
-                <button onClick={() => reason("fallback", x.id)}>
-                  Резервный канал
-                </button>
-              )}
-            </>
+            </div>
           ))}
-        </>
+        </div>
+      ) : (
+        <div className="ad-empty">Счетов пока нет</div>
       )}
-      {name === "Журнал" &&
-        list(d.events, (x: Data) => (
-          <>
-            <b>
-              {statusName(x.kind.split("/").at(-1))} · № {x.trip_id || "—"}
-            </b>
-            <small>
-              {stamp(x.at)} · сотрудник {x.actor_id} · {x.info.reason}
-            </small>
-          </>
-        ))}
-    </div>
+    </>
   );
 }

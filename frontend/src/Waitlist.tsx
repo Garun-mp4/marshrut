@@ -1,3 +1,4 @@
+import { Empty } from "./Entry";
 import { useState, useContext, useEffect } from "react";
 import {
   Link,
@@ -86,13 +87,11 @@ export function Waitlist() {
   const a = useAction();
   if (id && !r)
     return q.isError ? (
-      <div className="panel stack">
-        <p>
-          Не удалось открыть заявку. Убедитесь, что вошли под нужным номером.
-        </p>
+      <Empty icon={Clock3} title="Не удалось открыть заявку">
+        <p>Убедитесь, что вошли под нужным номером.</p>
         <button onClick={() => q.refetch()}>Повторить</button>
         <Link to="/app/orders">Мои поездки</Link>
-      </div>
+      </Empty>
     ) : (
       <Wait q={q} />
     );

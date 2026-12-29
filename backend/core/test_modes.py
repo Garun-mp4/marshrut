@@ -144,3 +144,37 @@ def test_platform_case_and_journal(env):
     data = client.get(url).json()
     assert data["price"] == 150050 and data["days"] == 0
     assert any(x["detail"]["address"] == "Площадь" for x in data["stops"])
+
+
+def test_join_preview_and_applications(env):
+    trip, _, _, owner, _, passenger = env
+    client, _ = login(passenger)
+    other, _ = login(owner)
+    invite = act(
+        owner,
+        trip,
+        "invite",
+        phone=passenger.phone,
+        carrier=trip.carrier_id,
+        role="driver",
+    )
+
+    def preview(user):
+        return user.post(
+            "/api/v1/invite-preview", invite, content_type="application/json"
+        )
+
+    assert preview(other).status_code == 403
+    assert preview(client).json()["role"] == "driver"
+    assert preview(client).json()["company"] == trip.carrier.name
+    assert not passenger.has_staff_pin
+    act(passenger, trip, "accept", pin="7421", **invite)
+    assert preview(client).status_code == 409
+    assert login(passenger, "7421")[1]["id"] == passenger.pk
+    assert "error" in login(passenger, "2718")[1]
+    result = act(passenger, trip, "apply", name=" Компания ", details="Маршрут")
+    url = "/api/v1/applications"
+    assert client.get(url).json() == [
+        {"name": "Компания", "state": "pending", "id": result["id"]}
+    ]
+    assert other.get(url).json() == []

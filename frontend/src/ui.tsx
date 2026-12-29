@@ -1,3 +1,4 @@
+import { Entry } from "./Entry";
 import { ModeBar, modeFor, modesFor } from "./Modes";
 import { useDecision } from "./Decision";
 import { decisionFor, type ActionContext } from "./decisions";
@@ -14,7 +15,11 @@ import busFront from "./assets/bus-front.svg";
 import busRear from "./assets/bus-rear.svg";
 import blackLogo from "./assets/logo-black-no-bg.svg";
 import whiteLogo from "./assets/logo-white-no-bg.svg";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import {
   Check,
   ChevronLeft,
@@ -29,11 +34,12 @@ import {
 } from "lucide-react";
 import { api, db, device, purgeCopies, requestId, type Data } from "./net";
 export const Session = createContext<Data>({});
-export function useData(key: string, interval = 0) {
+export function useData(key: string, interval = 0, keepPage = false) {
   const q = useQuery<Data>({
     queryKey: [key],
     queryFn: () => api(key),
     enabled: !!key,
+    placeholderData: keepPage ? keepPreviousData : undefined,
     retry: (count, error: any) =>
       count < 1 && ![401, 403].includes(error.status),
     refetchInterval: interval || false,
@@ -123,14 +129,25 @@ export function Feedback({
 }
 export function Wait({ q }: { q: any }) {
   return (
-    <div className="panel">
+    <div className="request-state" role="status">
       {q.isError || q.isPaused ? (
         <>
-          <p>Не удалось загрузить данные. Проверьте сеть и доступ.</p>
+          <span className="entry-symbol">
+            <Ban size={23} />
+          </span>
+          <div>
+            <b>Не удалось загрузить данные</b>
+            <small>
+              Проверьте сеть и доступ.{" "}
+              {q.error?.status === 403 && (
+                <Link to="/app/profile">Проверить аккаунт</Link>
+              )}
+            </small>
+          </div>
           <button onClick={() => q.refetch()}>Повторить</button>
         </>
       ) : (
-        <span role="status">Загружаем…</span>
+        <span>Загружаем…</span>
       )}
     </div>
   );
@@ -622,7 +639,7 @@ export function Login({ checkout = false }: { checkout?: boolean }) {
   }
   return (
     <form
-      className={checkout ? "panel stack booking-login" : "panel stack narrow"}
+      className={checkout ? "panel stack booking-login" : "entry-block"}
       onSubmit={(e) => {
         e.preventDefault();
         if (!ch) a.run("auth/challenges", { phone, device }, setCh, "");
@@ -630,7 +647,7 @@ export function Login({ checkout = false }: { checkout?: boolean }) {
           a.run("auth/verify", { id: ch.id, code, pin, device }, () => {}, "");
       }}
     >
-      <h2>{checkout && ch ? "Подтвердите номер" : "Вход по телефону"}</h2>
+      <h2>{ch ? "Подтвердите номер" : "Вход по телефону"}</h2>
       {checkout ? (
         ch ? (
           <div className="row login-phone">
@@ -649,8 +666,7 @@ export function Login({ checkout = false }: { checkout?: boolean }) {
         )
       ) : (
         <p>
-          Учебная версия. Используйте вымышленные данные. СМС остаются в
-          симуляторе.
+          {ch ? phone : "Выберите демоаккаунт или введите вымышленный номер."}
         </p>
       )}
       {!ch ? (
@@ -709,7 +725,7 @@ export function Login({ checkout = false }: { checkout?: boolean }) {
               </button>
             </div>
           ) : (
-            <b>Код в симуляторе · {ch.demo}</b>
+            <b className="entry-code">Код в симуляторе · {ch.demo}</b>
           )}
           <Field
             label={checkout ? "Код подтверждения" : "Код из СМС"}
@@ -754,9 +770,27 @@ export function Login({ checkout = false }: { checkout?: boolean }) {
               </button>
             )}
           {!checkout && (
-            <button type="button" className="plain" onClick={changePhone}>
-              Изменить номер
-            </button>
+            <div className="entry-login-actions">
+              <button
+                type="button"
+                className="plain"
+                disabled={a.busy || code === ch.demo}
+                onClick={() => {
+                  setCode(ch.demo);
+                  a.clearError();
+                }}
+              >
+                Вставить код
+              </button>
+              <button
+                type="button"
+                disabled={a.busy}
+                className="plain"
+                onClick={changePhone}
+              >
+                Изменить номер
+              </button>
+            </div>
           )}
         </>
       )}
@@ -775,7 +809,32 @@ export function Gate({
   children: ReactNode;
   cached?: boolean;
 }) {
-  return useContext(Session).id || cached ? children : <Login />;
+  const { pathname } = useLocation();
+  const heading =
+    pathname === "/app/invite"
+      ? "Приглашение"
+      : pathname.startsWith("/app/driver") || pathname === "/app/become-driver"
+        ? "Водителю"
+        : pathname === "/app/business" || pathname.startsWith("/app/company/")
+          ? "Перевозчикам"
+          : pathname.startsWith("/app/orders")
+            ? "Мои поездки"
+            : "Войти в MARSHRUT";
+  return useContext(Session).id || cached ? (
+    children
+  ) : (
+    <Entry
+      icon={LockKeyhole}
+      title={heading}
+      subtitle={
+        pathname === "/app/invite"
+          ? "Используйте номер получателя приглашения. После входа вы сможете проверить ссылку."
+          : "Код появится на следующем шаге. В учебной версии СМС на телефон не приходит."
+      }
+    >
+      <Login />
+    </Entry>
+  );
 }
 export function Identity({ p, set }: any) {
   const fields: Data = {
@@ -824,7 +883,7 @@ export function Identity({ p, set }: any) {
   );
 }
 export const blank = { type: "Паспорт", country: "Россия", gender: "Мужской" };
-export function useLogout() {
+export function useLogout(stay = false) {
   const decide = useDecision();
   return async function logout() {
     const store = await db;
@@ -833,12 +892,14 @@ export function useLogout() {
     );
     if (
       !(await decide({
-        title: "Выйти из профиля?",
-        message: "Для повторного входа понадобится код из СМС.",
+        title: stay ? "Сменить аккаунт?" : "Выйти из профиля?",
+        message: stay
+          ? "Вы выйдете из текущего профиля и сможете войти с другим номером на этой странице."
+          : "Для повторного входа понадобится код из СМС.",
         detail: pending
           ? "На устройстве есть неотправленные отметки. Они останутся до повторного входа этого водителя."
           : undefined,
-        accept: "Выйти",
+        accept: stay ? "Сменить аккаунт" : "Выйти",
         cancel: "Остаться",
         danger: true,
       }))
@@ -848,6 +909,7 @@ export function useLogout() {
     localStorage.mrAccount = "";
     await purgeCopies("");
     sessionStorage.clear();
-    location.assign("/app");
+    if (stay) location.reload();
+    else location.assign("/app");
   };
 }

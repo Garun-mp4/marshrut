@@ -70,7 +70,8 @@ try {
     .waitFor();
   assert.equal(await p.getByText("Согласен", { exact: true }).count(), 0);
   const m = await login("/app/company/" + company, 3);
-  await click(m, "Смены");
+  await click(m, "Разделы");
+  await m.getByRole("button", { name: "Смены", exact: true }).click();
   await m.locator(".feed-item").filter({ hasText: "Недостача" }).waitFor();
   await m.getByLabel("Водитель, номер рейса или маршрут").fill("Георгий");
   await m
@@ -98,12 +99,13 @@ try {
   );
   await m.keyboard.press("Escape");
   await m.reload();
-  await click(m, "Смены");
+  await m.locator(".co-section-title").filter({ hasText: "Смены" }).waitFor();
   await m.locator(".feed-item").filter({ hasText: "Георгий" }).click();
   await m.getByText(/С учётом корректировок.*1\s300/).waitFor();
   await click(m, "Все смены");
   const second = await login("/app/company/" + company, 3);
-  await click(second, "Смены");
+  await click(second, "Разделы");
+  await second.getByRole("button", { name: "Смены", exact: true }).click();
   for (const page of [m, second]) {
     await page.locator(".feed-item").filter({ hasText: "Недостача" }).click();
     await page

@@ -1,3 +1,5 @@
+import { DriverEntry } from "./Account";
+import { Empty } from "./Entry";
 import { readDraft, writeDraft } from "./drafts";
 import { ProfileHome, ProfileGroup, ProfileRow } from "./ProfileHome";
 import {
@@ -34,16 +36,7 @@ import {
   ArrowRight,
   ArrowLeft,
 } from "lucide-react";
-import {
-  Session,
-  Title,
-  Field,
-  useData,
-  useAction,
-  Wait,
-  useLogout,
-  stamp,
-} from "./ui";
+import { Session, Title, Field, useData, useAction, Wait, stamp } from "./ui";
 import { PhoneChange } from "./AccountDialogs";
 import { Shifts } from "./Shifts";
 import { Driver } from "./Driver";
@@ -458,7 +451,6 @@ export function Workspace() {
     { section = "home" } = useParams(),
     [params] = useSearchParams(),
     nav = useNavigate();
-  const logout = useLogout();
   const location = useLocation();
   const panelBack = useRef<(() => void) | null>(null);
   const scheduleBack = useRef<(() => void) | null>(null);
@@ -491,22 +483,16 @@ export function Workspace() {
     c ? "work?carrier=" + c + (needsFleet ? "&fleet=1" : "") : "",
     15000,
   );
-  if (!role)
+  if (!role) return <DriverEntry />;
+  if (!Object.hasOwn(pages, section))
     return (
-      <div className="narrow panel stack">
-        <h1>Стать водителем</h1>
-        <p>
-          Создайте кабинет для своих рейсов или откройте приглашение от
-          перевозчика.
-        </p>
-        <Link className="btn" to="/app/become-driver">
-          Зарегистрироваться
+      <Empty icon={Route} title="Раздел не найден">
+        <Link className="btn" to={home}>
+          В панель водителя
         </Link>
-        <button onClick={logout}>Сменить аккаунт</button>
-      </div>
+      </Empty>
     );
   const d = q.data;
-  if (!d) return <Wait q={q} />;
   const fleet = ["garage", "seats", "booking", "payment"].includes(section),
     plan = ["schedule", "routes", "fares"].includes(section);
   const tab = fleet
@@ -526,14 +512,7 @@ export function Workspace() {
     });
   }
   return (
-    <div
-      className={
-        section === "profile"
-          ? "work medium stack account-work"
-          : "work narrow stack"
-      }
-      key={section + c}
-    >
+    <div className="work stack">
       <nav aria-label="Кабинет водителя" className="work-tabs">
         {["home", "trips", "schedule", "garage", "finance", "profile"].map(
           (k) => {
@@ -553,143 +532,160 @@ export function Workspace() {
           },
         )}
       </nav>
-      {roles.length > 1 && (
-        <Field
-          value={c}
-          label="Перевозчик"
-          options={roles.map((r: Data) => [r.carrier_id, r.carrier__name])}
-          on={(v: string) => {
-            choose(+v);
-            nav(url(section) + "?carrier=" + v);
-          }}
-        />
-      )}
-      {!["home", "trips", "profile", "finance"].includes(section) && (
-        <div className="work-heading">
-          <button
-            type="button"
-            className="round work-back"
-            onClick={back}
-            aria-label="Назад"
-            title="Назад"
-          >
-            <ArrowLeft size={23} aria-hidden />
-          </button>
-          <Title small={role.carrier__name}>
-            {pages[section]?.[0] || "Кабинет"}
-          </Title>
-        </div>
-      )}
-      {section === "finance" && <Shifts driverCarrier={c} />}
-      {section === "trips" && <Driver carrier={c} />}
-      {section === "home" && (
-        <>
-          <div className="duty-welcome">
-            <small>{role.carrier__name}</small>
-            <h1>Панель водителя</h1>
-          </div>
-          {d && !d.p.ready && (
-            <Link
-              to={url("setup")}
-              state={{ fromCab: true }}
-              className="work-intro duty-setup"
-            >
-              <span>
-                <b>Настроить кабинет</b>
-                <small>Профиль и связь · 4 шага</small>
-              </span>
-              <ArrowRight />
-            </Link>
-          )}
-          {d?.alerts.length > 0 && (
-            <Link
-              to={url("alerts")}
-              state={{ fromCab: true }}
-              className="work-link"
-            >
-              <Bell />
-              <span className="grow">События рейсов · {d.alerts.length}</span>
-              <ChevronRight />
-            </Link>
-          )}
-          <Link className="work-link" to={"/app/shifts?carrier=" + c}>
-            <Wallet />
-            <span className="grow">Моя смена</span>
-            <ChevronRight />
-          </Link>
-          <Driver carrier={c} overview editor={d.editor} />
-        </>
-      )}
-      {section === "profile" && (
-        <ProfileHome driver={d} role={role} back={back}>
-          <DriverOptions d={d} />
-        </ProfileHome>
-      )}
-      {fleet && (
-        <Garage
-          backRef={panelBack}
-          d={d}
-          c={c}
-          driver={u.id}
-          editable={d.editor}
-          start={
-            section === "seats"
-              ? 2
-              : section === "payment"
-                ? 5
-                : section === "booking"
-                  ? 4
-                  : 1
-          }
-        />
-      )}
-      {plan &&
-        (d.editor ? (
+      <div
+        key={section + c}
+        className={
+          section === "profile"
+            ? "work-body medium stack account-work"
+            : "work-body narrow stack"
+        }
+      >
+        {roles.length > 1 && (
+          <Field
+            value={c}
+            label="Перевозчик"
+            options={roles.map((r: Data) => [r.carrier_id, r.carrier__name])}
+            on={(v: string) => {
+              choose(+v);
+              nav(url(section) + "?carrier=" + v);
+            }}
+          />
+        )}
+        {!d ? (
+          <Wait q={q} />
+        ) : (
           <>
-            {section === "fares" && (
+            {!["home", "trips", "profile", "finance"].includes(section) && (
+              <div className="work-heading">
+                <button
+                  type="button"
+                  className="round work-back"
+                  onClick={back}
+                  aria-label="Назад"
+                  title="Назад"
+                >
+                  <ArrowLeft size={23} aria-hidden />
+                </button>
+                <Title small={role.carrier__name}>
+                  {pages[section]?.[0] || "Кабинет"}
+                </Title>
+              </div>
+            )}
+            {section === "finance" && <Shifts driverCarrier={c} />}
+            {section === "trips" && <Driver carrier={c} editor={d.editor} />}
+            {section === "home" && (
               <>
-                <p>
-                  Стоимость поездки задаётся на втором шаге для каждой пары
-                  остановок.
-                </p>
-                <Garage
-                  backRef={panelBack}
-                  d={d}
-                  c={c}
-                  driver={u.id}
-                  start={3}
-                />
+                <div className="duty-welcome">
+                  <small>{role.carrier__name}</small>
+                  <h1>Панель водителя</h1>
+                </div>
+                {d && !d.p.ready && (
+                  <Link
+                    to={url("setup")}
+                    state={{ fromCab: true }}
+                    className="work-intro duty-setup"
+                  >
+                    <span>
+                      <b>Настроить кабинет</b>
+                      <small>Профиль и связь · 4 шага</small>
+                    </span>
+                    <ArrowRight />
+                  </Link>
+                )}
+                {d?.alerts.length > 0 && (
+                  <Link
+                    to={url("alerts")}
+                    state={{ fromCab: true }}
+                    className="work-link"
+                  >
+                    <Bell />
+                    <span className="grow">
+                      События рейсов · {d.alerts.length}
+                    </span>
+                    <ChevronRight />
+                  </Link>
+                )}
+                <Link className="work-link" to={"/app/shifts?carrier=" + c}>
+                  <Wallet />
+                  <span className="grow">Моя смена</span>
+                  <ChevronRight />
+                </Link>
+                <Driver carrier={c} overview editor={d.editor} />
               </>
             )}
-            <Planner
-              section={section}
-              backRef={scheduleBack}
-              c={c}
-              u={u}
-              vehicle={Number(params.get("vehicle"))}
-            />
+            {section === "profile" && (
+              <ProfileHome driver={d} role={role} back={back}>
+                <DriverOptions d={d} />
+              </ProfileHome>
+            )}
+            {fleet && (
+              <Garage
+                backRef={panelBack}
+                d={d}
+                c={c}
+                driver={u.id}
+                editable={d.editor}
+                start={
+                  section === "seats"
+                    ? 2
+                    : section === "payment"
+                      ? 5
+                      : section === "booking"
+                        ? 4
+                        : 1
+                }
+              />
+            )}
+            {plan &&
+              (d.editor ? (
+                <>
+                  {section === "fares" && (
+                    <>
+                      <p>
+                        Стоимость поездки задаётся на втором шаге для каждой
+                        пары остановок.
+                      </p>
+                      <Garage
+                        backRef={panelBack}
+                        d={d}
+                        c={c}
+                        driver={u.id}
+                        start={3}
+                      />
+                    </>
+                  )}
+                  <Planner
+                    section={section}
+                    backRef={scheduleBack}
+                    c={c}
+                    u={u}
+                    vehicle={Number(params.get("vehicle"))}
+                  />
+                </>
+              ) : (
+                <ViewSchedule carrier={c} />
+              ))}
+            {["setup", "personal", "contacts", "alerts"].includes(section) && (
+              <Settings backRef={panelBack} d={d} c={c} section={section} />
+            )}
+            {section === "alerts" && <Alerts items={d.alerts} />}
+            {section === "ratings" && (
+              <div className="panel">
+                <Reviews data={d.public} />
+              </div>
+            )}
+            {section === "preview" && (
+              <div className="panel stack">
+                <DriverCard data={d.public} />
+                <Link to={url("personal")} state={{ fromCab: true }}>
+                  Редактировать профиль
+                </Link>
+              </div>
+            )}
+            {section === "security" && <Security c={c} />}
           </>
-        ) : (
-          <ViewSchedule carrier={c} />
-        ))}
-      {["setup", "personal", "contacts", "alerts"].includes(section) && (
-        <Settings backRef={panelBack} d={d} c={c} section={section} />
-      )}
-      {section === "alerts" && <Alerts items={d.alerts} />}
-      {section === "ratings" && (
-        <div className="panel">
-          <Reviews data={d.public} />
-        </div>
-      )}
-      {section === "preview" && (
-        <div className="panel stack">
-          <DriverCard data={d.public} />
-          <Link to={url("personal")} state={{ fromCab: true }}>
-            Редактировать профиль
-          </Link>
-        </div>
-      )}
-      {section === "security" && <Security c={c} />}
+        )}
+      </div>
     </div>
   );
 }
