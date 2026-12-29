@@ -6,10 +6,11 @@ from zoneinfo import ZoneInfo
 
 from cryptography.fernet import Fernet
 from django.conf import settings
-from django.db import transaction
+from django.db import connection, transaction
 from django.utils.timezone import now
 
-from .models import Account, Case, Event, Member, Seat
+from .booking_reads import lock_account
+from .models import Case, Event, Member, Seat
 
 cipher = Fernet((settings.DOC_KEY + "=").encode())
 
@@ -61,10 +62,17 @@ def staff(u, t):
     )
 
 
-def bump(t):
+def bump(t, *, state_only=False):
     t.rev += 1
     t.state["updated"] = now().isoformat()
-    t.save()
+    if state_only:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "UPDATE core_trip SET state = %s, rev = %s WHERE id = %s",
+                [json.dumps(t.state), t.rev, t.pk],
+            )
+    else:
+        t.save()
 
 
 def message(t, kind, **payload):
@@ -114,6 +122,15 @@ def local(s, delay=0):
 
 
 def logged(u, key, op, d, fn):
+    return logged_as(u.pk, u.epoch, key, op, d, fn)
+
+
+@transaction.atomic
+def logged_as(uid, epoch, key, op, d, fn):
+    # Validate the session and lock the buyer in one read. A concurrent retry
+    # must read the event in a new statement after acquiring this lock.
+    u = lock_account(uid, epoch)
+    require(u)
     check(key and len(key) <= 100, "Нужен ключ операции")
     key = f"{u.id}:{key}"
     # Keep personal PINs out of persisted registration and invitation fingerprints.
@@ -123,29 +140,53 @@ def logged(u, key, op, d, fn):
         else d
     )
     h = digest([op, payload])
-    with transaction.atomic():
-        current = Account.objects.select_for_update(no_key=True).get(pk=u.pk)
-        require(current.epoch == u.epoch)
-        e = Event.objects.filter(key=key).first()
-        if e:
-            check(e.digest == h, "Ключ операции уже использован", "KEY_REUSED")
-            if "sealedToken" in e.result:
-                return {"token": read(e.result["sealedToken"])}
-            return e.result
-        e = Event(key=key, actor=u, digest=h, kind=op)
-        out = fn(e) or {}
-        if e.trip_id and op not in (
-            "holds",
-            "ack",
-            "contact",
-            "shifts",
-            "traveler-link",
-        ):
-            from .waitlist import distribute
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT digest, result::text FROM core_event WHERE key = %s", [key]
+        )
+        previous = cursor.fetchone()
+    if previous:
+        check(previous[0] == h, "Ключ операции уже использован", "KEY_REUSED")
+        result = json.loads(previous[1])
+        if "sealedToken" in result:
+            return {"token": read(result["sealedToken"])}
+        return result
+    e = Event(key=key, actor=u, digest=h, kind=op)
+    out = fn(e) or {}
+    if e.trip_id and op not in (
+        "holds",
+        "orders",  # distributed by command after confirmation
+        "ack",
+        "contact",
+        "shifts",
+        "traveler-link",
+    ):
+        from .waitlist import distribute
 
-            distribute(e.trip)
-            if "rev" in out:
-                out["rev"] = e.trip.rev
-        e.result = {"sealedToken": seal(out["token"])} if "token" in out else out
+        distribute(e.trip)
+        if "rev" in out:
+            out["rev"] = e.trip.rev
+    e.result = {"sealedToken": seal(out["token"])} if "token" in out else out
+    if op in ("holds", "orders"):
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                INSERT INTO core_event (key, digest, actor_id, carrier_id, trip_id,
+                                        at, kind, info, result)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                """,
+                [
+                    e.key,
+                    e.digest,
+                    e.actor_id,
+                    e.carrier_id,
+                    e.trip_id,
+                    e.at,
+                    e.kind,
+                    json.dumps(e.info),
+                    json.dumps(e.result),
+                ],
+            )
+    else:
         e.save()
-        return out
+    return out

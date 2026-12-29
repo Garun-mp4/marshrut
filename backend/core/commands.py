@@ -4,7 +4,8 @@ from datetime import timedelta
 from django.contrib.auth.hashers import make_password
 from django.utils.timezone import now
 
-from .booking import change, expire, finalize, identity, reserve
+from .booking import change, expire, finalize, identity, reserve, sale_queue
+from .booking_reads import lock_trip
 from .common import bump, check, digest, issue, member, phone, require, seal, staff
 from .models import (
     Carrier,
@@ -437,13 +438,21 @@ def command(path, u, d, e):
         if len(parts) > 1 and parts[0] == "orders"
         else d["trip"]
     )
-    t = (
-        Trip.objects.select_for_update(of=("self",))
-        .select_related("carrier")
-        .get(pk=tid)
-    )
+    t = lock_trip(tid)
     e.trip = t
     e.carrier = t.carrier
+    if path in ("holds", "orders"):
+        from .waitlist import distribute
+
+        queued = sale_queue(t, u.id if path == "holds" else None)
+        if path == "holds":
+            if queued:
+                distribute(t, u.id)
+            return reserve(t, u, d, "web")
+        result = finalize(t, u, d, False)
+        if queued:
+            distribute(t)
+        return result
     expire(t)
     if parts[0] == "orders" and len(parts) > 1:
         require(t.seat_set.filter(pk=d["seatId"], order_id=parts[1]).exists())
@@ -467,16 +476,14 @@ def command(path, u, d, e):
         from .waitlist import request_change
 
         return request_change(t, u, d)
-    if op in ("phone-orders", "blocks", "holds", "extend", "extra"):
+    if op in ("phone-orders", "blocks", "extend", "extra"):
         from .waitlist import distribute
 
-        distribute(t, u.id if op == "holds" else None)
-    if op in ("phone-orders", "blocks", "holds"):
-        return reserve(
-            t, u, d, {"holds": "web", "blocks": "block", "phone-orders": "phone"}[op]
-        )
-    if op in ("orders", "manifest-receipts"):
-        return finalize(t, u, d, op == "manifest-receipts")
+        distribute(t)
+    if op in ("phone-orders", "blocks"):
+        return reserve(t, u, d, "phone" if op == "phone-orders" else "block")
+    if op == "manifest-receipts":
+        return finalize(t, u, d, True)
     if op in ("cancel", "extend", "attendance", "survey", "return-ticket"):
         return change(t, u, d, op)
     return dispatch(t, u, d, op)

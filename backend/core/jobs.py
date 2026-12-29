@@ -36,7 +36,7 @@ def _sms_text(t, o, action):
     }[action]
 
 
-def enqueue(t, kind, payload):
+def enqueue(t, kind, payload, *, confirmed=None):
     from .notices import publish
 
     old = payload.pop("_old", None)
@@ -46,8 +46,7 @@ def enqueue(t, kind, payload):
     key = f"{t.id}:{t.rev}:{kind}:{payload.get('seat', '')}:{payload.get('order', '')}"
     # A confirmation targets one order under the trip lock. Use the same
     # recipient snapshot for the feed, confirmation SMS and both reminders.
-    confirmed = None
-    if kind == "confirmed" and payload.get("order"):
+    if confirmed is None and kind == "confirmed" and payload.get("order"):
         confirmed = list(
             Seat.objects.filter(
                 trip=t, order_id=payload["order"], order__status="confirmed"
@@ -86,20 +85,21 @@ def enqueue(t, kind, payload):
         "extend",
         "exit",
     ]:
-        qs = t.order_set.filter(status__in=["confirmed", "cancelled", "expired"])
-        if payload.get("order"):
-            qs = qs.filter(pk=payload["order"])
-        if not payload.get("order"):
-            qs = qs.filter(status="confirmed")
-        from django.db.models import Prefetch
+        if confirmed is not None:
+            orders = [confirmed[0].order] if confirmed else []
+        else:
+            from django.db.models import Prefetch
 
-        orders = (
-            [confirmed[0].order]
-            if confirmed
-            else qs.select_related("buyer").prefetch_related(
+            if payload.get("order"):
+                qs = t.order_set.filter(
+                    pk=payload["order"],
+                    status__in=["confirmed", "cancelled", "expired"],
+                )
+            else:
+                qs = t.order_set.filter(status="confirmed")
+            orders = qs.select_related("buyer").prefetch_related(
                 Prefetch("seat_set", queryset=Seat.objects.select_related("person"))
             )
-        )
         for o in orders:
             seats = confirmed if confirmed is not None else o.seat_set.all()
             if (

@@ -1,6 +1,7 @@
 """HTTP load on pytest-django's disposable PostgreSQL database only."""
 
 import json
+import os
 from concurrent.futures import ThreadPoolExecutor
 from socketserver import ThreadingMixIn
 from threading import Barrier, Thread
@@ -82,6 +83,8 @@ def test_sales_http(http_server):
             with exc:
                 return json.load(exc)
 
+    timings = {}
+
     def wave(name, fn):
         gate = Barrier(50)
 
@@ -98,11 +101,12 @@ def test_sales_http(http_server):
             start = perf_counter()
             r = list(pool.map(run, range(50)))
         counts = {str(k): sum(x == k for x, _ in r) for k, _ in r}
+        timings[name] = sorted(y for _, y in r)[47]
         print(
             name,
             counts,
             "p95",
-            round(sorted(y for _, y in r)[47], 3),
+            round(timings[name], 3),
             "duration",
             round(perf_counter() - start, 3),
         )
@@ -190,3 +194,7 @@ def test_sales_http(http_server):
     )
     assert http(headers[0], "orders/" + x["id"])["status"] == "confirmed"
     print("road HTTP, immediate receipt", round(perf_counter() - start, 3))
+    if os.getenv("MR_CHECK_P95") == "1":
+        for name, seconds in timings.items():
+            target = 1 if name == "GET trips" else 2
+            assert seconds <= target, f"{name} p95 {seconds:.4f}s > {target}s"

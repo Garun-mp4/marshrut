@@ -1,5 +1,7 @@
 # Измерения 28.12.2026
 
+[Повторная проверка бронирования при параллельной нагрузке 29.12.2026](booking-load.md)
+
 [Исходные значения](before/measurements.md) · [нагрузка по HTTP](../../backend/core/test_http.py) · [браузер](../../frontend/tests/resilience.mjs) · [длинная ведомость](../../frontend/tests/management.mjs) · [восстановление](../../infra/restore_check.py)
 
 Windows, i5-11400H с 12 логическими процессорами, Docker Desktop с Engine 29.8.2, PostgreSQL 17.12, Python 3.12.10, Django 5.2.20, Node.js 22.22.2. Дата по часам стенда. Приложение собрано командой npm run build с tsc, Vite 7.3.8 и генерацией sw.js. Основной JS 452,25 кБ, gzip 146,17 кБ против исходных 444,56 и 143,55. Отдельный JS лендинга 8,53 кБ, gzip 3,37 кБ. Размер основного пакета вырос на 2,62 кБ после сжатия.

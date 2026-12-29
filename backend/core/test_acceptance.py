@@ -529,6 +529,10 @@ def test_hold_clock_and_replay(env):
     ) <= timedelta(minutes=5)
     assert Event.objects.filter(kind="holds").count() == 1
     assert Seat.objects.count() == 1
+    # Even a cached result must not be replayed after session revocation.
+    Account.objects.filter(pk=u.pk).update(epoch=u.epoch + 1)
+    assert hold()["code"] == "DENIED"
+    u.refresh_from_db()
     Order.objects.update(expires=now())
     with pytest.raises(Fault):
         act(u, t, "orders", order=first["id"], people=[])
@@ -557,5 +561,100 @@ def test_confirmation_shares_seats_across_notices_and_delivery(env):
     assert sms.filter(payload__action="confirmed").count() == 1
     assert sms.filter(payload__action="before").count() == 2
     assert sms.filter(payload__action="exitSoon").count() == 2
-    # Availability, confirmation, then one snapshot for all notifications.
-    assert sum('FROM "core_seat"' in q["sql"] for q in queries) <= 3
+    # Only availability and confirmation should read seats. The notification
+    # path reuses the same instances, including the newly assigned passengers.
+    reads = [q["sql"] for q in queries if q["sql"].lstrip().startswith("SELECT")]
+    assert sum("core_seat" in sql for sql in reads) == 2
+    assert not any('JOIN "core_proposal"' in q["sql"] for q in queries)
+
+
+def test_concurrent_retry_and_hold_limit_without_queue(env):
+    t, *_, u = env
+
+    def retry(_):
+        return act(u, t, "holds", key="same", a=0, b=1, items=[{"seat": 7}])
+
+    results = race(8, retry)
+    assert all(result == results[0][0] for result, _ in results)
+    assert Order.objects.count() == Seat.objects.count() == 1
+    assert Event.objects.filter(kind="holds").count() == 1
+    with pytest.raises(Fault) as error:
+        act(u, t, "holds", key="same", a=0, b=1, items=[{"seat": 8}])
+    assert error.value.body["code"] == "KEY_REUSED"
+    book(t, u, n=8, submit=False)
+    book(t, u, n=9, submit=False)
+    with pytest.raises(Fault, match="Завершите"):
+        book(t, u, n=10, submit=False)
+    Order.objects.filter(pk=results[0][0]["id"]).update(expires=now())
+    book(t, u, n=7, submit=False)
+    assert Order.objects.filter(status="expired").count() == 1
+    assert Seat.objects.filter(active=True).count() == 3
+
+
+def test_booking_reads_match_orm(env):
+    from django.db import transaction
+
+    from .booking_reads import lock_account, lock_trip, order_seats
+
+    t, *_, u = env
+    purchase = book(t, u, more=[{"seat": 8}])
+
+    def compare(actual, expected):
+        for field in expected._meta.concrete_fields:
+            assert field.value_from_object(actual) == field.value_from_object(expected)
+
+    with transaction.atomic():
+        compare(lock_account(u.pk, u.epoch), Account.objects.get(pk=u.pk))
+        trip = lock_trip(t.pk)
+        compare(trip, Trip.objects.get(pk=t.pk))
+        compare(trip.carrier, t.carrier)
+        order, parts = order_seats(trip, purchase["id"])
+        compare(order, Order.objects.get(pk=purchase["id"]))
+        compare(order.buyer, u)
+        for part, expected in zip(parts, order.seat_set.order_by("pk"), strict=True):
+            compare(part, expected)
+            assert part.order is order
+
+
+def test_group_confirmation_rolls_back_with_outbox(env, monkeypatch):
+    from . import jobs
+    from .models import Notice
+
+    t, *_, u = env
+    hold = book(t, u, n=9, more=[{"seat": 7}], submit=False)
+    assert Seat.objects.get(pk=hold["first"]).seat == 9
+    people = [
+        {
+            "name": "Тест Тестов",
+            "type": "паспорт",
+            "birth": "2000-01-01",
+            "country": "Россия",
+            "gender": "М",
+            "number": "TEST",
+            "seat": n,
+            "self": n == 9,
+            "consent": True,
+        }
+        for n in (7, 9)
+    ]
+    enqueue = jobs.enqueue
+
+    def interrupted(*args, **kwargs):
+        enqueue(*args, **kwargs)
+        raise RuntimeError("outbox interrupted")
+
+    def submit():
+        return act(u, t, "orders", key="group", order=hold["id"], people=people)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(jobs, "enqueue", interrupted)
+        with pytest.raises(RuntimeError, match="outbox interrupted"):
+            submit()
+    assert Order.objects.get(pk=hold["id"]).status == "hold"
+    assert Seat.objects.filter(identity="", person=None, active=True).count() == 2
+    assert not Event.objects.filter(kind="orders").exists()
+    assert not Notice.objects.filter(kind="confirmed").exists()
+    assert not Job.objects.filter(payload__order=hold["id"]).exists()
+    assert submit()["status"] == "confirmed"
+    assert Seat.objects.get(seat=9).person_id == u.id
+    assert Seat.objects.get(seat=7).person_id is None

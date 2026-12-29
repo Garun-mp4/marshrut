@@ -1,11 +1,18 @@
+import json
 import secrets
+from collections import namedtuple
 from datetime import timedelta
 
+from django.db import connection
 from django.utils.timezone import now
 
+from .booking_reads import order_seats
 from .common import bump, check, local, message, phone, require, rows, seal, staff
 from .models import Event, Invite, Order, Seat
 from .schedule import live, seats
+
+Load = namedtuple("Load", "span units mass seat")
+TicketPrice = namedtuple("TicketPrice", "pk fare")
 
 
 def release(o, status):
@@ -45,6 +52,29 @@ def expire(t, city=None, all_holds=False):
             Event.objects.create(kind="expired", trip=t, carrier=t.carrier)
             message(t, "expired", order=o.id)
             bump(t)
+
+
+def sale_queue(t, buyer=None):
+    # This statement must start AFTER SELECT FOR UPDATE returns. A subquery
+    # in the locking statement could miss a request committed while we waited.
+    with connection.cursor() as cursor:
+        cursor.execute(
+            """
+            WITH pending AS MATERIALIZED (
+                SELECT EXISTS (SELECT FROM core_request WHERE trip_id = %s
+                               AND state IN ('queued', 'offered')) AS queued
+            )
+            SELECT EXISTS (SELECT FROM core_order WHERE trip_id = %s
+                           AND status IN ('hold', 'waiting', 'block') AND expires <= %s),
+                   queued, CASE WHEN NOT queued THEN pg_advisory_xact_lock(%s::bigint) END
+            FROM pending
+            """,
+            [t.pk, t.pk, now(), buyer],
+        )
+        expired, queued, _ = cursor.fetchone()
+    if expired:
+        expire(t)
+    return queued
 
 
 def visit_start(t, i):
@@ -148,10 +178,20 @@ def reserve(t, u, d, source):
     if web:
         check(len(selected) <= bus.get("limit", 16), "Превышено число мест на заказ")
     available = set(bus["quota"] if web else seats(bus))
-    # Reverse managers need trip_id to bind each row without a deferred lookup.
-    loads = list(
-        t.seat_set.filter(active=True).only("trip_id", "span", "units", "mass", "seat")
-    )
+    # Only capacity and seat numbers are needed while holding the trip lock.
+    with connection.cursor() as cursor:
+        cursor.execute(
+            """
+            SELECT limits.held, s.span, s.units, s.mass, s.seat
+            FROM (SELECT count(*) AS held FROM core_order WHERE buyer_id = %s
+                  AND status IN ('hold', 'waiting') AND expires > %s) limits
+            LEFT JOIN core_seat s ON s.trip_id = %s AND s.active
+            """,
+            [u.pk if web else None, now(), t.pk],
+        )
+        records = cursor.fetchall()
+        held = records[0][0]
+        loads = [Load(*row[1:]) for row in records if row[-1] is not None]
     for s in loads:
         if s.span.lower < b and s.span.upper > a:
             available.discard(s.seat)
@@ -161,13 +201,7 @@ def reserve(t, u, d, source):
         "SEAT_TAKEN",
     )
     if web:
-        check(
-            Order.objects.filter(
-                buyer=u, status__in=["hold", "waiting"], expires__gt=now()
-            ).count()
-            < 3,
-            "Завершите предыдущее оформление",
-        )
+        check(held < 3, "Завершите предыдущее оформление")
     units, mass = capacity(t, a, b, loads=loads)
     calc = []
     for item in selected:
@@ -212,7 +246,7 @@ def reserve(t, u, d, source):
         detail["reason"] = d["reason"]
     if source == "phone":
         detail["contact"] = seal(dict(name=d["name"], phone=phone(d["phone"])))
-    o = Order.objects.create(
+    o = Order(
         trip=t,
         buyer=u,
         status=status,
@@ -222,18 +256,52 @@ def reserve(t, u, d, source):
         else now() + timedelta(minutes=d["minutes"] if source == "block" else 5),
         detail=detail,
     )
-    parts = Seat.objects.bulk_create(
-        [
-            Seat(
-                order=o, trip=t, span=(a, b), code=secrets.token_hex(3).upper(), **item
-            )
-            for item in calc
-        ]
-    )
+    parts = insert_booking(o, calc)
     if source == "phone":
         confirm(o)
-    bump(t)
+    bump(t, state_only=True)
     return outcome(o, parts)
+
+
+def insert_booking(o, calc):
+    # The order key is generated locally. Insert the order and the whole group
+    # in one round trip, preserving the request order for the first ticket.
+    for item in calc:
+        item["code"] = secrets.token_hex(3).upper()
+    with connection.cursor() as cursor:
+        cursor.execute(
+            """
+            WITH booking AS (
+                INSERT INTO core_order (id, trip_id, buyer_id, source, created,
+                                        expires, status, code, detail)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                RETURNING id, trip_id
+            )
+            INSERT INTO core_seat (order_id, trip_id, seat, span, active, identity,
+                                   code, fare, units, mass, state)
+            SELECT booking.id, booking.trip_id, p.seat, int4range(%s, %s), TRUE, '',
+                   p.code, p.fare, p.units, p.mass, p.state
+            FROM booking CROSS JOIN jsonb_to_recordset(%s::jsonb)
+                AS p(seat int, code text, fare int, units int, mass int, state jsonb)
+            RETURNING seat, id
+            """,
+            [
+                o.id,
+                o.trip_id,
+                o.buyer_id,
+                o.source,
+                o.created,
+                o.expires,
+                o.status,
+                o.code,
+                json.dumps(o.detail),
+                o.detail["a"],
+                o.detail["b"],
+                json.dumps(calc),
+            ],
+        )
+        ids = dict(cursor.fetchall())
+    return [TicketPrice(ids[item["seat"]], item["fare"]) for item in calc]
 
 
 def outcome(o, parts=None):
@@ -249,12 +317,18 @@ def outcome(o, parts=None):
     )
 
 
-def confirm(o):
+def confirm(o, parts=None):
     o.code = secrets.token_hex(3).upper()
     o.status = "confirmed"
     o.expires = None
-    o.save()
-    message(o.trip, "confirmed", order=o.pk)
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "UPDATE core_order SET code = %s, status = 'confirmed', expires = NULL WHERE id = %s",
+            [o.code, o.pk],
+        )
+    from .jobs import enqueue
+
+    enqueue(o.trip, "confirmed", {"order": o.pk}, confirmed=parts)
 
 
 def identity(d):
@@ -270,8 +344,7 @@ def identity(d):
 
 
 def finalize(t, u, d, receipt):
-    o = t.order_set.get(pk=d["order"])
-    o.trip = t
+    o, parts = order_seats(t, d["order"])
     if receipt:
         staff(u, t)
         require(
@@ -293,7 +366,6 @@ def finalize(t, u, d, receipt):
     check(o.expires > now(), "Время истекло")
     a, b = o.detail["a"], o.detail["b"]
     allowed(t, a)
-    parts = list(o.seat_set.order_by("pk"))
     check(
         all(s.seat in t.spec["bus"]["quota"] for s in parts),
         "Квота изменилась. Выберите другое место",
@@ -344,7 +416,19 @@ def finalize(t, u, d, receipt):
                 if item.get("save") and s.person == u:
                     u.profile = s.identity
                     u.save(update_fields=["profile"])
-            s.save()
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                UPDATE core_seat AS s SET identity = p.document, person_id = p.person
+                FROM unnest(%s::bigint[], %s::text[], %s::bigint[]) AS p(id, document, person)
+                WHERE s.id = p.id
+                """,
+                [
+                    [s.pk for s in parts],
+                    [s.identity for s in parts],
+                    [s.person_id for s in parts],
+                ],
+            )
     if t.state.get("checked") and not receipt:
         o.status = "waiting"
         o.expires = min(o.expires, now() + timedelta(seconds=60))
@@ -354,8 +438,8 @@ def finalize(t, u, d, receipt):
     else:
         if receipt:
             t.state["waiting"].remove(o.id)
-        confirm(o)
-    bump(t)
+        confirm(o, parts)
+    bump(t, state_only=True)
     return {"rev": t.rev} if receipt else outcome(o, parts)
 
 

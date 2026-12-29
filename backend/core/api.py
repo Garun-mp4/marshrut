@@ -10,7 +10,7 @@ from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_protect, ensure_csrf_cookie
 from rest_framework.decorators import api_view
 
-from .common import Fault, check, digest, logged, phone, require, staff
+from .common import Fault, check, digest, logged, logged_as, phone, require, staff
 from .driver import manifest, mark
 from .models import Account, Challenge, Invite, Trip, now
 
@@ -150,6 +150,19 @@ def execute(r, path):
         from .public import search
 
         return search(d, int(parts[1]) if len(parts) > 1 else None)
+    if post and path in ("holds", "orders"):
+        from .commands import command
+
+        result = logged_as(
+            r.session.get("uid"),
+            r.session.get("epoch", 0),
+            r.headers.get("Idempotency-Key"),
+            path,
+            d,
+            lambda e: command(path, e.actor, d, e),
+        )
+        # A retry replays the original deadline, never the original clock.
+        return {**result, "now": now().isoformat()} if path == "holds" else result
     u = Account.objects.filter(
         pk=r.session.get("uid"), epoch=r.session.get("epoch", 0)
     ).first()
@@ -210,9 +223,6 @@ def execute(r, path):
 
     try:
         result = logged(u, r.headers.get("Idempotency-Key"), path, d, call)
-        if path == "holds":
-            # A retry replays the original deadline, never the original clock.
-            return {**result, "now": now().isoformat()}
         if path == "contact":
             from .common import read
             from .models import Seat
