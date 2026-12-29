@@ -210,21 +210,21 @@
 .ad-green,
 .ad-active,
 .ad-done {
-  color: #147143;
-  background: #e4f7ed;
+  color: var(--positive);
+  background: var(--positive-bg);
 }
 .ad-amber,
 .ad-pending,
 .ad-waiting {
-  color: #925000;
-  background: #fff2d6;
+  color: var(--attention);
+  background: var(--attention-bg);
 }
 .ad-red,
 .ad-failed,
 .ad-rejected,
 .ad-danger {
-  color: #b12026;
-  background: #fff0ee;
+  color: var(--negative);
+  background: var(--negative-bg);
 }
 .ad-suspended,
 .ad-hidden,

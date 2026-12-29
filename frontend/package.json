@@ -7,6 +7,9 @@
     "test": "vitest run",
     "build": "tsc && vite build && node tools/shell.mjs",
     "dev": "vite",
+    "build:design": "tsc -p design && vite build --config design/vite.config.ts",
+    "design": "npm run build:design && vite preview --config design/vite.config.ts",
+    "test:design": "npm run build:design && node tests/design.mjs",
     "preview": "vite preview --port 5173 --strictPort",
     "contract": "openapi-typescript ../docs/openapi.json -o src/api.d.ts"
   },
@@ -33,9 +36,11 @@
     "@vitejs/plugin-react": "^5.2.0",
     "openapi-typescript": "^7.13.0",
     "prettier": "^3.10.3",
+    "react-markdown": "^10.1.0",
     "sharp": "^0.35.6",
     "typescript": "^5.9.3",
     "vite": "^7.3.8",
+    "vite-plugin-singlefile": "^2.3.4",
     "vitest": "^5.1.2"
   },
   "type": "module"

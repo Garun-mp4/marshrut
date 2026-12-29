@@ -1,3 +1,4 @@
+import { Button } from "./design/controls";
 import { useContext, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -233,11 +234,13 @@ function Business() {
           <small role="status">Заявка на эту компанию уже на проверке.</small>
         )}
         {a.feedback}
-        <button
-          disabled={a.busy || duplicate || !name.trim() || !details.trim()}
+        <Button
+          type="submit"
+          pending={a.busy}
+          disabled={duplicate || !name.trim() || !details.trim()}
         >
           Отправить заявку <ArrowRight size={17} />
-        </button>
+        </Button>
       </form>
       <section className="entry-block">
         {!members.some((r) => r.role === "driver") && (

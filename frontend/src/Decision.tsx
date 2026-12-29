@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import { useLocation } from "react-router-dom";
+import { Button, Choices } from "./design/controls";
 import { Sheet } from "./Sheet";
 import type { Decision } from "./decisions";
 import "./decision.css";
@@ -30,19 +31,19 @@ function Question({ options, finish }: Pending) {
       close={dismiss}
       footer={
         <div className="decision-actions">
-          <button type="button" className="soft" onClick={dismiss}>
+          <Button variant="soft" onClick={dismiss}>
             {options.cancel || "Назад"}
-          </button>
-          <button
-            type="button"
-            className={"decision-accept" + (options.danger ? " danger" : "")}
+          </Button>
+          <Button
+            variant={options.danger ? "danger" : "primary"}
+            className="decision-accept"
             disabled={!!options.input && !valid}
             onClick={() =>
               finish(options.input ? text.trim() : method || "yes")
             }
           >
             {options.accept}
-          </button>
+          </Button>
         </div>
       }
     >
@@ -53,19 +54,13 @@ function Question({ options, finish }: Pending) {
           (options.choices.length === 1 ? (
             <b>{method}</b>
           ) : (
-            <div className="choices" role="group" aria-label="Способ оплаты">
-              {options.choices.map((value) => (
-                <button
-                  key={value}
-                  className="soft"
-                  aria-pressed={method === value}
-                  onClick={() => pick(value)}
-                >
-                  {method === value && "✓ "}
-                  {value}
-                </button>
-              ))}
-            </div>
+            <Choices
+              label="Способ оплаты"
+              options={options.choices}
+              value={method}
+              on={pick}
+              check
+            />
           ))}
         {options.input && (
           <label>

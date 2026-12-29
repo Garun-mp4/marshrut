@@ -17,15 +17,9 @@ import {
   ChevronDown,
   type LucideIcon,
 } from "lucide-react";
-import {
-  Reviews,
-  Cases,
-  Delivery,
-  Journal,
-  Summary,
-  Tag,
-  SearchList,
-} from "./Admin";
+import { Reviews, Cases, Delivery, Journal } from "./Admin";
+import { Summary, SearchList } from "./design/Lists";
+import { Tag } from "./design/controls";
 import { Empty } from "./Entry";
 import { Sheet } from "./Sheet";
 import "./company.css";

@@ -1,3 +1,4 @@
+import { Panel, Choices } from "./design/controls";
 import { Wallet } from "lucide-react";
 import { Empty } from "./Entry";
 import { readDraft, writeDraft } from "./drafts";
@@ -161,7 +162,7 @@ export function Shifts({
         </p>
       )}
       {!company && !denied && journal && journal.count > 0 && (
-        <section className="panel stack">
+        <Panel>
           <strong>В очереди · {journal.count}</strong>
           <span>Изменение суммы на устройстве · {rub(journal.delta)}</span>
           <small>
@@ -195,7 +196,7 @@ export function Shifts({
               Ведомость № {m.id || m.pending[0].trip}
             </Link>
           ))}
-        </section>
+        </Panel>
       )}
       {!company && offline && journal && !denied && (
         <>
@@ -427,7 +428,7 @@ function Shift({ s, manager, locked, user }: any) {
           </p>
         )}
       {closed && (
-        <section className="panel stack">
+        <Panel>
           <h3>При закрытии · {rub(report.current.net)}</h3>
           {breakdown(report.current)}
           <small>
@@ -448,7 +449,7 @@ function Shift({ s, manager, locked, user }: any) {
               </div>
             ))}
           </details>
-        </section>
+        </Panel>
       )}
       {report.at && (
         <div className="panel stack">
@@ -470,7 +471,7 @@ function Shift({ s, manager, locked, user }: any) {
           )}
         </div>
       )}
-      <section className="panel stack">
+      <Panel>
         {!closed &&
           !missing &&
           Object.keys(money).some((k) => facts[k] !== money[k].net) && (
@@ -609,9 +610,9 @@ function Shift({ s, manager, locked, user }: any) {
           )
         )}
         {a.feedback}
-      </section>
+      </Panel>
       {current.trips.map((t: Data) => (
-        <section className="panel stack" key={t.id + "-" + t.assignment}>
+        <Panel key={t.id + "-" + t.assignment}>
           <small>
             № {t.id} · {serviceDate(t.date)} ·{" "}
             {t.handover ? "Передан" : t.ended ? "Завершён" : "В работе"}
@@ -632,7 +633,7 @@ function Shift({ s, manager, locked, user }: any) {
             Операции · {rub(t.net)} ›
           </button>
           {breakdown(t)}
-        </section>
+        </Panel>
       ))}
       {detail && (
         <Sheet
@@ -772,18 +773,12 @@ function Line({ s, trip, line: l, edit, close }: any) {
                     l.state !== "Неявка" &&
                     !l.moves.some((m: Data) => m.kind === "refund") && (
                       <>
-                        <div className="choices">
-                          {trip.methods.map((k: string) => (
-                            <button
-                              key={k}
-                              aria-pressed={method === k}
-                              className="soft"
-                              onClick={() => pick(k)}
-                            >
-                              {k}
-                            </button>
-                          ))}
-                        </div>
+                        <Choices
+                          label="Способ оплаты"
+                          options={trip.methods}
+                          value={method}
+                          on={pick}
+                        />
                         {(!l.balance || l.method !== method) && (
                           <button
                             onClick={() =>

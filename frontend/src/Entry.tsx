@@ -36,28 +36,7 @@ export function Entry({
           </div>
           <h1>{title}</h1>
           <p>{subtitle}</p>
-          <svg
-            className="entry-map"
-            viewBox="0 0 400 170"
-            fill="none"
-            aria-hidden="true"
-          >
-            <g stroke="white" strokeWidth="7" strokeLinejoin="round">
-              <path d="M-5 80H113L190 3M5 185L113 80V-10M-20 142H168L219 91H420M253 196L345 104V-8M170 200V91L235 26H416M-10 24H30L93 87M250 6V180M-10 112H96L162 178M374 177L292 95V-8" />
-            </g>
-            <path
-              d="M-10 137H63Q76 137 87 126L127 86Q137 76 150 76H214Q227 76 237 66L260 43Q270 33 283 33H338"
-              stroke="#086dda"
-              strokeWidth="6"
-              strokeLinecap="round"
-            />
-            <g stroke="#086dda" strokeWidth="5" fill="#fff">
-              <circle cx="56" cy="137" r="7" />
-              <circle cx="174" cy="76" r="7" />
-              <circle cx="329" cy="33" r="7" />
-            </g>
-            <circle cx="329" cy="33" r="22" fill="#0071e3" opacity=".14" />
-          </svg>
+          <RouteMap />
         </header>
         <div className="entry-content">{children}</div>
       </div>
@@ -106,5 +85,32 @@ export function Empty({
       <h2>{title}</h2>
       {children}
     </section>
+  );
+}
+
+export function RouteMap() {
+  return (
+    <svg
+      className="entry-map"
+      viewBox="0 0 400 170"
+      fill="none"
+      aria-hidden="true"
+    >
+      <g stroke="white" strokeWidth="7" strokeLinejoin="round">
+        <path d="M-5 80H113L190 3M5 185L113 80V-10M-20 142H168L219 91H420M253 196L345 104V-8M170 200V91L235 26H416M-10 24H30L93 87M250 6V180M-10 112H96L162 178M374 177L292 95V-8" />
+      </g>
+      <path
+        d="M-10 137H63Q76 137 87 126L127 86Q137 76 150 76H214Q227 76 237 66L260 43Q270 33 283 33H338"
+        stroke="#086dda"
+        strokeWidth="6"
+        strokeLinecap="round"
+      />
+      <g stroke="#086dda" strokeWidth="5" fill="#fff">
+        <circle cx="56" cy="137" r="7" />
+        <circle cx="174" cy="76" r="7" />
+        <circle cx="329" cy="33" r="7" />
+      </g>
+      <circle cx="329" cy="33" r="22" fill="#0071e3" opacity=".14" />
+    </svg>
   );
 }

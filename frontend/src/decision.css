@@ -35,12 +35,6 @@
   padding: 10px 12px;
   font-weight: 600;
 }
-.decision-accept.danger {
-  background: #bd3026;
-}
-.decision-accept.danger:hover {
-  background: #9f241c;
-}
 .trip-sheet:has(.review-footer) {
   width: min(540px, 100% - 32px);
 }

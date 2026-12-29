@@ -1,3 +1,4 @@
+import { Button } from "./design/controls";
 import { useContext, useState, useEffect, type CSSProperties } from "react";
 import { Entry, Choice } from "./Entry";
 import { Link, useLocation, Navigate } from "react-router-dom";
@@ -197,9 +198,9 @@ export function DriverRegistration() {
           <StaffPin pin={pin} again={again} setPin={setPin} confirm={confirm} />
         )}
         {a.feedback}
-        <button disabled={a.busy || !valid}>
+        <Button type="submit" pending={a.busy} disabled={!valid}>
           Зарегистрироваться <ArrowRight size={18} />
-        </button>
+        </Button>
       </form>
       <section className="entry-block">
         <Choice

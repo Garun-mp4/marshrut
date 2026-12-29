@@ -1,6 +1,6 @@
 import { BusFront } from "lucide-react";
 import type { Data } from "./net";
-import { time, localDate } from "./ui";
+import { time, localDate } from "./design/format";
 
 export function Times({ t, compact = false }: { t: Data; compact?: boolean }) {
   const a = t.stops[t.a],
