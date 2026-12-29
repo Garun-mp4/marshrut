@@ -19,7 +19,10 @@ def release(o, status):
 
 
 def expire(t, city=None, all_holds=False):
-    for o in t.order_set.filter(status__in=["hold", "waiting", "block"]):
+    candidates = t.order_set.filter(status__in=["hold", "waiting", "block"])
+    if city is None and not all_holds:
+        candidates = candidates.filter(expires__lte=now())
+    for o in candidates:
         if o.expires <= now() or (
             o.status != "block"
             and (
@@ -100,7 +103,9 @@ def allowed(t, a, web=True, extension=False):
 def capacity(t, a, b, bus=None, loads=None):
     bus = bus or t.spec["bus"]
     if loads is None:
-        loads = list(t.seat_set.filter(active=True).only("span", "units", "mass"))
+        loads = list(
+            t.seat_set.filter(active=True).only("trip_id", "span", "units", "mass")
+        )
 
     def left(i, k):
         return (
@@ -143,7 +148,10 @@ def reserve(t, u, d, source):
     if web:
         check(len(selected) <= bus.get("limit", 16), "Превышено число мест на заказ")
     available = set(bus["quota"] if web else seats(bus))
-    loads = list(t.seat_set.filter(active=True).only("span", "units", "mass", "seat"))
+    # Reverse managers need trip_id to bind each row without a deferred lookup.
+    loads = list(
+        t.seat_set.filter(active=True).only("trip_id", "span", "units", "mass", "seat")
+    )
     for s in loads:
         if s.span.lower < b and s.span.upper > a:
             available.discard(s.seat)
@@ -214,14 +222,18 @@ def reserve(t, u, d, source):
         else now() + timedelta(minutes=d["minutes"] if source == "block" else 5),
         detail=detail,
     )
-    for item in calc:
-        Seat.objects.create(
-            order=o, trip=t, span=(a, b), code=secrets.token_hex(3).upper(), **item
-        )
+    parts = Seat.objects.bulk_create(
+        [
+            Seat(
+                order=o, trip=t, span=(a, b), code=secrets.token_hex(3).upper(), **item
+            )
+            for item in calc
+        ]
+    )
     if source == "phone":
         confirm(o)
     bump(t)
-    return outcome(o)
+    return outcome(o, parts)
 
 
 def outcome(o, parts=None):
@@ -276,7 +288,7 @@ def finalize(t, u, d, receipt):
             "VERSION_CONFLICT",
         )
     else:
-        require(o.buyer == u)
+        require(o.buyer_id == u.pk)
         check(o.status == "hold", "Удержание завершено")
     check(o.expires > now(), "Время истекло")
     a, b = o.detail["a"], o.detail["b"]

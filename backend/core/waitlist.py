@@ -130,7 +130,9 @@ def distribute(t, buyer=None):
     if not queue:
         return
     loads = list(
-        t.seat_set.filter(active=True).only("seat", "span", "units", "mass", "order_id")
+        t.seat_set.filter(active=True).only(
+            "trip_id", "seat", "span", "units", "mass", "order_id"
+        )
     )
     counts = dict(
         Order.objects.filter(

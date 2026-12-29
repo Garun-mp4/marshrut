@@ -264,6 +264,32 @@ for (const engine of [chromium, webkit]) {
         } else if (key === "log") {
           await p.locator(".ad-search input").fill("документы");
           assert.equal(await p.locator(".ad-expand").count(), 1);
+          d.events.unshift(
+            ...Array.from({ length: 159 }, (_, i) => ({
+              id: 500 - i,
+              at: created,
+              kind: "holds",
+              info: {},
+            })),
+          );
+          d.eventCount = d.events.length;
+          await button(p, "Обновить данные").click();
+          await p.getByText(/Загружено событий · 161/).waitFor();
+          await button(p, "Очистить поиск").click();
+          const page = p.getByLabel("Страница списка").first();
+          await page.waitFor();
+          assert.equal(await p.locator(".ad-event").count(), 80);
+          await button(p, "Следующая страница").last().click();
+          assert.equal(await page.inputValue(), "1");
+          assert(await page.evaluate((el) => el === document.activeElement));
+          await page.selectOption("2");
+          assert.equal(await p.locator(".ad-event").count(), 1);
+          await layout(p, "last page");
+          await p.locator(".ad-search input").fill("документы");
+          await p.locator(".ad-event summary").click();
+          await p.getByText("Проверены документы перевозчика").waitFor();
+          await button(p, "Очистить поиск").click();
+          assert.equal(await page.inputValue(), "0");
         }
       }
       assert.deepEqual(errors, []);

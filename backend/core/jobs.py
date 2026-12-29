@@ -44,7 +44,16 @@ def enqueue(t, kind, payload):
     if kind == "crew":
         deadline = min(deadline, t.start - timedelta(hours=24))
     key = f"{t.id}:{t.rev}:{kind}:{payload.get('seat', '')}:{payload.get('order', '')}"
-    publish(t, kind, key, payload, old)
+    # A confirmation targets one order under the trip lock. Use the same
+    # recipient snapshot for the feed, confirmation SMS and both reminders.
+    confirmed = None
+    if kind == "confirmed" and payload.get("order"):
+        confirmed = list(
+            Seat.objects.filter(
+                trip=t, order_id=payload["order"], order__status="confirmed"
+            ).select_related("order__buyer", "person")
+        )
+    publish(t, kind, key, payload, old, selected=confirmed)
     # Callers hold the trip lock. Insert its new outbox records together.
     pending = []
 
@@ -84,13 +93,19 @@ def enqueue(t, kind, payload):
             qs = qs.filter(status="confirmed")
         from django.db.models import Prefetch
 
-        for o in qs.select_related("buyer").prefetch_related(
-            Prefetch("seat_set", queryset=Seat.objects.select_related("person"))
-        ):
+        orders = (
+            [confirmed[0].order]
+            if confirmed
+            else qs.select_related("buyer").prefetch_related(
+                Prefetch("seat_set", queryset=Seat.objects.select_related("person"))
+            )
+        )
+        for o in orders:
+            seats = confirmed if confirmed is not None else o.seat_set.all()
             if (
                 kind == "expired"
                 and o.detail.get("request")
-                and not any(s.identity for s in o.seat_set.all())
+                and not any(s.identity for s in seats)
             ):
                 continue
             if kind == "point" and old["index"] not in (o.detail["a"], o.detail["b"]):
@@ -102,7 +117,7 @@ def enqueue(t, kind, payload):
             )
             recipients.update(
                 s.person_id
-                for s in o.seat_set.all()
+                for s in seats
                 if s.person
                 and (s.active or payload.get("seat"))
                 and s.person.prefs.get("sms")
@@ -121,9 +136,14 @@ def enqueue(t, kind, payload):
                     ),
                 )
     if kind in ("confirmed", "delay", "cancel", "point", "transfer"):
-        bookings = Seat.objects.filter(trip=t, order__status="confirmed", active=True)
-        if payload.get("order"):
-            bookings = bookings.filter(order=payload["order"])
+        if confirmed is not None:
+            bookings = [s for s in confirmed if s.active]
+        else:
+            bookings = Seat.objects.filter(
+                trip=t, order__status="confirmed", active=True
+            ).select_related("order__buyer", "person")
+            if payload.get("order"):
+                bookings = bookings.filter(order=payload["order"])
         reminders = (
             {
                 j.key: j
@@ -135,7 +155,7 @@ def enqueue(t, kind, payload):
             else {}
         )
         rescheduled = []
-        for s in bookings.select_related("order__buyer", "person"):
+        for s in bookings:
             if "contact" in s.order.detail:
                 continue
             user = s.person or s.order.buyer

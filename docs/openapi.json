@@ -5685,6 +5685,11 @@
             "type": "string",
             "nullable": true
           },
+          "now": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Время сервера при ответе на POST /holds, включая повтор."
+          },
           "first": {
             "type": "integer"
           }

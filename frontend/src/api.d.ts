@@ -4689,6 +4689,11 @@ export interface components {
             status: string;
             total?: number;
             expires?: string | null;
+            /**
+             * Format: date-time
+             * @description Время сервера при ответе на POST /holds, включая повтор.
+             */
+            now?: string;
             first?: number;
         } & {
             [key: string]: unknown;

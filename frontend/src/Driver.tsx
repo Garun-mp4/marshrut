@@ -123,7 +123,9 @@ export function Manifest({ id, dispatch = false }: any) {
     try {
       if (!dispatch && !direct) {
         const saved = await cached(id);
-        M(saved);
+        // Completed manifests are deliberately removed from IndexedDB.
+        // Keep the live view mounted until its replacement arrives.
+        if (saved || !navigator.onLine) M(saved);
       }
       if (!navigator.onLine) return false;
       const x = dispatch

@@ -293,12 +293,14 @@
   gap: 8px;
 }
 .r-tabs {
+  overflow-x: auto;
   background: white;
   border-radius: 19px;
   padding: 4px;
   gap: 3px;
 }
 .r-tabs button {
+  min-width: min-content;
   white-space: nowrap;
   flex: 1;
   background: transparent;
@@ -306,7 +308,7 @@
   flex-direction: column;
   border-radius: 15px;
   font-size: 13px;
-  padding: 8px 0;
+  padding: 8px 0.2em;
   gap: 2px;
 }
 .r-tabs .outstanding {

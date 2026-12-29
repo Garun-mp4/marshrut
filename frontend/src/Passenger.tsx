@@ -1,4 +1,5 @@
 import { Empty } from "./Entry";
+import { Button, Feedback } from "./design";
 import { BookingReview, luggage } from "./BookingReview";
 import {
   useContext,
@@ -68,10 +69,10 @@ export function adjacent(t: Data, n: number) {
   return [];
 }
 // Keep only the last opened result, scoped to its search history entry.
-let returnToResult:
-  { key: string; filter: TripFilters; id: string; top: number } | undefined;
+let returnToResult: { key: string; id: string; top: number } | undefined;
 export function Search() {
-  const { key } = useLocation();
+  const { key, state } = useLocation();
+  const [refreshing, refresh] = useState("");
   const [p, set] = useSearchParams(),
     from = p.get("from") || "Астрахань",
     to = p.get("to") || "Кизляр",
@@ -85,9 +86,23 @@ export function Search() {
       ? cutoff
       : 0;
   const arrival = returnTime(after, p.get("zone"));
-  const [filter, F] = useState<TripFilters>(() =>
-    returnToResult?.key === key ? returnToResult.filter : {},
+  // History state survives reload and Back/Forward, but never follows a new search.
+  const [filter, setFilter] = useState<TripFilters>(
+    () => history.state?.tripFilters || state?.filters || {},
   );
+  function apply(filters: TripFilters) {
+    // A filter is a local change. Replacing the route would change the
+    // history key under the focused result and defer the list update.
+    setFilter(filters);
+    history.replaceState({ ...history.state, tripFilters: filters }, "");
+  }
+  useLayoutEffect(() => {
+    setFilter(history.state?.tripFilters || state?.filters || {});
+  }, [key, state]);
+  const saveFilters = (filters: TripFilters) => ({
+    replace: true,
+    state: { ...state, filters },
+  });
   const q = useData(
     "trips?" +
       new URLSearchParams({
@@ -122,8 +137,9 @@ export function Search() {
     return () => cancelAnimationFrame(frame);
   }, [key, q.data, q.isFetching]);
   const change = (x: Data) => {
-    if (x.from && x.from !== from) F((prev) => ({ ...prev, stop: undefined }));
-    if (x.count === "1") F((prev) => ({ ...prev, next: false }));
+    const next = { ...filter };
+    if (x.from && x.from !== from) delete next.stop;
+    if (x.count === "1") delete next.next;
     set(
       {
         from,
@@ -137,7 +153,7 @@ export function Search() {
           : {}),
         ...x,
       },
-      { replace: true },
+      saveFilters(next),
     );
   };
   const cities = useData("cities").data || ["Астрахань", "Кизляр", "Махачкала"];
@@ -234,7 +250,7 @@ export function Search() {
               const params = new URLSearchParams(p);
               params.delete("after");
               params.delete("zone");
-              set(params, { replace: true });
+              set(params, saveFilters(filter));
             }}
           >
             Показать все
@@ -279,13 +295,28 @@ export function Search() {
           value={count}
           on={(v: string) => change({ count: v })}
         />
-        <button onClick={() => q.refetch()}>Найти рейсы</button>
+        <Button
+          pending={refreshing === key && !q.isPaused}
+          onClick={async () => {
+            refresh(key);
+            try {
+              await q.refetch({ cancelRefetch: false });
+            } finally {
+              refresh((prev) => (prev === key ? "" : prev));
+            }
+          }}
+        >
+          {refreshing === key && !q.isPaused ? "Ищем рейсы…" : "Найти рейсы"}
+        </Button>
       </div>
+      {q.data && (q.isRefetchError || q.isPaused) && (
+        <Feedback error="Не удалось обновить рейсы. Показаны прежние данные. Проверьте связь и нажмите «Найти рейсы»." />
+      )}
       <SearchTools
         day={day}
         selectDay={selectDay}
         filters={filter}
-        apply={F}
+        apply={apply}
         count={count}
         trips={trips}
         preview={(f) => matching(f).length}
@@ -302,7 +333,7 @@ export function Search() {
             trips.length > 0 || (!full.length && !!q.data.unavailable?.length)
           }
           afterArrival={!!after && !trips.length}
-          reset={() => F({})}
+          reset={() => apply({})}
           selectDay={selectDay}
         />
       ) : (
@@ -320,7 +351,6 @@ export function Search() {
               remember={(card) => {
                 returnToResult = {
                   key,
-                  filter,
                   id: card.id,
                   top: card.getBoundingClientRect().top,
                 };
@@ -649,9 +679,10 @@ export function Booking({ items, offer }: { items: Data[]; offer?: Data }) {
   useEffect(() => {
     if (stage !== "checkout") {
       setPending(undefined);
+      a.clearError();
       if (hold && !a.busy) {
         H(undefined);
-        if (Date.parse(hold.expires) > Date.now()) {
+        if (Date.parse(hold.expires) > Date.now() + (hold.offset || 0)) {
           release.run(
             "orders/" + hold.id + "/cancel",
             { seatId: hold.first, reason: "Изменение выбора", holdOnly: true },
@@ -689,9 +720,16 @@ export function Booking({ items, offer }: { items: Data[]; offer?: Data }) {
         linked: params.get("linked"),
       },
       (x) => {
-        H({ ...x, prices: chosen.map(fare) });
+        const received = Date.now();
+        const offset = x.now ? Date.parse(x.now) - received : 0;
+        H({ ...x, offset, prices: chosen.map(fare) });
         P(initialisePeople(chosen, people, u.profile));
-        T(Math.max(0, Math.floor((Date.parse(x.expires) - Date.now()) / 1000)));
+        T(
+          Math.max(
+            0,
+            Math.floor((Date.parse(x.expires) - received - offset) / 1000),
+          ),
+        );
         scrollTo(0, 0);
       },
       "",
@@ -943,7 +981,15 @@ export function Booking({ items, offer }: { items: Data[]; offer?: Data }) {
             bags={bags}
             seconds={hold ? seconds : undefined}
           />
-          {!hold ? (
+          {a.retry ? (
+            <>
+              <Feedback error="Ответ не получен. Повтор отправит те же данные и не создаст вторую бронь." />
+              <Button onClick={a.retry}>
+                {hold ? "Повторить подтверждение" : "Повторить удержание"}
+              </Button>
+              <Link to="/app/orders">Проверить мои поездки</Link>
+            </>
+          ) : !hold ? (
             <>
               {!a.busy && conflict}
               {t.error && (
@@ -1021,7 +1067,12 @@ export function Booking({ items, offer }: { items: Data[]; offer?: Data }) {
                           people,
                           ...(offer ? { total: hold.total, rev } : {}),
                         },
-                        (x) => nav("/app/orders/" + x.id, { replace: true }),
+                        (x) => {
+                          // Back can run before the route transition commits.
+                          // There is no hold to release after confirmation.
+                          H(undefined);
+                          nav("/app/orders/" + x.id, { replace: true });
+                        },
                         "",
                       );
                     }}

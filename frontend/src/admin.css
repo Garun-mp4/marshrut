@@ -236,6 +236,22 @@
   background: #ffe0dc;
   color: #a21218;
 }
+.ad-pager {
+  display: grid;
+  grid-template-columns: var(--hit) minmax(0, 190px) var(--hit);
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  margin-block: 12px;
+}
+.ad-pager button {
+  padding: 0;
+}
+.ad-pager select {
+  min-width: 0;
+  padding-inline: 6px;
+  font-size: 16px;
+}
 .ad-tools {
   gap: 10px;
   flex-wrap: wrap;

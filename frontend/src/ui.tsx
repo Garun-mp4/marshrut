@@ -30,7 +30,7 @@ export const Session = createContext<Data>({});
 export function useData(key: string, interval = 0, keepPage = false) {
   const q = useQuery<Data>({
     queryKey: [key],
-    queryFn: () => api(key),
+    queryFn: ({ signal }) => api(key, undefined, undefined, signal),
     enabled: !!key,
     placeholderData: keepPage ? keepPreviousData : undefined,
     retry: (count, error: any) =>
@@ -44,6 +44,7 @@ export function useData(key: string, interval = 0, keepPage = false) {
 export function useAction(context?: ActionContext) {
   const decide = useDecision();
   const [error, setError] = useState(""),
+    [retry, setRetry] = useState<() => void>(),
     [busy, setBusy] = useState(false),
     [notice, setNotice] = useState("");
   const client = useQueryClient(),
@@ -68,6 +69,7 @@ export function useAction(context?: ActionContext) {
         data = { ...data, [question.inputKey || "text"]: answer };
     }
     setBusy(true);
+    setRetry(undefined);
     setError("");
     setNotice("");
     const body = path + JSON.stringify(data);
@@ -80,11 +82,32 @@ export function useAction(context?: ActionContext) {
       }
       const x = await api(path, data, last.current.key);
       last.current.body = "";
-      await client.invalidateQueries();
+      // Only the new session is needed to continue login. In particular, a
+      // slow badge or a seat poll must not consume the passenger's hold.
+      if (path === "auth/verify")
+        await client.invalidateQueries({ queryKey: ["me"] });
+      else if (path === "holds" || path === "orders")
+        void client.invalidateQueries({
+          predicate: (q) =>
+            /^(trips|orders|notices|waitlist|me)([/?]|$)/.test(
+              String(q.queryKey[0]),
+            ),
+          refetchType: path === "holds" ? "none" : "active",
+        });
+      else if (path !== "auth/challenges") await client.invalidateQueries();
       done?.(x);
       setNotice(msg);
     } catch (e: any) {
-      if (e.status === 409) await client.invalidateQueries();
+      if (e.status === 409 && !path.startsWith("auth/"))
+        await client.invalidateQueries();
+      if (
+        (!e.status || e.status >= 500) &&
+        (path === "holds" || path === "orders")
+      ) {
+        // Reuse both the original payload and key, even if a poll has
+        // already marked our seat as occupied or advanced the trip revision.
+        setRetry(() => () => run(path, data, done, msg));
+      }
       setError(
         e.status
           ? e.message
@@ -99,7 +122,11 @@ export function useAction(context?: ActionContext) {
     run,
     busy,
     error,
-    clearError: () => setError(""),
+    retry,
+    clearError: () => {
+      setRetry(undefined);
+      setError("");
+    },
     feedback: <Feedback error={error} notice={busy ? "Сохраняем…" : notice} />,
   };
 }
@@ -277,6 +304,7 @@ export function Login({ checkout = false }: { checkout?: boolean }) {
           {!checkout && (
             <Field
               label="Выбрать демоаккаунт"
+              disabled={a.busy}
               options={[
                 ...demoPeople.map((x, i) => ["+7000000000" + i, x]),
                 ["", "Другой номер"],

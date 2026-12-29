@@ -1081,20 +1081,15 @@ details[open] summary {
     font-size: 13px;
   }
   .search {
-    grid-template-columns: 1fr 1fr;
-    gap: 12px;
-    position: relative;
+    grid-template-columns: minmax(0, 1fr) var(--hit) minmax(0, 1fr);
+    gap: 12px 6px;
   }
   .search .round {
-    position: absolute;
-    top: 45px;
-    left: calc(50% - 17px);
-    width: 34px;
-    height: 36px;
-    min-height: 36px;
+    height: var(--hit);
+    margin-bottom: 2px;
   }
-  .search label:nth-child(5) {
-    grid-column: auto;
+  .search label:nth-child(4) {
+    grid-column: span 2;
   }
   .search > button:last-child {
     grid-column: 1/-1;
@@ -1102,7 +1097,7 @@ details[open] summary {
   .search select,
   .search input {
     padding: 0 6px;
-    font-size: 14px;
+    font-size: 16px;
   }
   .formgrid {
     grid-template-columns: 1fr;
@@ -1132,13 +1127,28 @@ details[open] summary {
     scroll-behavior: auto !important;
   }
 }
-@media (max-width: 600px) {
-  .search label:first-child select {
-    appearance: none;
-    padding-right: 15px;
+@media (max-width: 399px) {
+  .search {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+    gap: 10px;
   }
-  .search label:nth-child(3) select {
-    padding-left: 17px;
+  .search label:nth-child(-n + 3) {
+    grid-column: 1 / -1;
+    margin-right: calc(var(--hit) + 10px);
+  }
+  .search label:first-child {
+    grid-row: 1;
+  }
+  .search label:nth-child(3) {
+    grid-row: 2;
+  }
+  .search .round {
+    grid-area: 1 / 2 / 3 / 3;
+    place-self: center end;
+    transform: rotate(90deg);
+  }
+  .search label:nth-child(4) {
+    grid-column: auto;
   }
 }
 /* One disclosure for the product site and the application. */

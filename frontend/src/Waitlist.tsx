@@ -72,21 +72,36 @@ export function Waitlist() {
   const r = q.data?.user === u.id ? q.data?.items?.[0] : null;
   const trip = r?.trip || Number(params.get("trip")),
     pair = r ? r.a + "-" + r.b : params.get("pair");
+  const validTrip =
+    Number.isSafeInteger(trip) && trip > 0 && /^\d+-\d+$/.test(pair || "");
   const avail = useData(
-    trip ? "trips/" + trip + "/availability?pair=" + pair : "",
+    validTrip ? "trips/" + trip + "/availability?pair=" + pair : "",
     5000,
   );
   const t = avail.data?.items?.[0];
   const nav = useNavigate();
   const [editing, set] = useState(false);
   const [elapsed, tick] = useState(Date.now());
+  const offer = r?.offer;
   useEffect(() => {
+    if (!offer?.until) return;
+    tick(Date.now());
     const h = setInterval(() => tick(Date.now()), 1000);
     return () => clearInterval(h);
-  }, []);
+  }, [offer?.until]);
   const a = useAction();
+  if (!id && !validTrip)
+    return (
+      <Empty icon={Clock3} title="Выберите рейс для ожидания">
+        <p>Откройте лист ожидания у нужного рейса или проверьте свои заявки.</p>
+        <Link className="btn" to="/app">
+          Найти рейс
+        </Link>
+        <Link to="/app/orders">Мои поездки</Link>
+      </Empty>
+    );
   if (id && !r)
-    return q.isError ? (
+    return q.isError || q.data ? (
       <Empty icon={Clock3} title="Не удалось открыть заявку">
         <p>Убедитесь, что вошли под нужным номером.</p>
         <button onClick={() => q.refetch()}>Повторить</button>
@@ -96,7 +111,6 @@ export function Waitlist() {
       <Wait q={q} />
     );
   if (!id && !avail.data) return <Wait q={avail} />;
-  const offer = r?.offer;
   const remaining = offer
     ? leftSeconds(
         offer.until,

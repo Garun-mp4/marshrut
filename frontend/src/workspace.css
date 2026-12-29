@@ -48,6 +48,7 @@
 }
 .work-tabs {
   width: min(100%, 620px);
+  overflow-x: auto;
   margin-inline: auto;
   display: flex;
   justify-content: space-evenly;
@@ -361,7 +362,8 @@ body:has(.cell-sheet[open]) {
 }
 .work-tabs a {
   flex-direction: column;
-  min-width: 0;
+  min-width: min-content;
+  padding-inline: 0.25em;
   font-size: 13px;
   gap: 3px;
   min-height: 58px;

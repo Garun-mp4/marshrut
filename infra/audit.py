@@ -1,5 +1,6 @@
 """Run acceptance against a fresh loopback stack. Never reset an existing DB."""
 
+import ipaddress
 import os
 import secrets
 import shutil
@@ -79,7 +80,6 @@ def service(stack, name, args, folder=LAB):
 
 def rehearsal(host, api, web, manage, smoke):
     """Serve a fresh demo on loopback, or one explicitly selected LAN address."""
-    import ipaddress
     import json
 
     ip = ipaddress.IPv4Address(host)
@@ -210,6 +210,7 @@ def main():
         "-z",
         "backend",
         "frontend",
+        "DESIGN.md",
         "docs/openapi.json",
         "infra/restore_check.py",
         cwd=ROOT,
@@ -224,6 +225,16 @@ def main():
     binding = "127.0.0.1:55437:5432"
     if source.count(binding) != 1:
         raise RuntimeError("Review database binding first")
+    # A host with many retained rehearsals may have exhausted Docker's
+    # automatic address pools. Never prune unrelated projects to free one.
+    if subnet := ENV.get("MR_AUDIT_SUBNET"):
+        network = ipaddress.IPv4Network(subnet)
+        if network.prefixlen != 28 or not any(
+            network.subnet_of(ipaddress.IPv4Network(block))
+            for block in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
+        ):
+            raise ValueError("MR_AUDIT_SUBNET must be a free private IPv4 /28")
+        source += f"\nnetworks:\n  default:\n    ipam:\n      config:\n        - subnet: {network}\n"
     (LAB / "compose.yaml").write_text(
         source.replace(binding, "127.0.0.1::5432"), encoding="utf-8"
     )
@@ -291,6 +302,7 @@ def main():
             raise RuntimeError("Refresh src/api.d.ts")
         run(NPM, "test", cwd=WEB)
         run(NPM, "run", "build", cwd=WEB)
+        run(NPM, "run", "test:design", cwd=WEB)
         failed = []
         with ExitStack() as stack:
             processes = [
@@ -347,6 +359,7 @@ def main():
                 "profile",
                 "planning",
                 "searchTools",
+                "checkoutRecovery",
                 "decisions",
                 "orders",
                 "ticket",

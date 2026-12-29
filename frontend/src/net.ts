@@ -19,6 +19,7 @@ export async function api(
   path: string,
   body?: Data,
   key: string = requestId(),
+  signal?: AbortSignal,
 ) {
   const headers: Data = {
     "X-CSRFToken": document.cookie.match(/mr_csrf=([^;]+)/)?.[1] || "",
@@ -27,15 +28,21 @@ export async function api(
   };
   if (path.startsWith("shifts?") || path.endsWith("/manifest?driver=1"))
     headers["X-Manifest-Device"] = device;
+  const timeout = AbortSignal.timeout(10000);
   const r = await fetch("/api/v1/" + path, {
     method: body ? "POST" : "GET",
     headers,
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(10000),
+    signal:
+      signal && AbortSignal.any ? AbortSignal.any([signal, timeout]) : timeout,
   });
-  const result = await r
-    .json()
-    .catch(() => ({ error: "Сервер недоступен. Повторите позже" }));
+  const result = await r.json().catch(() => {
+    // Headers can arrive before a connection drops. A truncated success
+    // leaves the write unconfirmed, just like a missing response.
+    if (r.ok) throw new Error("Ответ сервера получен не полностью.");
+    return { error: "Сервер недоступен. Повторите позже" };
+  });
+  signal?.throwIfAborted();
   if (!r.ok || result.error)
     throw Object.assign(new Error(result.error), {
       status: r.status,

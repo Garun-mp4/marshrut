@@ -1,14 +1,18 @@
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import {
   Search,
   ListFilter,
   X,
   Inbox,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   type LucideIcon,
 } from "lucide-react";
 import type { Data } from "../net";
+import { Button } from "./controls";
 import "../admin.css";
+const pageSize = 80;
 export function Badge({
   icon: Icon,
   color = "blue",
@@ -62,14 +66,61 @@ export function SearchList({
 }) {
   const [query, type] = useState(""),
     [selected, select] = useState("");
+  const [page, setPage] = useState(0);
+  const top = useRef<HTMLSelectElement>(null);
   const normalize = (text: string) =>
     text.toLowerCase().replaceAll("ё", "е").trim();
-  const words = normalize(query).split(/\s+/);
+  const words = normalize(query).split(/\s+/).filter(Boolean);
   const rows = items.filter((x) => {
     if (selected && filter?.(x) !== selected) return false;
+    if (!words.length) return true;
     const line = normalize([x.id, "№" + x.id, ...search(x)].join(" "));
     return words.every((w) => line.includes(w));
   });
+  // Filter all loaded records, but only mount a page of interactive cards.
+  const pages = Math.ceil(rows.length / pageSize);
+  const current = Math.max(0, Math.min(page, pages - 1));
+  function pager(first: boolean) {
+    if (pages < 2) return null;
+    function go(next: number) {
+      setPage(next);
+      top.current?.focus({ preventScroll: true });
+      top.current?.scrollIntoView({ block: "center" });
+    }
+    return (
+      <div className="ad-pager">
+        <Button
+          variant="soft"
+          aria-label="Предыдущая страница"
+          disabled={!current}
+          onClick={() => go(current - 1)}
+        >
+          <ChevronLeft size={18} />
+        </Button>
+        <select
+          aria-label="Страница списка"
+          ref={first ? top : undefined}
+          value={current}
+          onChange={(e) => go(Number(e.target.value))}
+        >
+          {Array.from({ length: pages }, (_, i) => (
+            <option key={i} value={i}>
+              {i * pageSize + 1}–{Math.min(rows.length, (i + 1) * pageSize)} из{" "}
+              {rows.length}
+            </option>
+          ))}
+        </select>
+        <Button
+          variant="soft"
+          aria-label="Следующая страница"
+          disabled={current + 1 === pages}
+          onClick={() => go(current + 1)}
+        >
+          <ChevronRight size={18} />
+        </Button>
+      </div>
+    );
+  }
   return (
     <>
       <div className="ad-tools">
@@ -79,10 +130,19 @@ export function SearchList({
             aria-label={placeholder}
             placeholder={placeholder}
             value={query}
-            onChange={(e) => type(e.target.value)}
+            onChange={(e) => {
+              setPage(0);
+              type(e.target.value);
+            }}
           />
           {query && (
-            <button aria-label="Очистить поиск" onClick={() => type("")}>
+            <button
+              aria-label="Очистить поиск"
+              onClick={() => {
+                setPage(0);
+                type("");
+              }}
+            >
               <X size={17} />
             </button>
           )}
@@ -93,7 +153,10 @@ export function SearchList({
             <select
               aria-label="Фильтр по разделу"
               value={selected}
-              onChange={(e) => select(e.target.value)}
+              onChange={(e) => {
+                setPage(0);
+                select(e.target.value);
+              }}
             >
               {Object.entries(options).map(([v, label]) => (
                 <option key={v} value={v}>
@@ -106,9 +169,10 @@ export function SearchList({
         )}
         {extra}
       </div>
+      {pager(true)}
       {rows.length ? (
         <div className="ad-list">
-          {rows.map((x) => (
+          {rows.slice(current * pageSize, (current + 1) * pageSize).map((x) => (
             <div className="ad-item" key={x.id}>
               {render(x)}
             </div>
@@ -122,6 +186,7 @@ export function SearchList({
             <button
               className="plain"
               onClick={() => {
+                setPage(0);
                 type("");
                 select("");
               }}
@@ -131,6 +196,7 @@ export function SearchList({
           )}
         </div>
       )}
+      {pager(false)}
     </>
   );
 }

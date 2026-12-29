@@ -20,10 +20,14 @@ export const time = (s: Data, delay = 0) =>
     minute: "2-digit",
     timeZone: s.zone,
   });
-export const stamp = (s: string | number) =>
-  new Date(s).toLocaleString("ru", {
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+// The journal can search a thousand timestamps on each keystroke.
+const stampFormat = new Intl.DateTimeFormat("ru", {
+  month: "short",
+  day: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+export function stamp(s: string | number) {
+  const value = new Date(s);
+  return Number.isNaN(value.getTime()) ? "—" : stampFormat.format(value);
+}

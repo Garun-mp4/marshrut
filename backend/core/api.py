@@ -210,6 +210,9 @@ def execute(r, path):
 
     try:
         result = logged(u, r.headers.get("Idempotency-Key"), path, d, call)
+        if path == "holds":
+            # A retry replays the original deadline, never the original clock.
+            return {**result, "now": now().isoformat()}
         if path == "contact":
             from .common import read
             from .models import Seat

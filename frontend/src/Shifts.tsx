@@ -3,7 +3,7 @@ import { Wallet } from "lucide-react";
 import { Empty } from "./Entry";
 import { readDraft, writeDraft } from "./drafts";
 import { useState, useContext, useEffect } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { db, device, sync, type Data } from "./net";
 import { Wait, Session, useData, useAction, rub, Field, stamp } from "./ui";
@@ -39,6 +39,42 @@ const serviceDate = (day: string) =>
     timeZone: "UTC",
   });
 const input = (n: number) => String(n / 100).replace(".", ",");
+
+// A bookmark may omit the company. Never silently substitute another
+// company for an explicit one, even when the driver has only one role.
+export function DriverShifts() {
+  const user = useContext(Session);
+  const [params] = useSearchParams();
+  const id = params.get("carrier");
+  const roles: Data[] = (user.roles || []).filter(
+    (r: Data) => r.role === "driver",
+  );
+  if (id && /^[1-9]\d*$/.test(id) && Number.isSafeInteger(Number(id)))
+    return <Shifts key={id} />;
+  const url = (role: Data) => "/app/shifts?carrier=" + role.carrier_id;
+  if (id === null && roles.length === 1)
+    return <Navigate replace to={url(roles[0])} />;
+  return (
+    <Empty
+      icon={Wallet}
+      title={roles.length ? "Выберите компанию" : "Смены водителя"}
+    >
+      {roles.map((r) => (
+        <Link key={r.carrier_id} className="btn soft" to={url(r)}>
+          {r.carrier__name}
+        </Link>
+      ))}
+      {!roles.length && (
+        <p>
+          {user.id
+            ? "Проверьте роль водителя в профиле."
+            : "Откройте сохранённую ссылку на смену или подключитесь к сети."}
+        </p>
+      )}
+      <Link to="/app/profile">Мой профиль</Link>
+    </Empty>
+  );
+}
 
 export function Shifts({
   company,
@@ -154,7 +190,7 @@ export function Shifts({
           открытия понадобится сеть.
         </small>
       )}
-      {offline && !company && (
+      {offline && !denied && !company && (
         <p className="note" role="status">
           Предварительные данные{" "}
           {data && " · " + stamp(data.at || q.dataUpdatedAt)}. Для сверки

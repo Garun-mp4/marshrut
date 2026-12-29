@@ -1,6 +1,6 @@
 import { ShieldAlert, MapPinOff } from "lucide-react";
 import { Empty } from "./Entry";
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   BrowserRouter,
@@ -23,17 +23,33 @@ import { DecisionProvider } from "./Decision";
 import "./base.css";
 import "./service.css";
 import { Waitlist } from "./Waitlist";
-import { Shifts } from "./Shifts";
+import { DriverShifts } from "./Shifts";
 import { Notices } from "./Notices";
-const Landing = lazy(() => import("./Landing"));
+import Landing from "./Landing";
 const client = new QueryClient();
 function App() {
   const { pathname } = useLocation();
   const q = useData(pathname === "/" ? "" : "me", 30000);
+  // A successful /me can report expiry without a storage event in this tab.
+  // Clear the old user's forms too, including public routes with a checkout.
+  // A guest signing in mid-booking must keep the seats they just selected.
+  const account = useRef(localStorage.mrAccount);
+  const [generation, reset] = useState(0);
+  useLayoutEffect(() => {
+    if (!q.data) return;
+    const next = String(q.data.id || "");
+    if (account.current && account.current !== next) {
+      sessionStorage.clear();
+      client.removeQueries({ predicate: (q) => q.queryKey[0] !== "me" });
+      reset((v) => v + 1);
+    }
+    account.current = next;
+  }, [q.data]);
   const context = pathname.startsWith("/app/trip/") ? location.search : "";
   useEffect(() => {
     function changed(e: StorageEvent) {
       if (e.key !== "mrAccount") return;
+      void client.cancelQueries({ queryKey: ["me"] });
       sessionStorage.clear();
       client.removeQueries({ predicate: (q) => q.queryKey[0] !== "me" });
       client.setQueryData(["me"], {});
@@ -65,19 +81,7 @@ function App() {
     )
       navigator.serviceWorker.register("/sw.js");
   }, [pathname]);
-  if (pathname === "/")
-    return (
-      <Suspense
-        fallback={
-          <div className="wrap">
-            Учебная версия. Рейсы вымышлены, билеты не продаются.{" "}
-            <a href="/app">Найти рейс</a>
-          </div>
-        }
-      >
-        <Landing />
-      </Suspense>
-    );
+  if (pathname === "/") return <Landing />;
   if (!q.data && !showCache && pathname != "/app") return <Wait q={q} />;
   return (
     <Session.Provider value={q.data || {}}>
@@ -88,7 +92,7 @@ function App() {
           <div className="demo">
             Учебные рейсы · используйте только вымышленные данные
           </div>
-          <Routes>
+          <Routes key={generation}>
             <Route
               path="/app/become-driver"
               element={
@@ -109,7 +113,7 @@ function App() {
               path="/app/shifts"
               element={
                 <Gate cached={showCache}>
-                  <Shifts />
+                  <DriverShifts />
                 </Gate>
               }
             />

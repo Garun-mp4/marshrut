@@ -487,3 +487,75 @@ def test_calendar(env):
     c.slots = 2
     c.save()
     assert publish(c, x, x["from"]).slot == 2
+
+
+def test_hold_queries_do_not_grow_with_occupancy(env):
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    t, *_, u = env
+    with CaptureQueriesContext(connection) as empty:
+        book(t, u, n=1, submit=False)
+    book(t, u, n=2, more=[{"seat": i} for i in range(3, 12)])
+    with CaptureQueriesContext(connection) as full:
+        book(t, u, n=12, submit=False)
+    assert len(full) <= len(empty)
+    assert capacity(t, 0, 1) == [3, 30000]
+
+
+def test_hold_clock_and_replay(env):
+    from datetime import datetime
+
+    t, *_, u = env
+    client = Client()
+    session = client.session
+    session.update({"uid": u.pk, "epoch": u.epoch})
+    session.save()
+
+    def hold():
+        return client.post(
+            "/api/v1/holds",
+            {"trip": t.pk, "a": 0, "b": 1, "items": [{"seat": 7}]},
+            content_type="application/json",
+            HTTP_IDEMPOTENCY_KEY="lost-response",
+        ).json()
+
+    first = hold()
+    replay = hold()
+    assert replay["id"] == first["id"] and replay["expires"] == first["expires"]
+    assert first["now"] < replay["now"] < first["expires"]
+    assert datetime.fromisoformat(first["expires"]) - datetime.fromisoformat(
+        first["now"]
+    ) <= timedelta(minutes=5)
+    assert Event.objects.filter(kind="holds").count() == 1
+    assert Seat.objects.count() == 1
+    Order.objects.update(expires=now())
+    with pytest.raises(Fault):
+        act(u, t, "orders", order=first["id"], people=[])
+    assert not Event.objects.filter(kind="orders").exists()
+    assert not Job.objects.filter(payload__action="confirmed").exists()
+    assert book(t, u)["code"]
+    assert Seat.objects.filter(active=True).count() == 1
+
+
+def test_confirmation_shares_seats_across_notices_and_delivery(env):
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    from .models import Notice
+
+    t, *_, u = env
+    with CaptureQueriesContext(connection) as queries:
+        order = book(t, u, more=[{"seat": 8}])["id"]
+    assert (
+        Notice.objects.filter(order_id=order, recipient=u, kind="confirmed").count()
+        == 2
+    )
+    jobs = Job.objects.filter(payload__order=order)
+    assert jobs.filter(kind="ticket", payload__action="confirmed").count() == 1
+    sms = jobs.filter(kind="sms", payload__user=u.id)
+    assert sms.filter(payload__action="confirmed").count() == 1
+    assert sms.filter(payload__action="before").count() == 2
+    assert sms.filter(payload__action="exitSoon").count() == 2
+    # Availability, confirmation, then one snapshot for all notifications.
+    assert sum('FROM "core_seat"' in q["sql"] for q in queries) <= 3
