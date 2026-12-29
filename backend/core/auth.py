@@ -12,14 +12,35 @@ from django.core.validators import validate_email
 from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.middleware.csrf import rotate_token
+from django.utils.crypto import salted_hmac
 
 from .common import Fault, check, digest, phone, read, require, seal
-from .letters import ACTIONS, LINK_MINUTES, send
+from .letters import ACTIONS, CODE_MINUTES, LINK_MINUTES, send
 from .models import Account, AuthLimit, Invite, MailAction, now
 from .passwords import new_hash
 
-EXPIRED = "Ссылка устарела, заменена или уже использована. Запросите новое письмо."
-SENT = {"retryAfter": 60}
+EXPIRED = "Срок подтверждения истёк или запрос заменён. Начните заново."
+
+
+BAD_CODE = "Код не подошёл. Проверьте последнее письмо."
+NOTICES = {
+    "reset": (
+        "Запрос доступа",
+        "К этой почте ещё не привязан активный аккаунт. Если вы хотите пользоваться MARSHRUT, зарегистрируйтесь на сайте.",
+    ),
+    "register": (
+        "Запрос регистрации",
+        "Эта почта уже подтверждена. Войдите в MARSHRUT или восстановите пароль.",
+    ),
+    "email": (
+        "Запрос смены почты",
+        "Адрес уже используется. Если вы не делали запрос, ничего менять не нужно.",
+    ),
+}
+
+
+def code_digest(token, code):
+    return salted_hmac("mail-code", token + code, algorithm="sha256").hexdigest()
 
 
 def address(value):
@@ -66,7 +87,7 @@ def throttle(subject, count, seconds=600):
 
 
 @transaction.atomic
-def issue(purpose, email, user=None, **data):
+def issue(purpose, email, user=None, *, notice=False, **data):
     url = urlsplit(settings.MR_SITE_URL)
     if url.scheme != "https" and (
         settings.SESSION_COOKIE_SECURE
@@ -77,7 +98,18 @@ def issue(purpose, email, user=None, **data):
             "Для почтовых ссылок нужен HTTPS или локальный адрес"
         )
     raw = secrets.token_urlsafe(32)
-    scope = digest([purpose, user.pk if user else email])
+    activation = purpose == "activate"
+    # A notice has the same request lifetime and retry behaviour but no valid code.
+    if notice:
+        data["context"] = {"_notice": True}
+    elif not activation:
+        code = f"{secrets.randbelow(1000000):06d}"
+        data["context"] = {**data.get("context", {}), "_code": code_digest(raw, code)}
+    scope = (
+        digest([purpose, user.pk if user else email, "notice"])
+        if notice
+        else digest([purpose, user.pk if user else email])
+    )
     MailAction.objects.update_or_create(
         scope=scope,
         defaults=dict(
@@ -86,13 +118,21 @@ def issue(purpose, email, user=None, **data):
             account=user,
             epoch=user.epoch if user else 0,
             fingerprint=digest(raw),
-            expires=now() + timedelta(minutes=LINK_MINUTES),
+            expires=now()
+            + timedelta(minutes=LINK_MINUTES if activation else CODE_MINUTES),
             **data,
         ),
     )
-    link = f"{settings.MR_SITE_URL}/app/access#{purpose}/{raw}"
     title, message, button = ACTIONS[purpose]
-    send(email, title, message, button=button, link=link)
+    if activation:
+        link = f"{settings.MR_SITE_URL}/app/access#{purpose}/{raw}"
+        send(email, title, message, button=button, link=link)
+        return
+    if notice:
+        send(email, *NOTICES[purpose])
+    else:
+        send(email, title, message, code=code)
+    return {"retryAfter": 60, "token": raw}
 
 
 def context(data):
@@ -162,59 +202,60 @@ def request_mail(op, email, d):
         password = new_hash(d)
     user = Account.objects.filter(email=email, verified_at__isnull=False).first()
     if op == "forgot":
-        if user:
-            issue("reset", email, user, context=context(d.get("context")))
-        else:
-            send(
-                email,
-                "Запрос доступа",
-                "К этой почте ещё не привязан активный аккаунт. Если вы хотите пользоваться MARSHRUT, зарегистрируйтесь на сайте.",
-            )
-    elif user:
-        send(
-            email,
-            "Запрос регистрации",
-            "Эта почта уже подтверждена. Войдите в MARSHRUT или восстановите пароль.",
+        return issue(
+            "reset", email, user, notice=not user, context=context(d.get("context"))
         )
-    elif op == "register":
-        issue(
-            "register",
-            email,
-            name=name,
-            password=password,
-            context=context(d.get("context")),
+    if user:
+        return issue("register", email, notice=True)
+    return issue(
+        "register",
+        email,
+        name=name,
+        password=password,
+        context=context(d.get("context")),
+    )
+
+
+@transaction.atomic
+def resend(r, d, email):
+    purpose = d["purpose"]
+    action = (
+        MailAction.objects.select_for_update()
+        .filter(
+            fingerprint=digest(d["token"]),
+            email=email,
+            purpose=purpose,
+            expires__gt=now(),
         )
-    else:
-        pending = (
-            MailAction.objects.select_for_update()
-            .filter(purpose="register", email=email, expires__gt=now())
-            .first()
+        .first()
+    )
+    check(
+        action and ("_code" in action.context or action.context.get("_notice")),
+        EXPIRED,
+        "EXPIRED",
+    )
+    user = action.account
+    if user:
+        check(user.epoch == action.epoch, EXPIRED, "EXPIRED")
+    if purpose == "email":
+        require(
+            r.session.get("uid") == user.pk and r.session.get("epoch") == user.epoch
         )
-        if pending:
-            issue(
-                "register",
-                email,
-                name=pending.name,
-                password=pending.password,
-                context=pending.context,
-            )
-        else:
-            send(
-                email,
-                "Запрос регистрации",
-                "Срок заявки истёк. Заполните форму регистрации на сайте MARSHRUT ещё раз.",
-            )
-    return SENT
+    return issue(
+        purpose,
+        email,
+        user,
+        notice=action.context.get("_notice", False),
+        name=action.name,
+        password=action.password,
+        context=action.context,
+    )
 
 
 @transaction.atomic
 def consume(r, d):
     purpose = d["purpose"]
-    check(
-        purpose in ACTIONS and re.fullmatch(r"[A-Za-z0-9_-]{43}", d["token"]),
-        EXPIRED,
-        "EXPIRED",
-    )
+    check(isinstance(purpose, str) and purpose in ACTIONS, EXPIRED, "EXPIRED")
     match = MailAction.objects.filter(fingerprint=digest(d["token"]), purpose=purpose)
     # Account before MailAction, same lock order as change(). Re-read the
     # fingerprint after waiting in case another request replaced the link.
@@ -223,12 +264,39 @@ def consume(r, d):
         user = Account.objects.select_for_update().filter(pk=uid).first()
     action = match.select_for_update().filter(expires__gt=now()).first()
     check(action, EXPIRED, "EXPIRED")
-    check(isinstance(d["password"], str) and len(d["password"]) <= 4096)
-    if purpose == "register":
+    check(not action.context.get("_notice"), BAD_CODE, "CODE")
+    if purpose != "register":
         check(
-            check_password(d["password"], action.password),
-            "Введите пароль, который вы указали при регистрации. Если заявку подали не вы, закройте страницу.",
+            user and user.epoch == action.epoch and user.pk == action.account_id,
+            EXPIRED,
+            "EXPIRED",
         )
+    expected = action.context.pop("_code", None)
+    if expected:
+        code = d.get("code")
+        check(
+            isinstance(code, str)
+            and re.fullmatch(r"[0-9]{6}", code)
+            and secrets.compare_digest(expected, code_digest(d["token"], code)),
+            BAD_CODE,
+            "CODE",
+        )
+        if purpose == "reset":
+            # Exchange the code for a one-use password change grant, never a session.
+            grant = secrets.token_urlsafe(32)
+            action.fingerprint = digest(grant)
+            action.context["_verified"] = True
+            action.expires = now() + timedelta(minutes=CODE_MINUTES)
+            action.save()
+            return {"resetToken": grant}
+    else:
+        check(
+            purpose == "activate"
+            or (purpose == "reset" and action.context.pop("_verified", False)),
+            EXPIRED,
+            "EXPIRED",
+        )
+    if purpose == "register":
         user = Account.objects.create(
             email=action.email,
             verified_at=now(),
@@ -236,13 +304,10 @@ def consume(r, d):
             name=action.name,
         )
     else:
-        check(
-            user and user.epoch == action.epoch and user.pk == action.account_id,
-            EXPIRED,
-            "EXPIRED",
-        )
         if purpose == "email":
-            check(verify(d["password"], user), "Проверьте текущий пароль")
+            require(
+                r.session.get("uid") == user.pk and r.session.get("epoch") == user.epoch
+            )
             check(
                 not Account.objects.filter(email=action.email).exists(),
                 EXPIRED,
@@ -299,15 +364,9 @@ def change(r, op, d):
         MailAction.objects.filter(account=user, purpose="email").delete()
         email = address(d["email"])
         check(email != user.email, "Укажите другой адрес")
-        if Account.objects.filter(email=email).exists():
-            send(
-                email,
-                "Запрос смены почты",
-                "Адрес уже используется. Если вы не делали запрос, ничего менять не нужно.",
-            )
-        else:
-            issue("email", email, user)
-        return SENT
+        return issue(
+            "email", email, user, notice=Account.objects.filter(email=email).exists()
+        )
     if op == "password":
         user.password = new_hash(d)
     else:
@@ -338,10 +397,32 @@ def auth(r, path, d):
                     401,
                 )
             return establish(r, user)
-        throttle(["mail", "forgot" if op == "forgot" else "register", email], 1, 60)
+        if op == "resend":
+            purpose = d["purpose"]
+            check(purpose in ("register", "reset", "email"))
+            bucket = (
+                ["target", email] if purpose == "email" else ["mail", purpose, email]
+            )
+            throttle(bucket, 1, 60)
+            return resend(r, d, email)
+        throttle(["mail", "reset" if op == "forgot" else "register", email], 1, 60)
         return request_mail(op, email, d)
     if op == "confirm":
-        throttle(["link", digest(d["token"])], 10)
+        token = d.get("token")
+        check(
+            isinstance(token, str) and re.fullmatch(r"[A-Za-z0-9_-]{43}", token),
+            EXPIRED,
+            "EXPIRED",
+        )
+        # Count before consume() so failed attempts survive transaction rollback.
+        try:
+            throttle(["confirmation", digest(token)], 5, CODE_MINUTES * 60)
+        except Fault:
+            if d.get("code") is not None:
+                raise Fault(
+                    "Попытки закончились. Запросите новый код.", "ATTEMPTS", 429
+                ) from None
+            raise
         try:
             return consume(r, d)
         except IntegrityError:

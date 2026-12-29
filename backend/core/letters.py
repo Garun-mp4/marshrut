@@ -1,4 +1,4 @@
-"""Account mail. Both versions use the same copy and the same one-time URL."""
+"""Account mail. Plain text and HTML share the same instructions and credential."""
 
 from email.mime.image import MIMEImage
 from email.utils import make_msgid
@@ -12,11 +12,12 @@ from .common import Fault
 
 ASSETS = Path(__file__).with_name("mail")
 LINK_MINUTES = 30
+CODE_MINUTES = 10
 ACTIONS = {
     "register": (
         "Подтвердите почту",
-        "На сайте MARSHRUT введите пароль, который вы указали при регистрации.",
-        "Подтвердить почту",
+        "Введите код на сайте MARSHRUT, чтобы завершить регистрацию.",
+        None,
     ),
     "activate": (
         "Активируйте аккаунт",
@@ -25,13 +26,13 @@ ACTIONS = {
     ),
     "reset": (
         "Восстановите доступ",
-        "Задайте новый пароль для входа в MARSHRUT. После смены пароля все сеансы завершатся.",
-        "Сменить пароль",
+        "Введите код на сайте MARSHRUT, чтобы задать новый пароль.",
+        None,
     ),
     "email": (
         "Подтвердите новую почту",
-        "Введите текущий пароль на сайте MARSHRUT. После подтверждения вы сможете входить с новым адресом.",
-        "Подтвердить почту",
+        "Введите код на сайте MARSHRUT, чтобы подтвердить новый адрес для входа.",
+        None,
     ),
 }
 
@@ -42,7 +43,7 @@ def resources():
     return template, (ASSETS / "route.png").read_bytes()
 
 
-def send(email, title, message, *, button=None, link=None):
+def send(email, title, message, *, button=None, link=None, code=None):
     lifetime = f"Одноразовая ссылка действует {LINK_MINUTES} минут."
     safety = (
         "Если вы не запрашивали ссылку, удалите письмо. Никому не передавайте ссылку."
@@ -50,6 +51,12 @@ def send(email, title, message, *, button=None, link=None):
     paragraphs = [title, message]
     if link:
         paragraphs.extend([f"{button}\n{link}", lifetime, safety])
+    elif code:
+        lifetime = f"Код действует {CODE_MINUTES} минут."
+        safety = (
+            "Никому не сообщайте код. Если вы не отправляли запрос, удалите письмо."
+        )
+        paragraphs.extend([code, lifetime, safety])
     try:
         template, illustration = resources()
         cid = make_msgid(domain="marshrut.invalid")
@@ -59,6 +66,7 @@ def send(email, title, message, *, button=None, link=None):
                     "title": title,
                     "message": message,
                     "button": button,
+                    "code": code,
                     "link": link,
                     "lifetime": lifetime,
                     "safety": safety,

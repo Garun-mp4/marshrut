@@ -4447,6 +4447,7 @@ export interface paths {
                             id?: number;
                             context?: Record<string, never>;
                             retryAfter?: number;
+                            token?: string;
                         } & {
                             [key: string]: unknown;
                         };
@@ -4491,6 +4492,9 @@ export interface paths {
                 content: {
                     "application/json": {
                         email: string;
+                        token: string;
+                        /** @enum {string} */
+                        purpose: "register" | "reset" | "email";
                     };
                 };
             };
@@ -4505,6 +4509,7 @@ export interface paths {
                             id?: number;
                             context?: Record<string, never>;
                             retryAfter?: number;
+                            token?: string;
                         } & {
                             [key: string]: unknown;
                         };
@@ -4566,6 +4571,7 @@ export interface paths {
                             id?: number;
                             context?: Record<string, never>;
                             retryAfter?: number;
+                            token?: string;
                         } & {
                             [key: string]: unknown;
                         };
@@ -4612,8 +4618,9 @@ export interface paths {
                         token: string;
                         /** @enum {string} */
                         purpose: "register" | "activate" | "email" | "reset";
-                        password: string;
+                        password?: string;
                         repeat?: string;
+                        code?: string;
                     };
                 };
             };
@@ -4628,6 +4635,7 @@ export interface paths {
                             id?: number;
                             context?: Record<string, never>;
                             retryAfter?: number;
+                            resetToken?: string;
                         } & {
                             [key: string]: unknown;
                         };
@@ -4747,6 +4755,7 @@ export interface paths {
                             id?: number;
                             context?: Record<string, never>;
                             retryAfter?: number;
+                            token?: string;
                         } & {
                             [key: string]: unknown;
                         };

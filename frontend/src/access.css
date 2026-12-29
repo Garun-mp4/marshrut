@@ -31,3 +31,14 @@
     min-height: 2.8em;
   }
 }
+
+.auth-form input.mail-code {
+  text-align: center;
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0.32em;
+  text-indent: 0.32em;
+  font-variant-numeric: tabular-nums;
+  min-height: 56px;
+}

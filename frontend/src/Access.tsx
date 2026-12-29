@@ -87,24 +87,20 @@ function AccessForm({
   const [error, fail] = useState(""),
     [errors, mark] = useState<Record<string, string>>({}),
     [sent, notify] = useState(false);
+  const [ticket, setTicket] = useState("");
+  const [code, setCode] = useState("");
+  const [grant, setGrant] = useState("");
+  const purpose = mode === "forgot" ? "reset" : mode;
+  const [exhausted, exhaust] = useState(false);
   const [seconds, count] = useState(0);
   const [expired, invalidate] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
-  const fresh =
-    mode === "register" ||
-    mode === "password" ||
-    (mode === "confirm" &&
-      ["activate", "reset"].includes(letter?.purpose || ""));
-  const withEmail = ["register", "login", "forgot", "email"].includes(mode);
+  const fresh = !!grant || ["register", "password", "confirm"].includes(mode);
+  const withEmail =
+    !grant && ["register", "login", "forgot", "email"].includes(mode);
   const personal = ["email", "password", "contact"].includes(mode);
   const title =
-    mode === "confirm"
-      ? fresh
-        ? "Задайте пароль"
-        : letter?.purpose === "email"
-          ? "Подтвердите новую почту"
-          : "Подтвердите регистрацию"
-      : titles[mode];
+    grant || mode === "confirm" ? "Задайте новый пароль" : titles[mode];
   useEffect(() => {
     if (!seconds) return;
     const timer = setTimeout(() => count(seconds - 1), 1000);
@@ -112,7 +108,7 @@ function AccessForm({
   }, [seconds]);
   const first = useRef(true);
   useLayoutEffect(() => {
-    if (!first.current || personal) heading.current?.focus();
+    if (!sent && (!first.current || personal)) heading.current?.focus();
     first.current = false;
   }, [mode, sent]);
   function switchTo(next: Mode) {
@@ -137,11 +133,20 @@ function AccessForm({
     fail("");
     mark({});
     notify(false);
+    setTicket("");
+    setCode("");
+    setGrant("");
+    invalidate(false);
+    exhaust(false);
     setPassword("");
     confirm("");
     setCurrent("");
   }
-  async function submit(e?: FormEvent<HTMLFormElement>, resend = false) {
+  async function submit(
+    e?: FormEvent<HTMLFormElement>,
+    resend = false,
+    digits?: string,
+  ) {
     e?.preventDefault();
     if (
       lock.current ||
@@ -157,7 +162,7 @@ function AccessForm({
       : { email };
     if (values.email !== undefined) setEmail(values.email);
     if (values.name !== undefined) setName(values.name);
-    if (!resend) {
+    if (!resend && !digits) {
       const problems: Record<string, string> = {};
       if (mode === "register" && !/\p{L}/u.test(values.name))
         problems.name = "Укажите имя";
@@ -179,16 +184,30 @@ function AccessForm({
     wait(true);
     fail("");
     try {
-      const op = resend && mode === "register" ? "resend" : mode;
+      const op = digits || grant ? "confirm" : resend ? "resend" : mode;
       const data: Data = { ...values };
       if (mode === "confirm") Object.assign(data, letter);
-      if ((mode === "register" && !resend) || mode === "forgot")
+      if (resend || digits)
+        Object.assign(data, { token: ticket, purpose, code: digits });
+      if (grant) Object.assign(data, { token: grant, purpose: "reset" });
+      if (op === "register" || op === "forgot")
         data.context = context || {
           path: loc.pathname,
           invite: loc.hash.slice(1),
         };
       const result = await api("auth/" + op, data);
+      if (result.resetToken) {
+        setGrant(result.resetToken);
+        setCode("");
+        setTicket("");
+        notify(false);
+        return;
+      }
       if (result.retryAfter) {
+        setTicket(result.token);
+        setCode("");
+        invalidate(false);
+        exhaust(false);
         setEmail(values.email.trim().toLowerCase());
         notify(true);
         count(result.retryAfter);
@@ -200,9 +219,9 @@ function AccessForm({
       if (mode === "login") onLogin?.();
       await client.cancelQueries({ queryKey: ["me"] });
       await client.invalidateQueries({ queryKey: ["me"] });
-      if (mode === "confirm") {
+      if (op === "confirm") {
         const c = result.context || {};
-        if (fresh) {
+        if (!digits && fresh) {
           nav("/app/profile", {
             replace: true,
             state: {
@@ -210,7 +229,8 @@ function AccessForm({
               resume: c,
             },
           });
-        } else if (letter?.purpose === "email") {
+        } else if (mode === "email") {
+          exit?.("Новая почта подтверждена.");
           nav("/app/security", {
             replace: true,
             state: { accessNotice: "Новая почта подтверждена." },
@@ -225,6 +245,8 @@ function AccessForm({
             : "Телефон сохранён.",
         );
     } catch (ex: any) {
+      if (digits) setCode("");
+      if (ex.code === "ATTEMPTS") exhaust(true);
       if (ex.code === "EXPIRED") invalidate(true);
       if (ex.code === "EMAIL") mark({ email: ex.message });
       fail(
@@ -274,33 +296,49 @@ function AccessForm({
         <p role="status">
           Отправили письмо на <b>{email}</b>.{" "}
           {mode === "forgot"
-            ? "Если адрес подтверждён, в письме будет ссылка для сброса пароля."
+            ? "Если адрес подтверждён, в письме будет код для смены пароля."
             : mode === "email"
-              ? "Старый адрес работает до подтверждения нового."
-              : "Если вы уже зарегистрированы, войдите или восстановите пароль."}
+              ? "До подтверждения работает прежний адрес."
+              : "Если у вас уже есть аккаунт, войдите или восстановите пароль."}
         </p>
-        <small>
-          Ссылка действует 30 минут. Если письма нет, загляните в «Спам».
+        <Field
+          label="Код из письма"
+          className="mail-code"
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          autoFocus
+          readOnly={busy}
+          disabled={expired || exhausted}
+          placeholder="000000"
+          value={code}
+          aria-describedby="code-help"
+          aria-invalid={!!error}
+          on={(value: string) => {
+            if (lock.current) return;
+            const next = value.replace(/[^0-9]/g, "").slice(0, 6);
+            fail("");
+            setCode(next);
+            if (next.length === 6) void submit(undefined, false, next);
+          }}
+        />
+        <small id="code-help">
+          Введите или вставьте 6 цифр. Код действует 10 минут и проверяется
+          автоматически.
         </small>
+        {busy && code.length === 6 && <p role="status">Проверяем код…</p>}
         <Feedback error={error} />
         <Button
           variant="soft"
-          pending={busy}
-          disabled={seconds > 0}
-          onClick={() =>
-            mode === "email" ? switchTo("email") : submit(undefined, true)
-          }
+          pending={busy && code.length !== 6}
+          disabled={busy || seconds > 0 || expired}
+          onClick={() => submit(undefined, true)}
         >
-          {busy
-            ? "Отправляем…"
-            : seconds
-              ? "Повтор через " + seconds + " с"
-              : mode === "email"
-                ? "Повторить с паролем"
-                : "Отправить повторно"}
+          {seconds
+            ? "Отправить снова через " + seconds + " с"
+            : "Отправить код ещё раз"}
         </Button>
         <Button variant="plain" disabled={busy} onClick={() => switchTo(mode)}>
-          Исправить адрес
+          {expired ? "Начать заново" : "Исправить адрес"}
         </Button>
         {personal ? (
           <Button variant="plain" onClick={() => exit?.("")}>
@@ -327,14 +365,7 @@ function AccessForm({
       </h2>
       {mode === "login" && <Feedback notice={loc.state?.accessNotice} />}
       {checkout && <small>До входа места остаются в продаже.</small>}
-      {mode === "confirm" && !fresh && (
-        <p>
-          {letter?.purpose === "email"
-            ? "Для смены почты введите текущий пароль. Другие сеансы завершатся."
-            : "Введите пароль из вашей заявки. Если вы не регистрировались, закройте эту страницу."}
-        </p>
-      )}
-      {mode === "forgot" && (
+      {mode === "forgot" && !grant && (
         <p>Укажите почту, с которой вы входите в MARSHRUT.</p>
       )}
       {mode === "register" && (
@@ -438,11 +469,16 @@ function AccessForm({
         <small>После смены пароля другие сеансы завершатся.</small>
       )}
       <Feedback error={error} />
+      {expired && grant && (
+        <Button onClick={() => resetFields("forgot")}>
+          Запросить новый код
+        </Button>
+      )}
       {!expired && (
         <Button type="submit" pending={busy}>
           {busy
             ? "Подождите…"
-            : mode === "confirm" && fresh
+            : (mode === "confirm" || grant) && fresh
               ? "Сохранить пароль"
               : captions[mode]}
         </Button>
@@ -479,8 +515,7 @@ export function Login(props: {
 export function AccessLink() {
   const [letter] = useState(() => {
     const [purpose, token] = location.hash.slice(1).split("/");
-    return ["register", "reset", "activate", "email"].includes(purpose) &&
-      /^[\w-]{43}$/.test(token || "")
+    return purpose === "activate" && /^[\w-]{43}$/.test(token || "")
       ? { purpose, token }
       : undefined;
   });

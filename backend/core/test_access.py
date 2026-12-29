@@ -1,4 +1,5 @@
 import json
+import re
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from email import message_from_bytes, policy
@@ -42,9 +43,20 @@ def link():
     return dict(purpose=purpose, token=token)
 
 
+def ticket(response, purpose="register"):
+    assert response.status_code == 200
+    letter = mail.outbox[-1]
+    html = letter.alternatives[0].content
+    code = re.search(r"(?m)^([0-9]{6})$", letter.body)[1]
+    assert f">{code}</div>" in html and "href=" not in html
+    assert "10 минут" in html.replace("\xa0", " ")
+    token = response.json()["token"]
+    assert token not in html + letter.body and PASS not in html + letter.body
+    return {"token": token, "purpose": purpose, "code": code}
+
+
 def register(c):
-    assert post(c, "register", **REG).status_code == 200
-    return post(c, "confirm", **link(), password=PASS).json()["id"]
+    return post(c, "confirm", **ticket(post(c, "register", **REG))).json()["id"]
 
 
 def race(func):
@@ -92,10 +104,17 @@ def test_register_race_and_activation():
     data = REG | dict(
         email=" Mail@Example.test ", admin=True, role="driver", phone="70000000003"
     )
-    assert race(lambda c: post(c, "register", **data)) == [200, 429]
-    assert not Account.objects.exists()
-    entry = link()
-    assert post(Client(), "confirm", **entry, password="другой").status_code == 409
+    replies = []
+
+    def start(c):
+        reply = post(c, "register", **data)
+        if reply.status_code == 200:
+            replies.append(reply)
+        return reply
+
+    assert race(start) == [200, 429]
+    entry = ticket(replies[0])
+    assert post(Client(), "confirm", **(entry | {"code": "abc"})).status_code == 409
     assert not Account.objects.exists()
     assert (
         post(
@@ -109,7 +128,7 @@ def test_register_race_and_activation():
         == 409
     )
     assert entry["token"] not in str(list(MailAction.objects.values()))
-    assert race(lambda c: post(c, "confirm", **entry, password=PASS)) == [200, 409]
+    assert race(lambda c: post(c, "confirm", **entry)) == [200, 409]
     user = Account.objects.get()
     assert (
         user.email == EMAIL
@@ -122,8 +141,8 @@ def test_register_race_and_activation():
         Account.objects.create(email=EMAIL.upper())
     Account.objects.create(email="second@example.test")
     AuthLimit.objects.all().delete()
-    assert post(Client(), "register", **REG).json() == {"retryAfter": 60}
-    assert not MailAction.objects.exists()
+    assert post(Client(), "register", **REG).json()["retryAfter"] == 60
+    assert MailAction.objects.get().context == {"_notice": True}
 
 
 def test_recovery_and_epoch():
@@ -138,12 +157,31 @@ def test_recovery_and_epoch():
     known = post(b, "forgot", email=EMAIL)
     assert (
         known.status_code == unknown.status_code == 200
-        and known.json() == unknown.json()
+        and known.json().keys() == unknown.json().keys()
     )
-    old = link()
+    old = ticket(known, "reset")
+    wrong = "000000" if old["code"] != "000000" else "111111"
+
+    def reject(response):
+        return post(
+            b, "confirm", purpose="reset", token=response.json()["token"], code=wrong
+        ).json()
+
+    assert reject(unknown) == reject(known)
     AuthLimit.objects.all().delete()
-    post(b, "forgot", email=EMAIL)
-    request = link()
+    retry = post(
+        b,
+        "resend",
+        email="missing@example.test",
+        purpose="reset",
+        token=unknown.json()["token"],
+    )
+    assert retry.status_code == 200 and reject(retry) == reject(known)
+    AuthLimit.objects.all().delete()
+    challenge = ticket(post(b, "forgot", email=EMAIL), "reset")
+    grant = post(b, "confirm", **challenge).json()["resetToken"]
+    assert post(b, "confirm", **challenge).status_code == 409
+    request = {"token": grant, "purpose": "reset"}
     assert post(b, "confirm", **old).json()["code"] == "EXPIRED"
     assert post(b, "confirm", **request, password=PASS, repeat="").status_code == 409
     new = "Молния32$_Блок"
@@ -161,10 +199,11 @@ def test_email_change_and_revocation():
     uid = register(a)
     post(b, "login", email=EMAIL, password=PASS)
     other = "other@example.test"
-    assert post(a, "email", email=other, current=PASS).status_code == 200
+    response = post(a, "email", email=other, current=PASS)
     assert Account.objects.get().email == EMAIL
-    request = link()
-    assert post(a, "confirm", **request, password=PASS).json()["id"] == uid
+    request = ticket(response, "email")
+    assert post(Client(), "confirm", **request).status_code == 403
+    assert post(a, "confirm", **request).json()["id"] == uid
     assert mail.outbox[-1].to == [EMAIL]
     assert Account.objects.get().email == other
     assert b.get("/api/v1/me").json() == {}
@@ -183,15 +222,34 @@ def test_delivery_and_expiry(monkeypatch):
         assert post(c, "register", **REG).status_code == 503
     assert not MailAction.objects.exists()
     AuthLimit.objects.all().delete()
-    post(c, "register", **REG)
-    old = link()
+    old = ticket(post(c, "register", **REG))
+    data = {"email": EMAIL, "purpose": "register", "token": old["token"]}
+    assert post(c, "resend", **data).status_code == 429
     AuthLimit.objects.all().delete()
-    post(c, "resend", email=EMAIL)
-    new = link()
+    new = ticket(post(c, "resend", **data))
     assert old != new
     assert post(c, "confirm", **old, password=PASS).json()["code"] == "EXPIRED"
     MailAction.objects.update(expires=now() - timedelta(seconds=1))
     assert post(c, "confirm", **new, password=PASS).json()["code"] == "EXPIRED"
+
+
+def test_code_limit_and_leading_zero(monkeypatch):
+    monkeypatch.setattr("core.auth.secrets.randbelow", lambda n: 42)
+    c = Client()
+    entry = ticket(post(c, "register", **REG))
+    assert entry["code"] == "000042"
+    assert "000042" not in str(MailAction.objects.get().context)
+    assert (
+        now() + timedelta(minutes=9)
+        < MailAction.objects.get().expires
+        <= now() + timedelta(minutes=10)
+    )
+    for _ in range(5):
+        assert (
+            post(Client(), "confirm", **(entry | {"code": "000043"})).status_code == 409
+        )
+    assert post(c, "confirm", **entry).status_code == 429
+    assert not Account.objects.exists()
 
 
 def test_admin_enrolment(monkeypatch):

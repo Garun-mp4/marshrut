@@ -72,7 +72,7 @@ export async function api(
   if (
     path === "me" ||
     path === "auth/login" ||
-    path === "auth/confirm" ||
+    (path === "auth/confirm" && !result.resetToken) ||
     path === "auth/logout"
   ) {
     const uid = String(result.id || "");

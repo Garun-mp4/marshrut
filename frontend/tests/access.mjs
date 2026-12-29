@@ -14,11 +14,14 @@ async function letter(email, purpose) {
     const { Text } = await (
       await fetch(mail + "/api/v1/message/" + row.ID)
     ).json();
-    const url = Text.match(/http[^\s]+\/app\/access#\w+\/[\w-]+/)?.[0];
-    if (url?.includes("#" + purpose + "/")) {
-      assert(new URL(url).origin === base);
-      return url;
-    }
+    const title = {
+      register: "Подтвердите почту",
+      email: "Подтвердите новую почту",
+      reset: "Восстановите доступ",
+    }[purpose];
+    if (!Text.startsWith(title)) continue;
+    const code = Text.match(/^[0-9]{6}$/m)?.[0];
+    if (code && Text.includes("Код действует")) return code;
   }
   throw Error("Нет письма " + purpose);
 }
@@ -147,28 +150,22 @@ for (const [i, engine] of [chromium, firefox, webkit].entries()) {
     }
     await click(p, "Зарегистрироваться");
     await see(p, "Проверьте почту");
-    const q = await ctx.newPage();
-    await q.goto(await letter(email, "register"));
-    await field(q, "Пароль").waitFor();
-    assert(!q.url().includes("#"));
-    await fill(q, "Пароль", password);
-    await click(q, "Подтвердить и войти");
+    await layout(p, "code", !i);
+    const q = p;
+    const code = await letter(email, "register");
+    const inputCode = field(q, "Код из письма");
+    if (i === 0) {
+      await inputCode.fill(code === "000000" ? "111111" : "000000");
+      await q.getByText(/Код не подошёл/).waitFor();
+    }
+    await inputCode.fill(code.slice(0, 3) + " " + code.slice(3));
     await btn(q, "Удержать места на 5 минут").waitFor();
-    await p.bringToFront();
-    await btn(p, "Удержать места на 5 минут").waitFor();
-    await q.bringToFront();
     await click(q, "Удержать места на 5 минут");
     await click(q, "Заполнить пример");
     await click(q, "Забронировать");
     await acceptDecision(q, "Подтвердить бронь");
     const booked = "Бронь подтверждена";
     await see(q, booked);
-    if (i === 0) {
-      await p.bringToFront();
-      await p.getByText(/Места уже недоступны/).waitFor();
-      await click(p, "Вернуться к выбору мест");
-      await p.locator(".cabin").waitFor();
-    }
     const ticket = q.url();
     assert(ticket.startsWith(base + "/app/orders/"));
     const other = await browser.newPage();
@@ -193,9 +190,8 @@ for (const [i, engine] of [chromium, firefox, webkit].entries()) {
     await see(q, "Проверьте почту");
     await login(other, email, changed);
     await see(other, booked);
-    await q.goto(await letter(next, "email"));
-    await fill(q, "Пароль", changed);
-    await click(q, "Подтвердить и войти");
+    await fill(q, "Код из письма", await letter(next, "email"));
+    await see(q, "Новая почта подтверждена.");
     await see(q, next);
     const notices = await (
       await fetch(mail + "/api/v1/messages?limit=100")
@@ -211,7 +207,7 @@ for (const [i, engine] of [chromium, firefox, webkit].entries()) {
     await fill(other, "Электронная почта", next);
     await click(other, "Получить письмо");
     await see(other, "Проверьте почту");
-    await other.goto(await letter(next, "reset"));
+    await fill(other, "Код из письма", await letter(next, "reset"));
     const result = await fresh(other);
     await click(other, "Сохранить пароль");
     await field(other, "Электронная почта").waitFor();
@@ -221,8 +217,7 @@ for (const [i, engine] of [chromium, firefox, webkit].entries()) {
     await see(other, booked);
     await other.goto(base + "/app/profile");
     if (i === 0) {
-      // Open an invitation as a guest, then verify the mailbox on a
-      // separate device with no shared history, cookies or browser storage.
+      // The invitation survives confirmation in the initiating tab.
       const recipient = randomUUID() + "@example.test";
       await other.getByRole("button", { name: /^Попутчики/ }).click();
       await fill(other, "Почта взрослого", recipient);
@@ -238,21 +233,12 @@ for (const [i, engine] of [chromium, firefox, webkit].entries()) {
       await click(guest, "Создать аккаунт");
       await fill(guest, "Имя", "Елена");
       await fill(guest, "Электронная почта", recipient);
-      const secret = await fresh(guest);
+      await fresh(guest);
       await click(guest, "Зарегистрироваться");
       await see(guest, "Проверьте почту");
-      const device = await browser.newPage();
-      const confirmation = await letter(recipient, "register");
-      await device.goto(confirmation);
-      await fill(device, "Пароль", secret);
-      await click(device, "Подтвердить и войти");
-      await see(device, "Данные попутчика");
-      assert(device.url() === invitation);
-      await guest.goto(confirmation);
-      await fill(guest, "Пароль", secret);
-      await click(guest, "Подтвердить и войти");
-      await guest.getByText(/Ссылка устарела/).waitFor();
-      await device.close();
+      await fill(guest, "Код из письма", await letter(recipient, "register"));
+      await see(guest, "Данные попутчика");
+      assert(guest.url() === invitation);
       await guest.close();
       await other.goto(base + "/app/profile");
     }

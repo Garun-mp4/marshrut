@@ -5142,6 +5142,9 @@
                     },
                     "retryAfter": {
                       "type": "integer"
+                    },
+                    "token": {
+                      "type": "string"
                     }
                   },
                   "additionalProperties": true
@@ -5182,11 +5185,24 @@
                 "properties": {
                   "email": {
                     "type": "string"
+                  },
+                  "token": {
+                    "type": "string"
+                  },
+                  "purpose": {
+                    "type": "string",
+                    "enum": [
+                      "register",
+                      "reset",
+                      "email"
+                    ]
                   }
                 },
                 "additionalProperties": false,
                 "required": [
-                  "email"
+                  "email",
+                  "purpose",
+                  "token"
                 ]
               }
             }
@@ -5208,6 +5224,9 @@
                     },
                     "retryAfter": {
                       "type": "integer"
+                    },
+                    "token": {
+                      "type": "string"
                     }
                   },
                   "additionalProperties": true
@@ -5278,6 +5297,9 @@
                     },
                     "retryAfter": {
                       "type": "integer"
+                    },
+                    "token": {
+                      "type": "string"
                     }
                   },
                   "additionalProperties": true
@@ -5336,13 +5358,16 @@
                   "repeat": {
                     "type": "string",
                     "writeOnly": true
+                  },
+                  "code": {
+                    "type": "string",
+                    "pattern": "^[0-9]{6}$"
                   }
                 },
                 "additionalProperties": false,
                 "required": [
-                  "token",
                   "purpose",
-                  "password"
+                  "token"
                 ]
               }
             }
@@ -5364,6 +5389,9 @@
                     },
                     "retryAfter": {
                       "type": "integer"
+                    },
+                    "resetToken": {
+                      "type": "string"
                     }
                   },
                   "additionalProperties": true
@@ -5512,6 +5540,9 @@
                     },
                     "retryAfter": {
                       "type": "integer"
+                    },
+                    "token": {
+                      "type": "string"
                     }
                   },
                   "additionalProperties": true
