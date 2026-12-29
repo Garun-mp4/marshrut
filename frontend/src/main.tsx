@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   BrowserRouter,
+  Navigate,
   Routes,
   Route,
   useLocation,
@@ -25,12 +26,29 @@ import "./service.css";
 import { Waitlist } from "./Waitlist";
 import { DriverShifts } from "./Shifts";
 import { Notices } from "./Notices";
-import { AccessLink, Security } from "./Access";
+import { AccessLink, RegistrationSuccess, Security } from "./Access";
 import Landing from "./Landing";
 const client = new QueryClient();
 function App() {
-  const { pathname } = useLocation();
+  const { pathname, state } = useLocation();
   const q = useData(pathname === "/" ? "" : "me", 30000);
+  const registration = pathname === "/app/registered" && state?.registered;
+  const [checked, setChecked] = useState<number>();
+  useEffect(() => {
+    // Refresh only after leaving checkout. Resetting /me while still on the
+    // trip can remount its empty seat picker and trigger a back navigation.
+    if (!registration) {
+      setChecked(undefined);
+      return;
+    }
+    let active = true;
+    void client.invalidateQueries({ queryKey: ["me"] }).then(() => {
+      if (active) setChecked(registration);
+    });
+    return () => {
+      active = false;
+    };
+  }, [registration]);
   // A successful /me can report expiry without a storage event in this tab.
   // Clear the old user's forms too, including public routes with a checkout.
   // A guest signing in mid-booking must keep the seats they just selected.
@@ -95,6 +113,13 @@ function App() {
   }, [pathname]);
   if (pathname === "/") return <Landing />;
   if (!q.data && !showCache && pathname != "/app") return <Wait q={q} />;
+  if (pathname === "/app/registered") {
+    if (registration && (checked !== registration || q.isError))
+      return <Wait q={q} />;
+    if (!q.data?.id || q.data.id !== state?.registered)
+      return <Navigate to="/app/profile" replace />;
+    return <RegistrationSuccess context={state.resume || {}} />;
+  }
   return (
     <Session.Provider value={q.data || {}}>
       {q.data?.id && <ModeMemory key={q.data.id} user={q.data} />}

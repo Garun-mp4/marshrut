@@ -42,3 +42,83 @@
   font-variant-numeric: tabular-nums;
   min-height: 56px;
 }
+
+.registration-success {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 24px 14px;
+  background: var(--mist);
+  text-align: center;
+}
+.registration-success .panel {
+  width: min(100%, 452px);
+  align-items: center;
+  padding: clamp(30px, 6vw, 44px) var(--pad);
+  gap: 12px;
+  animation: registered-in 380ms ease-out both;
+}
+.registered-mark {
+  display: grid;
+  place-items: center;
+  margin: 10px auto 24px;
+  width: 80px;
+  height: 80px;
+  border-radius: 50%;
+  background: var(--positive-bg);
+  color: var(--positive);
+  border: 3px solid var(--positive);
+  box-shadow: 0 0 0 10px var(--positive-bg);
+  animation: registered-pop 480ms 80ms cubic-bezier(0.25, 1.5, 0.4, 1) both;
+}
+.registered-mark path {
+  stroke-dasharray: 32;
+  animation: registered-draw 360ms 290ms ease-out both;
+}
+.registration-success h1 {
+  font-size: 32px;
+  outline: none;
+  overflow-wrap: anywhere;
+}
+.registration-success p {
+  color: var(--gray);
+  text-wrap: balance;
+  animation: registered-in 320ms 160ms ease-out both;
+}
+.registered-links {
+  display: grid;
+  width: min(100%, 300px);
+  margin-top: 16px;
+  gap: 6px;
+  animation: registered-in 320ms 240ms ease-out both;
+}
+.registered-links .btn {
+  min-height: 48px;
+}
+.registered-profile {
+  display: grid;
+  place-items: center;
+  min-height: var(--hit);
+  font-size: 15px;
+}
+@keyframes registered-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+@keyframes registered-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.65);
+  }
+}
+@keyframes registered-draw {
+  from {
+    stroke-dashoffset: 32;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}

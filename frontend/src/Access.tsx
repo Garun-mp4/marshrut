@@ -8,7 +8,7 @@ import {
 } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { KeyRound, MailCheck, ShieldCheck } from "lucide-react";
+import { Check, KeyRound, MailCheck, ShieldCheck } from "lucide-react";
 import {
   Button,
   Entry,
@@ -44,6 +44,65 @@ const captions = {
   email: "Отправить письмо",
   contact: "Сохранить телефон",
 };
+
+function destination(c: Data) {
+  if (/^\/app\/trip\/\d+$/.test(c.path) && c.items?.length) {
+    return {
+      to:
+        c.path +
+        "?" +
+        new URLSearchParams({
+          pair: c.pair,
+          count: String(c.count || 1),
+          ...(/^[a-f0-9]{32}$/.test(c.linked) ? { linked: c.linked } : {}),
+        }),
+      state: { booking: "checkout", resume: c },
+      label: "Продолжить бронирование",
+    };
+  }
+  if (c.path === "/app/invite" && /^[a-f0-9]{32}$/.test(c.invite))
+    return { to: "/app/invite#" + c.invite, label: "Открыть приглашение" };
+  if (
+    /^\/app\/(orders(\/[a-f0-9]+)?|business|become-driver|invite)$/.test(c.path)
+  )
+    return { to: c.path, label: "Продолжить" };
+  return { to: "/app/profile" };
+}
+
+export function RegistrationSuccess({ context }: { context: Data }) {
+  const title = useRef<HTMLHeadingElement>(null);
+  useLayoutEffect(() => {
+    title.current?.focus({ preventScroll: true });
+  }, []);
+  const next = destination(context);
+  return (
+    <main className="registration-success">
+      <Panel aria-labelledby="registered-title">
+        <div className="registered-mark" aria-hidden="true">
+          <Check size={46} strokeWidth={3} />
+        </div>
+        <h1 ref={title} tabIndex={-1} id="registered-title">
+          Аккаунт успешно создан
+        </h1>
+        <p>Почта подтверждена. Вы вошли в MARSHRUT.</p>
+        <div className="registered-links">
+          {next.label && (
+            <Link className="btn" to={next.to} state={next.state} replace>
+              {next.label}
+            </Link>
+          )}
+          <Link
+            className={next.label ? "registered-profile" : "btn"}
+            to="/app/profile"
+            replace
+          >
+            Перейти в профиль
+          </Link>
+        </div>
+      </Panel>
+    </main>
+  );
+}
 
 function AccessForm({
   initial,
@@ -213,6 +272,14 @@ function AccessForm({
       }
       if (mode === "login") onLogin?.();
       await client.cancelQueries({ queryKey: ["me"] });
+      if (op === "confirm" && mode === "register" && result.id) {
+        // Navigate before the signed-in checkout unmounts the guest form.
+        nav("/app/registered", {
+          replace: true,
+          state: { registered: result.id, resume: result.context || {} },
+        });
+        return;
+      }
       await client.invalidateQueries({ queryKey: ["me"] });
       if (op === "confirm") {
         const c = result.context || {};
@@ -230,10 +297,11 @@ function AccessForm({
             replace: true,
             state: { accessNotice: "Новая почта подтверждена." },
           });
-        } else resume(c);
-      } else if (mode === "login" && loc.state?.resume)
-        resume(loc.state.resume);
-      else if (mode === "password" || mode === "contact")
+        }
+      } else if (mode === "login" && loc.state?.resume) {
+        const next = destination(loc.state.resume);
+        nav(next.to, { replace: true, state: next.state });
+      } else if (mode === "password" || mode === "contact")
         exit?.(
           mode === "password"
             ? "Пароль изменён. Другие сеансы завершены."
@@ -253,30 +321,6 @@ function AccessForm({
       lock.current = false;
       wait(false);
     }
-  }
-  function resume(c: Data) {
-    if (/^\/app\/trip\/\d+$/.test(c.path) && c.items?.length) {
-      nav(
-        c.path +
-          "?" +
-          new URLSearchParams({
-            pair: c.pair,
-            count: String(c.count || 1),
-            ...(/^[a-f0-9]{32}$/.test(c.linked) ? { linked: c.linked } : {}),
-          }),
-        { replace: true, state: { booking: "checkout", resume: c } },
-      );
-    } else if (c.path === "/app/invite" && /^[a-f0-9]{32}$/.test(c.invite)) {
-      nav("/app/invite#" + c.invite, { replace: true });
-    } else
-      nav(
-        /^\/app\/(orders(\/[a-f0-9]+)?|business|become-driver|invite)$/.test(
-          c.path,
-        )
-          ? c.path
-          : "/app/profile",
-        { replace: true },
-      );
   }
   const box =
     "stack auth-form " +

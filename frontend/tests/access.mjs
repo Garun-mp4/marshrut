@@ -60,6 +60,56 @@ async function withoutDictionary(browser) {
     await page.close();
   }
 }
+async function registrationSuccess(browser, animated) {
+  const p = await browser.newPage({
+    reducedMotion: animated ? "no-preference" : "reduce",
+  });
+  try {
+    await p.goto(base + "/app/registered");
+    await p.waitForURL(base + "/app/profile");
+    const email = randomUUID() + "@example.test";
+    await click(p, "Создать аккаунт");
+    await fill(p, "Имя", "Анна");
+    await fill(p, "Электронная почта", email);
+    await fresh(p);
+    await click(p, "Зарегистрироваться");
+    await see(p, "Проверьте почту");
+    await fill(p, "Код из письма", await letter(email, "register"));
+    await see(p, "Аккаунт успешно создан");
+    assert.equal(await p.locator("header, .demo, form").count(), 0);
+    assert.equal(await p.locator("main a").count(), 1);
+    assert.equal(await p.evaluate(() => document.activeElement.tagName), "H1");
+    const mark = p.locator(".registered-mark");
+    assert.equal(
+      await mark.evaluate(
+        (el) => getComputedStyle(el).animationName !== "none",
+      ),
+      animated,
+    );
+    await p.evaluate(() =>
+      Promise.all(document.getAnimations().map((a) => a.finished)),
+    );
+    await layout(p, "registered", animated);
+    await p.reload();
+    await see(p, "Аккаунт успешно создан");
+    const profile = p.getByRole("link", { name: "Перейти в профиль" });
+    if (animated) {
+      await p.keyboard.press("Tab");
+      assert(await profile.evaluate((el) => el === document.activeElement));
+      await p.keyboard.press("Enter");
+    } else if (browser.browserType() === webkit) {
+      // WebKit may skip links when tabbing, depending on platform settings.
+      await profile.press("Enter");
+    } else {
+      await profile.click();
+    }
+    await p.waitForURL(base + "/app/profile");
+    await p.goBack();
+    assert(!p.url().endsWith("/app/registered"));
+  } finally {
+    await p.close();
+  }
+}
 async function layout(p, stage, shot) {
   for (const width of [
     320, 375, 390, 430, 700, 701, 768, 820, 821, 1024, 1280, 1440,
@@ -86,6 +136,12 @@ async function layout(p, stage, shot) {
   await p.setViewportSize({ width: 390, height: 844 });
 }
 for (const [i, engine] of [chromium, firefox, webkit].entries()) {
+  const registrationBrowser = await engine.launch();
+  try {
+    await registrationSuccess(registrationBrowser, i === 0);
+  } finally {
+    await registrationBrowser.close();
+  }
   const browser = await engine.launch();
   const ctx = await browser.newContext({ reducedMotion: "reduce" });
   ctx.setDefaultTimeout(15000);
@@ -175,6 +231,7 @@ for (const [i, engine] of [chromium, firefox, webkit].entries()) {
       await q.getByText(/Код не подошёл/).waitFor();
     }
     await inputCode.fill(code.slice(0, 3) + " " + code.slice(3));
+    await q.getByRole("link", { name: "Продолжить бронирование" }).click();
     await btn(q, "Удержать места на 5 минут").waitFor();
     await click(q, "Удержать места на 5 минут");
     await click(q, "Заполнить пример");
@@ -253,6 +310,7 @@ for (const [i, engine] of [chromium, firefox, webkit].entries()) {
       await click(guest, "Зарегистрироваться");
       await see(guest, "Проверьте почту");
       await fill(guest, "Код из письма", await letter(recipient, "register"));
+      await guest.getByRole("link", { name: "Открыть приглашение" }).click();
       await see(guest, "Данные попутчика");
       assert(guest.url() === invitation);
       await guest.close();
