@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ title }} · MARSHRUT</title>
+  <style>
+    @media only screen and (max-width: 600px) {
+      .outer { padding: 16px 14px !important; }
+      .content { padding: 24px 16px !important; }
+      .title { font-size: 27px !important; line-height: 31px !important; }
+      .copy { font-size: 16px !important; line-height: 24px !important; }
+      .action { width: 100% !important; }
+    }
+  </style>
+</head>
+<body style="margin:0;padding:0;background:#f5f5f7">
+  <div aria-hidden="true" style="display:none;max-height:0;overflow:hidden;mso-hide:all">
+    {% if link %}{{ lifetime }}{% else %}{{ message }}{% endif %}
+  </div>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f5f5f7">
+    <tr>
+      <td class="outer" align="center" style="padding:32px 14px;font-family:'SF Pro Text',Inter,Arial,sans-serif;color:#1d1d1f">
+        <!--[if mso]><table role="presentation" width="560" align="center"><tr><td><![endif]-->
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" align="center" style="max-width:560px">
+          <tr>
+            <td align="center" bgcolor="#e8f2ff" style="border-radius:28px 28px 0 0">
+              <img src="cid:{{ image }}" width="560" alt="" style="display:block;width:100%;max-width:560px;height:auto;border:0;border-radius:28px 28px 0 0">
+            </td>
+          </tr>
+          <tr>
+            <td align="center" class="content" bgcolor="#ffffff" style="padding:32px 40px;border-radius:0 0 28px 28px;overflow-wrap:anywhere">
+              <h1 class="title" style="margin:0;font:600 32px/36px 'SF Pro Display',Inter,Arial,sans-serif;letter-spacing:-1px;color:#1d1d1f">{{ title }}</h1>
+              <p class="copy" style="margin:12px 0 0;font-size:17px;line-height:25px;color:#1d1d1f">{{ message }}</p>
+              {% if link %}
+              <table role="presentation" class="action" align="center" cellpadding="0" cellspacing="0" border="0">
+                <tr>
+                  <td style="padding-top:24px">
+                    <a href="{{ link }}" style="display:block;background-color:#0071e3;border:solid #0071e3;border-width:14px 28px;border-radius:9999px;color:#ffffff;font-size:15px;line-height:20px;font-weight:600;text-align:center;text-decoration:none">{{ button }}</a>
+                  </td>
+                </tr>
+              </table>
+              <p style="margin:16px 0 0;font-size:14px;line-height:20px;color:#616165">{{ lifetime }}</p>
+              {% endif %}
+            </td>
+          </tr>
+          <tr>
+            <td align="center" style="padding:20px 16px 0;color:#616165;font-size:14px;line-height:20px">
+              {% if link %}<p style="margin:0 auto 16px;max-width:400px">{{ safety }}</p>{% endif %}
+              <strong style="letter-spacing:-0.4px">MARSHRUT</strong>
+            </td>
+          </tr>
+        </table>
+        <!--[if mso]></td></tr></table><![endif]-->
+      </td>
+    </tr>
+  </table>
+</body>
+</html>

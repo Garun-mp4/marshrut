@@ -4,6 +4,7 @@ import os
 
 from core.auth import address, issue
 from core.common import Fault
+from core.letters import LINK_MINUTES
 from core.models import Account
 from django.core.management.base import BaseCommand, CommandError
 from django.db import connection, transaction
@@ -48,5 +49,5 @@ class Command(BaseCommand):
         except Fault as exc:
             raise CommandError(exc.body["error"]) from None
         self.stdout.write(
-            f"Письмо активации отправлено для ID {user.pk}. Срок 30 минут."
+            f"Письмо активации отправлено для ID {user.pk}. Срок {LINK_MINUTES} минут."
         )

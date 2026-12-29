@@ -8,24 +8,18 @@ from urllib.parse import urlsplit
 from django.conf import settings
 from django.contrib.auth.hashers import check_password, make_password
 from django.core.exceptions import ImproperlyConfigured, ValidationError
-from django.core.mail import send_mail
 from django.core.validators import validate_email
 from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.middleware.csrf import rotate_token
 
 from .common import Fault, check, digest, phone, read, require, seal
+from .letters import ACTIONS, LINK_MINUTES, send
 from .models import Account, AuthLimit, Invite, MailAction, now
 from .passwords import new_hash
 
 EXPIRED = "Ссылка устарела, заменена или уже использована. Запросите новое письмо."
 SENT = {"retryAfter": 60}
-SUBJECT = {
-    "register": "Подтвердите почту",
-    "activate": "Активируйте аккаунт",
-    "reset": "Восстановите доступ",
-    "email": "Подтвердите новую почту",
-}
 
 
 def address(value):
@@ -71,16 +65,6 @@ def throttle(subject, count, seconds=600):
     row.save()
 
 
-def send(email, title, message):
-    try:
-        if send_mail("MARSHRUT · " + title, message, None, [email]) != 1:
-            raise OSError()
-    except (OSError, ValueError, UnicodeError):
-        raise Fault(
-            "Не удалось отправить письмо. Повторите через минуту.", "MAIL", 503
-        ) from None
-
-
 @transaction.atomic
 def issue(purpose, email, user=None, **data):
     url = urlsplit(settings.MR_SITE_URL)
@@ -102,17 +86,13 @@ def issue(purpose, email, user=None, **data):
             account=user,
             epoch=user.epoch if user else 0,
             fingerprint=digest(raw),
-            expires=now() + timedelta(minutes=30),
+            expires=now() + timedelta(minutes=LINK_MINUTES),
             **data,
         ),
     )
     link = f"{settings.MR_SITE_URL}/app/access#{purpose}/{raw}"
-    send(
-        email,
-        SUBJECT[purpose],
-        f"{SUBJECT[purpose]} в MARSHRUT. Ссылка действует 30 минут.\n\n{link}\n\n"
-        "Если вы не запрашивали это действие, не переходите по ссылке и никому её не передавайте.",
-    )
+    title, message, button = ACTIONS[purpose]
+    send(email, title, message, button=button, link=link)
 
 
 def context(data):
@@ -188,13 +168,13 @@ def request_mail(op, email, d):
             send(
                 email,
                 "Запрос доступа",
-                "Активного аккаунта с этой почтой нет. Пройдите регистрацию, если это были вы.",
+                "К этой почте ещё не привязан активный аккаунт. Если вы хотите пользоваться MARSHRUT, зарегистрируйтесь на сайте.",
             )
     elif user:
         send(
             email,
             "Запрос регистрации",
-            "Эта почта уже подтверждена. Войдите или восстановите пароль в MARSHRUT.",
+            "Эта почта уже подтверждена. Войдите в MARSHRUT или восстановите пароль.",
         )
     elif op == "register":
         issue(
@@ -222,7 +202,7 @@ def request_mail(op, email, d):
             send(
                 email,
                 "Запрос регистрации",
-                "Срок заявки истёк. Заполните форму регистрации ещё раз.",
+                "Срок заявки истёк. Заполните форму регистрации на сайте MARSHRUT ещё раз.",
             )
     return SENT
 
@@ -231,7 +211,7 @@ def request_mail(op, email, d):
 def consume(r, d):
     purpose = d["purpose"]
     check(
-        purpose in SUBJECT and re.fullmatch(r"[A-Za-z0-9_-]{43}", d["token"]),
+        purpose in ACTIONS and re.fullmatch(r"[A-Za-z0-9_-]{43}", d["token"]),
         EXPIRED,
         "EXPIRED",
     )

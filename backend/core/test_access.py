@@ -1,6 +1,7 @@
 import json
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
+from email import message_from_bytes, policy
 from pathlib import Path
 from threading import Barrier
 
@@ -12,6 +13,7 @@ from django.db import IntegrityError, connections, transaction
 from django.test import Client
 
 from .auth import context
+from .letters import send
 from .models import Account, AuthLimit, Event, MailAction, now
 from .passwords import allowed
 from .test_acceptance import env as setup
@@ -28,7 +30,15 @@ def post(client, op, **data):
 
 
 def link():
-    purpose, token = mail.outbox[-1].body.split("#")[1].split()[0].split("/")
+    letter = mail.outbox[-1]
+    url = next(line for line in letter.body.splitlines() if "/app/access#" in line)
+    (html,) = letter.alternatives
+    assert html.mimetype == "text/html"
+    assert html.content.count("href=") == 1 and f'href="{url}"' in html.content
+    assert "30 минут" in html.content.replace("\xa0", " ")
+    assert "30 минут" in letter.body.replace("\xa0", " ")
+    assert PASS not in html.content and PASS not in letter.body
+    purpose, token = url.split("#")[1].split("/")
     return dict(purpose=purpose, token=token)
 
 
@@ -56,6 +66,26 @@ def test_password_vectors():
         Path(__file__).with_name("password_cases.json").read_text(encoding="utf8")
     ):
         assert allowed(value) == expected
+
+
+def test_notice_mime_and_escaping():
+    send(EMAIL, "Проверка", "Сообщение <тест> & текст")
+    raw = mail.outbox[-1].message().as_bytes()
+    message = message_from_bytes(raw, policy=policy.default)
+    assert message.get_content_type() == "multipart/related"
+    versions, image = message.iter_parts()
+    assert versions.get_content_type() == "multipart/alternative"
+    text, html = versions.iter_parts()
+    assert text.get_content_type() == "text/plain"
+    assert "Сообщение <тест> & текст" in text.get_content()
+    assert html.get_content_type() == "text/html"
+    markup = html.get_content()
+    assert "Сообщение &lt;тест&gt; &amp; текст" in markup
+    assert "href=" not in markup and "Одноразовая" not in markup
+    assert image.get_content_disposition() == "inline"
+    assert image.get_content_type() == "image/png"
+    assert image.get_content().startswith(b"\x89PNG")
+    assert f'src="cid:{image["Content-ID"][1:-1]}"' in markup
 
 
 def test_register_race_and_activation():
@@ -147,11 +177,9 @@ def test_email_change_and_revocation():
 
 
 def test_delivery_and_expiry(monkeypatch):
-    import core.auth as auth
-
     c = Client()
     with monkeypatch.context() as m:
-        m.setattr(auth, "send_mail", lambda *args: 0)
+        m.setattr(mail.EmailMultiAlternatives, "send", lambda self: 0)
         assert post(c, "register", **REG).status_code == 503
     assert not MailAction.objects.exists()
     AuthLimit.objects.all().delete()
