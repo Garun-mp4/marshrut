@@ -1,3 +1,5 @@
+import { Play } from "lucide-react";
+import { Button } from "./design/controls";
 import {
   useCallback,
   useEffect,
@@ -10,9 +12,6 @@ const connection = (
   navigator as Navigator & {
     connection?: EventTarget & {
       saveData?: boolean;
-      effectiveType?: string;
-      downlink?: number;
-      rtt?: number;
     };
   }
 ).connection;
@@ -22,19 +21,13 @@ const still = matchMedia(
 const narrow = matchMedia("(max-width: 759px)");
 
 function allowMotion() {
-  const { hardwareConcurrency, deviceMemory } = navigator as Navigator & {
-    deviceMemory?: number;
-  };
+  // Network and CPU estimates are noisy on phones. Observe actual buffering
+  // per scene instead of disabling every clip for the rest of the visit.
   return !(
     still.matches ||
     !window.IntersectionObserver ||
     !navigator.onLine ||
-    hardwareConcurrency <= 2 ||
-    (deviceMemory !== undefined && deviceMemory <= 2) ||
-    connection?.saveData ||
-    (connection?.effectiveType && connection.effectiveType !== "4g") ||
-    (connection?.downlink !== undefined && connection.downlink < 3) ||
-    (connection?.rtt !== undefined && connection.rtt >= 350)
+    connection?.saveData
   );
 }
 
@@ -49,7 +42,19 @@ export function useLandingFilms(
   const finish = useCallback((name: string) => {
     setFinished((names) => (names.includes(name) ? names : [...names, name]));
   }, []);
-  const stop = useCallback(() => setMotion(false), []);
+  useEffect(() => {
+    const check = () => setMotion(allowMotion());
+    still.addEventListener("change", check);
+    connection?.addEventListener?.("change", check);
+    window.addEventListener("offline", check);
+    window.addEventListener("online", check);
+    return () => {
+      still.removeEventListener("change", check);
+      connection?.removeEventListener?.("change", check);
+      window.removeEventListener("offline", check);
+      window.removeEventListener("online", check);
+    };
+  }, []);
   useEffect(() => {
     if (!motion || menuOpen) return;
     const visible = new Map<Element, number>();
@@ -88,27 +93,17 @@ export function useLandingFilms(
       if (!finished.includes(el.getAttribute("data-film")!))
         observer.observe(el);
     });
-    const check = () => {
-      if (!allowMotion()) stop();
-    };
-    still.addEventListener("change", check);
-    connection?.addEventListener?.("change", check);
     document.addEventListener("visibilitychange", select);
-    window.addEventListener("offline", stop);
     return () => {
       observer.disconnect();
       clearTimeout(timer);
       setCandidate(undefined);
-      still.removeEventListener("change", check);
-      connection?.removeEventListener?.("change", check);
       document.removeEventListener("visibilitychange", select);
-      window.removeEventListener("offline", stop);
     };
-  }, [root, motion, menuOpen, stop, finished]);
+  }, [root, motion, menuOpen, finished]);
   return {
     candidate: motion && !menuOpen ? candidate : undefined,
     motion,
-    stop,
     finish,
     finished,
   };
@@ -121,21 +116,23 @@ type Props = {
 };
 
 export function LandingFilm({ name, alt, playback }: Props) {
-  const { motion, candidate, finished, finish, stop } = playback;
+  const { motion, candidate, finished, finish } = playback;
   const [failed, setFailed] = useState(false);
   const [clip, setClip] = useState("");
   const [started, setStarted] = useState(false);
   const [ended, setEnded] = useState(false);
   const [finalReady, setFinalReady] = useState(false);
   const ref = useRef<HTMLVideoElement>(null);
-  const baseline = useRef<VideoPlaybackQuality | undefined>(undefined);
+  const [blocked, setBlocked] = useState(false);
+  const retry = useRef<() => void>(() => {});
   const bus = name === "reveal" || name === "departure";
   const path = "/media/ride/" + name;
   const done = finished.includes(name) || !motion;
-  const load = (started || candidate === name) && !!clip && !done && !failed;
+  const load =
+    (started || blocked || candidate === name) && !!clip && !done && !failed;
   // Swap in a still exported from the last frame underneath the playing video.
   // Release the decoder only after that image has loaded.
-  const last = done || started;
+  const last = done || started || blocked;
   const suffix = last ? ".webp" : "-start.webp";
   useEffect(() => {
     if (ended && finalReady) finish(name);
@@ -150,22 +147,29 @@ export function LandingFilm({ name, alt, playback }: Props) {
     let timeout: number;
     const waiting = () => {
       clearTimeout(timeout);
-      timeout = window.setTimeout(() => finish(name), 3500);
+      timeout = window.setTimeout(() => finish(name), 10000);
     };
     const playing = () => {
       clearTimeout(timeout);
+      setBlocked(false);
       setStarted(true);
     };
     video.addEventListener("waiting", waiting);
     video.addEventListener("playing", playing);
-    waiting();
     video.muted = true;
     video.src = clip;
-    video.play().catch((error) => {
-      if (cancelled) return;
-      if (error.name === "NotAllowedError") stop();
-      else finish(name);
-    });
+    // Retry synchronously in the tap handler to preserve user activation.
+    const play = () => {
+      waiting();
+      video.play().catch((error) => {
+        if (cancelled) return;
+        clearTimeout(timeout);
+        if (error.name === "NotAllowedError") setBlocked(true);
+        else finish(name);
+      });
+    };
+    retry.current = play;
+    play();
     return () => {
       clearTimeout(timeout);
       cancelled = true;
@@ -175,17 +179,11 @@ export function LandingFilm({ name, alt, playback }: Props) {
       video.removeAttribute("src");
       video.load();
     };
-  }, [load, clip, stop, finish, name]);
-
-  // Frame counts are cumulative. Ignore frames skipped while offscreen.
-  useEffect(() => {
-    if (candidate === name)
-      baseline.current = ref.current?.getVideoPlaybackQuality?.();
-  }, [candidate, name, load]);
+  }, [load, clip, finish, name]);
 
   if (failed) return null;
   return (
-    <div className="ride-film" data-film={name} data-final={done}>
+    <div className="ride-film" data-film={name} data-final={done || blocked}>
       <picture>
         <source
           media={narrow.media}
@@ -219,22 +217,20 @@ export function LandingFilm({ name, alt, playback }: Props) {
           playsInline
           aria-hidden="true"
           disablePictureInPicture
-          data-ready={started}
+          data-ready={started && !blocked}
           onEnded={() => setEnded(true)}
           onError={() => finish(name)}
-          onTimeUpdate={({ currentTarget }) => {
-            if (candidate !== name || document.hidden) return;
-            const quality = currentTarget.getVideoPlaybackQuality?.();
-            if (!quality) return;
-            const frames =
-              quality.totalVideoFrames -
-              (baseline.current?.totalVideoFrames ?? 0);
-            const dropped =
-              quality.droppedVideoFrames -
-              (baseline.current?.droppedVideoFrames ?? 0);
-            if (frames >= 45 && dropped > frames * 0.1) stop();
-          }}
         />
+      )}
+      {load && blocked && (
+        <Button
+          className="film-play"
+          aria-label={`Воспроизвести видео. ${alt}`}
+          onClick={() => retry.current()}
+        >
+          <Play size={18} aria-hidden />
+          Воспроизвести
+        </Button>
       )}
     </div>
   );

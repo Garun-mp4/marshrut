@@ -9,12 +9,12 @@ try {
   // Exercise both paths even when the runner itself has limited resources.
   for (const hints of [
     {},
-    { hardwareConcurrency: 2 },
-    { deviceMemory: 2 },
-    { connection: { downlink: 0.6 } },
-    { connection: { rtt: 500 } },
+    {
+      hardwareConcurrency: 2,
+      deviceMemory: 2,
+      connection: { downlink: 0.6, rtt: 500, effectiveType: "3g" },
+    },
     { connection: { saveData: true } },
-    { connection: { effectiveType: "3g" } },
   ]) {
     const page = await b.newPage({
       viewport: { width: 480, height: 820 },
@@ -35,7 +35,7 @@ try {
     await page.goto(url);
     const hero = page.locator(".hero .ride-film");
     await hero.waitFor();
-    const animated = !Object.keys(hints).length;
+    const animated = !hints.connection?.saveData;
     assert.equal(
       await page.locator(".landing").getAttribute("data-motion"),
       String(animated),
@@ -135,8 +135,14 @@ try {
     reducedMotion: "no-preference",
   });
   await denied.addInitScript(() => {
-    HTMLMediaElement.prototype.play = () =>
-      Promise.reject(new DOMException("Autoplay blocked", "NotAllowedError"));
+    const play = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function () {
+      if (this.dataset.denied) return play.call(this);
+      this.dataset.denied = "true";
+      return Promise.reject(
+        new DOMException("Autoplay blocked", "NotAllowedError"),
+      );
+    };
   });
   await denied.goto(url);
   const finalImage = denied.locator('.hero [data-final="true"] img');
@@ -147,7 +153,23 @@ try {
       "reveal-small.webp",
     ),
   );
-  assert.equal(await denied.locator(".ride-film button, video").count(), 0);
+  const retry = denied
+    .getByRole("button", { name: /Воспроизвести видео/ })
+    .first();
+  await retry.waitFor();
+  if (
+    await denied.evaluate(
+      () => !!document.createElement("video").canPlayType("video/mp4"),
+    )
+  ) {
+    await retry.click();
+    await denied
+      .locator('.hero video[data-ready="true"]')
+      .waitFor({ timeout: 6000 });
+    assert.equal(await denied.locator(".hero .film-play").count(), 0);
+    await denied.emulateMedia({ reducedMotion: "reduce" });
+    await denied.locator(".ride-film video").waitFor({ state: "detached" });
+  }
   await denied.close();
   for (const width of [1440, 820, 768, 390, 320]) {
     const ctx = await b.newContext({

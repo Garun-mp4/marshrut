@@ -131,6 +131,16 @@
 .ride-film video[data-ready="true"] {
   opacity: 1;
 }
+.ride-film .film-play {
+  position: absolute;
+  z-index: 1;
+  bottom: 12px;
+  inset-inline: 0;
+  margin-inline: auto;
+  width: fit-content;
+  min-height: 44px;
+  background: var(--blue);
+}
 /* Keep a solid white rim even when the video layer rounds to fractional pixels. */
 .ride-film::after {
   --fade:
