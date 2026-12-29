@@ -66,10 +66,12 @@ export function PasswordMeter({
   value,
   id,
   message,
+  generated = false,
 }: {
   value: string;
   id?: string;
   message?: string;
+  generated?: boolean;
 }) {
   const { checks, n, valid, predictable } = rules(value);
   const [tested, test] = useState("");
@@ -77,7 +79,7 @@ export function PasswordMeter({
   useEffect(() => {
     let live = true;
     setUnavailable(false);
-    if (valid && n >= 15) {
+    if (!generated && valid && n >= 15) {
       void strong(value)
         .then((ok) => {
           if (live) test(ok ? value : "");
@@ -92,8 +94,8 @@ export function PasswordMeter({
     return () => {
       live = false;
     };
-  }, [value, valid, n]);
-  const level = !n ? 0 : !valid ? 1 : tested === value ? 3 : 2;
+  }, [value, valid, n, generated]);
+  const level = !n ? 0 : !valid ? 1 : generated || tested === value ? 3 : 2;
   const text = [
     "Надёжность пароля",
     "Слабый",
@@ -151,10 +153,17 @@ export function NewPassword({
 }) {
   const id = useId();
   const root = useRef<HTMLDivElement>(null);
+  // Only trust the exact output of our Web Crypto generator. Identical
+  // length or character classes alone say nothing about manual input.
+  const [generated, setGenerated] = useState("");
+  useEffect(() => {
+    if (generated && generated !== value) setGenerated("");
+  }, [value, generated]);
   const [message, say] = useState("");
   function fill() {
     try {
       const v = generate();
+      setGenerated(v);
       on(v);
       confirm(v);
       say("Пароль создан. Сохраните его в менеджере паролей.");
@@ -189,7 +198,12 @@ export function NewPassword({
         hint={id}
         error={error}
       />
-      <PasswordMeter value={value} id={id} message={message} />
+      <PasswordMeter
+        value={value}
+        id={id}
+        message={message}
+        generated={!!value && value === generated}
+      />
       <div className="password-actions">
         <Button variant="soft" disabled={disabled} onClick={fill}>
           <Dices size={18} aria-hidden />

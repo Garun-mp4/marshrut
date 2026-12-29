@@ -1,8 +1,10 @@
 import { readdirSync, writeFileSync } from "node:fs";
-let urls = [
+// Keep lazy modules with the exact build that imports them. A tab can still
+// run this build after the server has removed its hashed files.
+const urls = [
   "/index.html",
   ...readdirSync("dist/assets")
-    .filter((x) => !x.startsWith("Landing") && !x.startsWith("strength-"))
+    .filter((x) => !x.startsWith("Landing"))
     .map((x) => "/assets/" + x),
 ];
 writeFileSync(
@@ -14,8 +16,8 @@ self.onactivate=e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(
 self.onfetch=e=>{
  const u=new URL(e.request.url)
  if(u.origin!==location.origin||e.request.method!=='GET')return
- if(e.request.mode==='navigate'&&u.pathname.startsWith('/app'))e.respondWith(caches.match('/index.html').then(r=>r||fetch(e.request)))
- else if(urls.includes(u.pathname))e.respondWith(caches.match(u.pathname,{ignoreVary:true}).then(r=>r||fetch(e.request)))
+ if(e.request.mode==='navigate'&&u.pathname.startsWith('/app'))e.respondWith(caches.match('/index.html',{cacheName:name}).then(r=>r||fetch(e.request)))
+ else if(urls.includes(u.pathname))e.respondWith(caches.match(u.pathname,{cacheName:name,ignoreVary:true}).then(r=>r||fetch(e.request)))
 }
 `,
 );

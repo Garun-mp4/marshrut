@@ -35,11 +35,10 @@ async function login(p, email, password) {
   await fill(p, "Пароль", password);
   await click(p, "Войти");
 }
-async function fresh(p, dictionary = true) {
+async function fresh(p) {
   await click(p, "Сгенерировать надёжный пароль");
   await p.getByText(/Пароль создан/).waitFor();
-  if (dictionary) await p.locator('.password-meter[data-level="3"]').waitFor();
-  else await p.getByText(/оценка недоступна/).waitFor();
+  await p.locator('.password-meter[data-level="3"]').waitFor();
   const pass = await field(p, "Новый пароль").inputValue();
   assert(
     pass.length === 20 &&
@@ -53,8 +52,13 @@ async function withoutDictionary(browser) {
     await page.route("**/strength-*.js", (route) => route.abort());
     await page.goto(base + "/app/profile");
     await click(page, "Создать аккаунт");
-    const first = await fresh(page, false);
-    assert(first !== (await fresh(page, false)));
+    const first = await fresh(page);
+    await fill(page, "Новый пароль", "Киви-82_Фьорд$Клён!Век");
+    await page.getByText(/оценка недоступна/).waitFor();
+    assert(first !== (await fresh(page)));
+    await fill(page, "Новый пароль", "Пример");
+    await page.locator('.password-meter[data-level="1"]').waitFor();
+    await fresh(page);
     assert(await btn(page, "Скопировать пароль").isEnabled());
   } finally {
     await page.close();
@@ -150,10 +154,6 @@ for (const [i, engine] of [chromium, firefox, webkit].entries()) {
   const errors = [];
   ctx.on("page", (p) => p.on("pageerror", (e) => errors.push(e.name)));
   const p = await ctx.newPage();
-  const heavy = [];
-  ctx.on("request", (r) => {
-    if (r.url().includes("/strength-")) heavy.push(true);
-  });
   try {
     await withoutDictionary(browser);
     const date = new Date(Date.now() + (4 + 24 * (4 + i)) * 3600000)
@@ -165,7 +165,19 @@ for (const [i, engine] of [chromium, firefox, webkit].entries()) {
     await p.locator(".chair.free").first().click();
     await click(p, "Продолжить");
     await btn(p, "Создать аккаунт").waitFor();
-    assert.equal(heavy.length, 0);
+    if (i === 0) {
+      await p.evaluate(() => navigator.serviceWorker.ready);
+      await p.waitForFunction(() => !!navigator.serviceWorker.controller);
+      assert(
+        await p.evaluate(async () => {
+          const names = (await caches.keys()).filter((k) =>
+            k.startsWith("marshrut-"),
+          );
+          const urls = await (await caches.open(names[0])).keys();
+          return urls.some((r) => r.url.includes("/strength-"));
+        }),
+      );
+    }
     await layout(p, "login", !i);
     await click(p, "Создать аккаунт");
     await field(p, "Имя").waitFor();
@@ -174,6 +186,12 @@ for (const [i, engine] of [chromium, firefox, webkit].entries()) {
     await click(p, "Создать аккаунт");
     await field(p, "Имя").waitFor();
     await layout(p, "register", !i);
+    if (i === 0) {
+      await ctx.setOffline(true);
+      await fill(p, "Новый пароль", "Киви-82_Фьорд$Клён!Век");
+      await p.locator('.password-meter[data-level="3"]').waitFor();
+      await ctx.setOffline(false);
+    }
     await fill(p, "Имя", "Анна");
     await fill(p, "Электронная почта", email);
     const input = field(p, "Новый пароль");

@@ -475,6 +475,9 @@ const samples: Record<string, ComponentType> = {
             </Button>
           ))}
         </div>
+        <small>
+          Сгенерируйте пароль, затем измените его вручную и сравните оценку.
+        </small>
         <NewPassword value={value} on={set} repeat={repeat} confirm={confirm} />
       </Panel>
     );
