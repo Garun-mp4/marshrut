@@ -24,19 +24,23 @@ export function rules(value: string) {
   };
 }
 
-export async function strong(value: string) {
+function meetsStrongRules(value: string) {
   const result = rules(value);
-  if (
-    !result.valid ||
-    result.n < 15 ||
-    /(.{1,8})\1{2,}/su.test(value.toLowerCase())
-  )
-    return false;
+  return (
+    result.valid &&
+    result.n >= 15 &&
+    !/(.{1,8})\1{2,}/su.test(value.toLowerCase())
+  );
+}
+
+export async function strong(value: string) {
+  if (!meetsStrongRules(value)) return false;
   const { score } = await import("./strength");
   return score(value) === 4;
 }
 
-export async function generate() {
+// Only the meter needs the lazy dictionary. Generation must work offline.
+export function generate() {
   const symbols =
     "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789-_$!@#%&?";
   const limit = 256 - (256 % symbols.length);
@@ -46,7 +50,7 @@ export async function generate() {
       if (b < limit) value += symbols[b % symbols.length];
       if (value.length === 20) break;
     }
-    if (value.length === 20 && (await strong(value))) return value;
+    if (value.length === 20 && meetsStrongRules(value)) return value;
   }
   throw Error("Не удалось создать пароль");
 }

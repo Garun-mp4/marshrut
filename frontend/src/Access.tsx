@@ -148,12 +148,7 @@ function AccessForm({
     digits?: string,
   ) {
     e?.preventDefault();
-    if (
-      lock.current ||
-      (!resend &&
-        e?.currentTarget.querySelector(".password-actions [aria-busy=true]"))
-    )
-      return;
+    if (lock.current) return;
     const values = e
       ? (Object.fromEntries(new FormData(e.currentTarget)) as Record<
           string,
@@ -442,7 +437,11 @@ function AccessForm({
       {fresh ? (
         <NewPassword
           value={password}
-          on={setPassword}
+          on={(value) => {
+            setPassword(value);
+            if (errors.password || errors.repeat) mark({});
+            if (error) fail("");
+          }}
           repeat={repeat}
           confirm={confirm}
           disabled={busy}

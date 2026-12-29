@@ -18,7 +18,7 @@ it("требует 15 символов и устойчивость к угады
 it("создаёт разные надёжные пароли", async () => {
   const set = new Set();
   for (let i = 0; i < 16; i++) {
-    const value = await generate();
+    const value = generate();
     expect(value.length).toBe(20);
     expect(rules(value).valid && (await strong(value))).toBe(true);
     set.add(value);

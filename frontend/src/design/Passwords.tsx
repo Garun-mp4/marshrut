@@ -73,15 +73,20 @@ export function PasswordMeter({
 }) {
   const { checks, n, valid, predictable } = rules(value);
   const [tested, test] = useState("");
+  const [unavailable, setUnavailable] = useState(false);
   useEffect(() => {
     let live = true;
+    setUnavailable(false);
     if (valid && n >= 15) {
       void strong(value)
         .then((ok) => {
           if (live) test(ok ? value : "");
         })
         .catch(() => {
-          if (live) test("");
+          if (live) {
+            test("");
+            setUnavailable(true);
+          }
         });
     } else test("");
     return () => {
@@ -92,7 +97,9 @@ export function PasswordMeter({
   const text = [
     "Надёжность пароля",
     "Слабый",
-    "Средняя надёжность",
+    unavailable
+      ? "Условия выполнены · оценка недоступна"
+      : "Средняя надёжность",
     "Надёжный",
   ][level];
   return (
@@ -144,19 +151,15 @@ export function NewPassword({
 }) {
   const id = useId();
   const root = useRef<HTMLDivElement>(null);
-  const [working, setWorking] = useState(false);
   const [message, say] = useState("");
-  async function fill() {
-    setWorking(true);
+  function fill() {
     try {
-      const v = await generate();
+      const v = generate();
       on(v);
       confirm(v);
       say("Пароль создан. Сохраните его в менеджере паролей.");
     } catch {
       say("Не удалось создать пароль. Повторите или введите его вручную.");
-    } finally {
-      setWorking(false);
     }
   }
   async function copy() {
@@ -180,7 +183,7 @@ export function NewPassword({
           on(v);
           say("");
         }}
-        disabled={disabled || working}
+        disabled={disabled}
         label="Новый пароль"
         fresh
         hint={id}
@@ -188,12 +191,7 @@ export function NewPassword({
       />
       <PasswordMeter value={value} id={id} message={message} />
       <div className="password-actions">
-        <Button
-          variant="soft"
-          pending={working}
-          disabled={disabled}
-          onClick={fill}
-        >
+        <Button variant="soft" disabled={disabled} onClick={fill}>
           <Dices size={18} aria-hidden />
           Сгенерировать надёжный пароль
         </Button>
@@ -201,7 +199,7 @@ export function NewPassword({
           variant="soft"
           aria-label="Скопировать пароль"
           title="Скопировать пароль"
-          disabled={disabled || !value || working}
+          disabled={disabled || !value}
           onClick={copy}
         >
           <Copy size={18} />
@@ -213,7 +211,7 @@ export function NewPassword({
         label="Повторите пароль"
         value={repeat}
         on={confirm}
-        disabled={disabled || working}
+        disabled={disabled}
         error={mismatch}
       />
     </div>

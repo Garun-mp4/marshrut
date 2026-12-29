@@ -35,16 +35,30 @@ async function login(p, email, password) {
   await fill(p, "Пароль", password);
   await click(p, "Войти");
 }
-async function fresh(p) {
+async function fresh(p, dictionary = true) {
   await click(p, "Сгенерировать надёжный пароль");
   await p.getByText(/Пароль создан/).waitFor();
-  await p.locator('.password-meter[data-level="3"]').waitFor();
+  if (dictionary) await p.locator('.password-meter[data-level="3"]').waitFor();
+  else await p.getByText(/оценка недоступна/).waitFor();
   const pass = await field(p, "Новый пароль").inputValue();
   assert(
     pass.length === 20 &&
       pass === (await field(p, "Повторите пароль").inputValue()),
   );
   return pass;
+}
+async function withoutDictionary(browser) {
+  const page = await browser.newPage({ serviceWorkers: "block" });
+  try {
+    await page.route("**/strength-*.js", (route) => route.abort());
+    await page.goto(base + "/app/profile");
+    await click(page, "Создать аккаунт");
+    const first = await fresh(page, false);
+    assert(first !== (await fresh(page, false)));
+    assert(await btn(page, "Скопировать пароль").isEnabled());
+  } finally {
+    await page.close();
+  }
 }
 async function layout(p, stage, shot) {
   for (const width of [
@@ -85,6 +99,7 @@ for (const [i, engine] of [chromium, firefox, webkit].entries()) {
     if (r.url().includes("/strength-")) heavy.push(true);
   });
   try {
+    await withoutDictionary(browser);
     const date = new Date(Date.now() + (4 + 24 * (4 + i)) * 3600000)
       .toISOString()
       .slice(0, 10);
@@ -128,6 +143,7 @@ for (const [i, engine] of [chromium, firefox, webkit].entries()) {
       ),
     );
     await fresh(p);
+    assert.equal(await p.getByText("Пароли не совпадают").count(), 0);
     await p.evaluate(() =>
       Object.defineProperty(navigator, "clipboard", {
         configurable: true,
