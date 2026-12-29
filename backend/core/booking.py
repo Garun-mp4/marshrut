@@ -317,6 +317,29 @@ def outcome(o, parts=None):
     )
 
 
+def response_window(t, index):
+    at = local(t.spec["stops"][index], t.state.get("delay", 0))
+    remaining = at - now()
+    if remaining <= timedelta(0):
+        return None
+    return "ask" if remaining <= timedelta(days=1) else "later"
+
+
+def attendance(t, s):
+    """The response window follows the passenger's stop, including delays."""
+    if (
+        not s.active
+        or s.order.status != "confirmed"
+        or s.state.get("coming")
+        or any(s.state.get(k) for k in ("board", "returning", "absent", "exit"))
+        or t.state.get("phase") == "done"
+        or t.state.get("cancel")
+        or t.state.get("replacement")
+    ):
+        return None
+    return response_window(t, s.span.lower)
+
+
 def confirm(o, parts=None):
     o.code = secrets.token_hex(3).upper()
     o.status = "confirmed"
@@ -416,20 +439,30 @@ def finalize(t, u, d, receipt):
                 if item.get("save") and s.person == u:
                     u.profile = s.identity
                     u.save(update_fields=["profile"])
+    # Set the flag only on final confirmation, including a driver's receipt.
+    # All seats in this order share one stop. Keep the existing batch write.
+    waiting = t.state.get("checked") and not receipt
+    auto = not waiting and response_window(t, a) == "ask"
+    if auto:
+        for part in parts:
+            part.state["coming"] = True
+    if not receipt or auto:
         with connection.cursor() as cursor:
             cursor.execute(
                 """
-                UPDATE core_seat AS s SET identity = p.document, person_id = p.person
+                UPDATE core_seat AS s SET identity = p.document, person_id = p.person,
+                    state = CASE WHEN %s THEN s.state || '{"coming": true}'::jsonb ELSE s.state END
                 FROM unnest(%s::bigint[], %s::text[], %s::bigint[]) AS p(id, document, person)
                 WHERE s.id = p.id
                 """,
                 [
+                    auto,
                     [s.pk for s in parts],
                     [s.identity for s in parts],
                     [s.person_id for s in parts],
                 ],
             )
-    if t.state.get("checked") and not receipt:
+    if waiting:
         o.status = "waiting"
         o.expires = min(o.expires, now() + timedelta(seconds=60))
         o.detail["assignment"] = t.assignment
@@ -554,6 +587,7 @@ def change(t, u, d, op):
             )
             message(t, "confirmed", order=extra.id)
         elif op == "attendance":
+            check(attendance(t, s) == "ask", "Обновите билет и проверьте время посадки")
             s.state["coming"] = True
         elif op == "survey":
             require(s.person == u and s.state.get("board"))

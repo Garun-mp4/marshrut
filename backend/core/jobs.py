@@ -31,6 +31,7 @@ def _sms_text(t, o, action):
         "expired": "Время проверки истекло. Выберите рейс заново.",
         "extend": "Поездка продлена. Проверьте доплату в карточке.",
         "exit": "Как прошла поездка? Оставьте отзыв в разделе «Мои поездки».",
+        "tripReminder": f"Вы по-прежнему планируете поездку? {boarding}. Ответьте в билете.",
         "before": f"Скоро отправление. {boarding}.",
         "exitSoon": "До вашей остановки около 15 минут. Не забудьте багаж.",
     }[action]
@@ -45,7 +46,7 @@ def enqueue(t, kind, payload, *, confirmed=None):
         deadline = min(deadline, t.start - timedelta(hours=24))
     key = f"{t.id}:{t.rev}:{kind}:{payload.get('seat', '')}:{payload.get('order', '')}"
     # A confirmation targets one order under the trip lock. Use the same
-    # recipient snapshot for the feed, confirmation SMS and both reminders.
+    # recipient snapshot for the feed, confirmation SMS and reminders.
     if confirmed is None and kind == "confirmed" and payload.get("order"):
         confirmed = list(
             Seat.objects.filter(
@@ -160,9 +161,12 @@ def enqueue(t, kind, payload, *, confirmed=None):
                 continue
             user = s.person or s.order.buyer
             for action, i, minutes in [
+                ("tripReminder", s.span.lower, 1440),
                 ("before", s.span.lower, 60),
                 ("exitSoon", s.span.upper, 15),
             ]:
+                if action == "tripReminder" and s.state.get("coming"):
+                    continue
                 at = local(t.spec["stops"][i], t.state.get("delay", 0)) - timedelta(
                     minutes=minutes
                 )
@@ -227,7 +231,8 @@ def work():
         if not seat:
             obsolete = True
         else:
-            before = j.payload["action"] == "before"
+            action = j.payload["action"]
+            before = action in ("before", "tripReminder")
             at = local(
                 t.spec["stops"][seat.span.lower if before else seat.span.upper],
                 t.state.get("delay", 0),
@@ -239,6 +244,10 @@ def work():
                     j.payload["action"], True
                 )
             )
+            if action == "tripReminder":
+                from .booking import attendance
+
+                obsolete = obsolete or attendance(t, seat) != "ask"
             if not obsolete and not seat.state.get("returning"):
                 from .notices import publish
 

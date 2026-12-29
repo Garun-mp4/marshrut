@@ -230,14 +230,25 @@ for (const engine of [chromium, webkit, firefox]) {
     await p.reload();
     await view(320, 568, "cancel");
     assert.equal(await p.locator(".ticket-stub svg[role=img]").count(), 0);
-    assert(await p.getByRole("button", { name: "Поеду" }).isHidden());
-    order = booking;
+    const attend = p.getByRole("button", { name: "Да, поеду" });
+    assert(await attend.isHidden());
+    order = { ...booking, people: [{ ...person, attendance: "later" }] };
     await p.reload();
-    await p.getByRole("button", { name: "Поеду" }).waitFor();
+    await p.getByText(/За сутки до посадки/).waitFor();
+    assert(await attend.isHidden());
+    order = { ...booking, people: [{ ...person, coming: true }] };
+    await p.reload();
+    await p.getByText("Поездка подтверждена", { exact: true }).waitFor();
+    assert(await attend.isHidden());
+    order = { ...booking, people: [{ ...person, attendance: "ask" }] };
+    await p.reload();
+    await attend.waitFor();
+    await view(320, 640, "attendance");
+    await p.getByRole("button", { name: "Отменить бронь" }).waitFor();
     await p.context().setOffline(true);
     await p.getByText(/Вы смотрите сохранённые данные/).waitFor();
     assert(await extras.locator(".add-leg").isHidden());
-    assert(await p.getByRole("button", { name: "Поеду" }).isHidden());
+    assert(await attend.isHidden());
     assert(
       await p.getByRole("button", { name: "Отменить", exact: true }).isHidden(),
     );

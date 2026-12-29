@@ -54,7 +54,15 @@ const ticket = {
   history: [],
   created: trip.stops[0].at,
   people: [
-    { id: 1, active: true, seat: 1, mine: true, code: "123ABC", fare: 145000 },
+    {
+      id: 1,
+      active: true,
+      seat: 1,
+      mine: true,
+      code: "123ABC",
+      fare: 145000,
+      attendance: "ask",
+    },
   ],
 };
 for (const engine of [chromium, webkit, firefox]) {
@@ -71,42 +79,50 @@ for (const engine of [chromium, webkit, firefox]) {
       errors = [];
     let expires;
     let unclaimed = false;
+    let coming = false;
     p.on("pageerror", (err) => errors.push(err.message));
     await p.route("**/api/v1/**", (r) => {
       const req = r.request(),
         path = new URL(req.url()).pathname.slice(8);
       if (req.method() === "POST")
         posts.push({ path, data: req.postDataJSON() });
+      if (path === "orders/8/attendance") coming = true;
       if (path === "traveler-link")
         return r.fulfill({ json: { token: "test-invite" } });
-      if (path === "orders/8" && unclaimed)
+      if (path === "orders/8")
         return r.fulfill({
           json: {
             ...ticket,
-            people: [{ ...ticket.people[0], mine: false, unclaimed: true }],
+            people: [
+              {
+                ...ticket.people[0],
+                mine: !unclaimed,
+                unclaimed,
+                coming,
+                attendance: coming ? null : "ask",
+              },
+            ],
           },
         });
       return r.fulfill({
         json:
           path === "me"
             ? { id: 2, name: "Руслан", phone: "70000000000" }
-            : path === "orders/8"
-              ? ticket
-              : path === "orders"
-                ? { id: 8 }
-                : path === "holds"
-                  ? {
-                      id: 8,
-                      first: 1,
-                      total: 145000,
-                      expires:
-                        expires || new Date(Date.now() + 300000).toISOString(),
-                    }
-                  : path.includes("availability")
-                    ? { items: [trip] }
-                    : path === "personal"
-                      ? { cases: [], grants: [] }
-                      : { reviews: [] },
+            : path === "orders"
+              ? { id: 8 }
+              : path === "holds"
+                ? {
+                    id: 8,
+                    first: 1,
+                    total: 145000,
+                    expires:
+                      expires || new Date(Date.now() + 300000).toISOString(),
+                  }
+                : path.includes("availability")
+                  ? { items: [trip] }
+                  : path === "personal"
+                    ? { cases: [], grants: [] }
+                    : { reviews: [] },
       });
     });
     const click = async (name) =>
@@ -169,7 +185,7 @@ for (const engine of [chromium, webkit, firefox]) {
     assert.equal(posts.length, 2);
     assert.equal(posts[1].data.people[0].name, "Анна Примерова");
     for (const [title, op] of [
-      ["Поеду", "attendance"],
+      ["Да, поеду", "attendance"],
       ["Меня не посадили", "complaint"],
       ["Отменить", "cancel"],
     ]) {
@@ -188,7 +204,11 @@ for (const engine of [chromium, webkit, firefox]) {
       if (op === "complaint")
         await p.getByLabel("Опишите ситуацию").fill("Обращение");
       await acceptDecision(p);
-      await p.getByText("Сохранено", { exact: true }).waitFor();
+      await p
+        .getByText(op === "attendance" ? "Поездка подтверждена" : "Сохранено", {
+          exact: true,
+        })
+        .waitFor();
       assert.equal(posts.length, count + 1);
       assert.equal(
         posts.at(-1).path,

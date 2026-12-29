@@ -88,7 +88,9 @@ def describe(t, s, kind, old, offer):
     return {
         "confirmed": (
             "Бронь подтверждена",
-            "Оплата при посадке. Откройте билет перед поездкой.",
+            "Поездка подтверждена. Оплата при посадке."
+            if s.state.get("coming")
+            else "Место закреплено за вами. За сутки до посадки напомним о поездке.",
         ),
         "transfer": (
             "Вам передали место",
@@ -113,6 +115,10 @@ def describe(t, s, kind, old, offer):
             "Отмечена неявка",
             "Место освобождено. Если вы на месте, обратитесь к водителю.",
         ),
+        "tripReminder": (
+            "Вы по-прежнему планируете поездку?",
+            "Откройте билет и выберите «Да, поеду», чтобы водитель знал о ваших планах. Если планы изменились, отмените бронь.",
+        ),
         "before": ("Скоро отправление", "Проверьте адрес посадки и приготовьте билет."),
         "exitSoon": (
             "Скоро выход",
@@ -136,6 +142,7 @@ def publish(t, kind, source, payload, old=None, selected=None):
         "withdraw",
         "transfer",
         "absent",
+        "tripReminder",
         "before",
         "exitSoon",
         "expired",
@@ -167,9 +174,12 @@ def publish(t, kind, source, payload, old=None, selected=None):
             continue
         owner = s.person_id or s.order.buyer_id
         recipients = {owner}
-        if kind not in ("before", "exitSoon", "transfer") and not source.startswith(
-            "transfer:"
-        ):
+        if kind not in (
+            "tripReminder",
+            "before",
+            "exitSoon",
+            "transfer",
+        ) and not source.startswith("transfer:"):
             recipients.add(s.order.buyer_id)
         for user in recipients:
             answer = bool(kind == "offer" and offer["new"] and owner == user)

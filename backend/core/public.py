@@ -4,7 +4,7 @@ from django.db.models import Case as Priority
 from django.db.models import Count, Prefetch, Q, When
 from django.utils.timezone import localdate, now
 
-from .booking import allowed, capacity, outcome
+from .booking import allowed, attendance, capacity, outcome
 from .common import Fault, digest, line, local, member, require
 from .models import (
     Carrier,
@@ -249,6 +249,7 @@ def card(o, u):
             continue
         p = line(s)
         p.update(
+            attendance=attendance(t, s),
             mine=s.person_id == u.pk,
             unclaimed=not s.person_id,
             active=s.active,

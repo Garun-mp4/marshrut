@@ -23,6 +23,7 @@ import {
   BadgeCheck,
   Star,
   Armchair,
+  Bell,
   MapPin,
   BriefcaseBusiness,
 } from "lucide-react";
@@ -1205,7 +1206,9 @@ function Card({ o, cachedAt }: { o: Data; cachedAt?: number }) {
   useEffect(() => {
     if (!/^#seat-\d+$/.test(hash) || cachedAt) return;
     const frame = requestAnimationFrame(() => {
-      const target = document.getElementById(hash.slice(1));
+      const target =
+        document.getElementById("reply-" + hash.slice(1)) ??
+        document.getElementById(hash.slice(1));
       target?.focus({ preventScroll: true });
       target?.scrollIntoView({ block: "center" });
     });
@@ -1241,7 +1244,31 @@ function Card({ o, cachedAt }: { o: Data; cachedAt?: number }) {
           Замена автобуса · проверить места <ChevronRight size={17} />
         </button>
       )}
-      <Ticket data={ticketData(o, cachedAt)}>
+      <Ticket
+        data={ticketData(o, cachedAt)}
+        response={
+          !cachedAt &&
+          o.status === "confirmed" &&
+          t.phase !== "done" && (
+            <>
+              {o.people.some((p: Data) => p.attendance === "later") && (
+                <div className="pass-reminder">
+                  <Bell size={18} aria-hidden="true" />
+                  <span>
+                    {o.people.length > 1
+                      ? "Места закреплены за вами."
+                      : "Место закреплено за вами."}{" "}
+                    За сутки до посадки напомним о поездке.
+                  </span>
+                </div>
+              )}
+              {o.people.filter(askAttendance).map((p: Data) => (
+                <Attendance key={p.id} o={o} p={p} />
+              ))}
+            </>
+          )
+        }
+      >
         <Times t={t} />
       </Ticket>
       <div className="ticket-actions stack">
@@ -1273,22 +1300,68 @@ function Card({ o, cachedAt }: { o: Data; cachedAt?: number }) {
     </div>
   );
 }
+function askAttendance(p: Data) {
+  return (
+    p.attendance === "ask" &&
+    p.active &&
+    !p.coming &&
+    !p.board &&
+    !p.returning &&
+    !p.offer
+  );
+}
+function useSeatAction(o: Data, p: Data) {
+  const start = o.trip.stops[o.a];
+  return useAction({
+    seat: p.seat,
+    ticket: !!p.ticket,
+    trip:
+      start.city +
+      " → " +
+      o.trip.stops[o.b].city +
+      " · " +
+      localDate(start, o.trip.delay) +
+      ", " +
+      time(start, o.trip.delay),
+  });
+}
+function Attendance({ o, p }: { o: Data; p: Data }) {
+  const a = useSeatAction(o, p);
+  return (
+    <section className="pass-response" tabIndex={-1} id={"reply-seat-" + p.id}>
+      {o.people.length > 1 && <small>Место № {p.seat}</small>}
+      <strong>Вы по-прежнему планируете поездку?</strong>
+      <p>Сообщите водителю, что поедете. Без ответа бронь сохранится.</p>
+      <div className="row">
+        <button
+          disabled={a.busy}
+          onClick={() =>
+            a.run("orders/" + o.id + "/attendance", { seatId: p.id })
+          }
+        >
+          Да, поеду
+        </button>
+        <button
+          className="plain"
+          disabled={a.busy}
+          onClick={() =>
+            a.run("orders/" + o.id + "/cancel", {
+              seatId: p.id,
+              reason: "Пассажир отменил поездку",
+            })
+          }
+        >
+          {p.ticket ? "Запросить возврат" : "Отменить бронь"}
+        </button>
+      </div>
+      {a.feedback}
+    </section>
+  );
+}
 function Participant({ o, p }: any) {
   const [invite, setInvite] = useState("");
   const [copied, copy] = useState("");
-  const start = o.trip.stops[o.a];
-  const a = useAction({
-      seat: p.seat,
-      ticket: !!p.ticket,
-      trip:
-        start.city +
-        " → " +
-        o.trip.stops[o.b].city +
-        " · " +
-        localDate(start, o.trip.delay) +
-        ", " +
-        time(start, o.trip.delay),
-    }),
+  const a = useSeatAction(o, p),
     [score, S] = useState(5),
     [ratings, R] = useState([0, 0, 0, 0, 0, 0]),
     [text, T] = useState("");
@@ -1312,11 +1385,9 @@ function Participant({ o, p }: any) {
         !p.offer &&
         p.active &&
         !p.board &&
+        !askAttendance(p) &&
         !p.returning && (
           <div className="row">
-            <button disabled={p.coming} onClick={() => run("attendance")}>
-              Поеду
-            </button>
             <button
               className="plain"
               onClick={() =>

@@ -152,9 +152,11 @@ function Stub({
 export function Ticket({
   data: d,
   children,
+  response,
 }: {
   data: TicketData;
   children: ReactNode;
+  response?: ReactNode;
 }) {
   return (
     <>
@@ -182,6 +184,7 @@ export function Ticket({
             </div>
           )}
         </div>
+        {response}
         {d.cachedAt && (
           <p className="pass-copy">Сохранённая копия · {stamp(d.cachedAt)}</p>
         )}

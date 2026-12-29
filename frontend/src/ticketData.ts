@@ -47,7 +47,7 @@ function ticketSeat(p: Data, confirmed: boolean, done: boolean) {
           : p.board
             ? "В салоне"
             : p.coming
-              ? "Поеду"
+              ? "Поездка подтверждена"
               : "";
   const bags =
     [

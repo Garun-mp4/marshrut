@@ -350,6 +350,43 @@ button.stub-qr {
   font-size: 13px;
   padding-bottom: 18px;
 }
+.pass-reminder,
+.pass-response {
+  margin: 0 var(--edge) 14px;
+  padding: 14px;
+  background: #eef5ff;
+  color: #193963;
+  border-radius: 14px;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.pass-reminder {
+  display: flex;
+  gap: 9px;
+}
+.pass-reminder svg {
+  flex: none;
+  margin-top: 2px;
+}
+.pass-response strong {
+  display: block;
+  font-size: 16px;
+}
+.pass-response p {
+  margin: 5px 0 12px;
+}
+.pass-response .row {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pass-response .row button {
+  flex: 1 1 auto;
+  min-height: 44px;
+  font-size: 15px;
+}
+.pass-response .plain {
+  color: #983621;
+}
 .ticket-actions .panel {
   padding-block: 14px;
 }
@@ -498,6 +535,8 @@ button.stub-qr {
     :is(
       .appbar,
       .ticket-actions,
+      .pass-response,
+      .pass-reminder,
       .ticket-tools,
       .offer-jump,
       .ticket-page > .alert,
