@@ -390,7 +390,8 @@ button.stub-qr {
 .ticket-actions .panel {
   padding-block: 14px;
 }
-.seat-actions button {
+.seat-actions button,
+.seat-actions button.plain {
   min-height: 44px;
 }
 .seat-actions .row {

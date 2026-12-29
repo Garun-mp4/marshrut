@@ -132,6 +132,31 @@ for (const engine of [chromium, webkit, firefox]) {
     await dialog.waitFor({ state: "hidden" });
     assert(await qr.evaluate((el) => document.activeElement === el));
     const extras = p.locator(".ticket-extras");
+    await p.setViewportSize({ width: 1280, height: 800 });
+    await extras.getByText("4,8", { exact: true }).waitFor();
+    const actions = p.locator(".seat-actions");
+    await actions.scrollIntoViewIfNeeded();
+    const layout = () =>
+      p
+        .locator(
+          ".boarding-pass, .seat-actions, .seat-actions button, .ticket-extras",
+        )
+        .evaluateAll((nodes) =>
+          nodes.map((el) => el.getBoundingClientRect().toJSON()),
+        );
+    for (const name of ["Отменить", "Меня не посадили"]) {
+      const button = actions.getByRole("button", { name, exact: true });
+      await p.mouse.move(1, 1);
+      const before = await layout();
+      await button.hover();
+      assert.equal(
+        await button.evaluate((el) => getComputedStyle(el).textDecorationLine),
+        "underline",
+      );
+      assert.deepEqual(await layout(), before, name);
+      await p.mouse.move(1, 1);
+      assert.deepEqual(await layout(), before, name);
+    }
     for (const width of [320, 390, 1280]) {
       await p.setViewportSize({ width, height: 760 });
       const driver = extras.getByRole("button", { name: /Водитель/ });
