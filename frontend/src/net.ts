@@ -55,6 +55,10 @@ export async function api(
     // Headers can arrive before a connection drops. A truncated success
     // leaves the write unconfirmed, just like a missing response.
     if (r.ok) throw new Error("Ответ сервера получен не полностью.");
+    if (r.status === 403)
+      return {
+        error: "Сервер отклонил запрос. Обновите страницу и попробуйте снова.",
+      };
     return { error: "Сервер недоступен. Повторите позже" };
   });
   signal?.throwIfAborted();
