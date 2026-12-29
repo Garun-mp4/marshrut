@@ -9,6 +9,8 @@ try {
     {},
     { hardwareConcurrency: 2 },
     { deviceMemory: 2 },
+    { connection: { downlink: 0.6 } },
+    { connection: { rtt: 500 } },
     { connection: { saveData: true } },
     { connection: { effectiveType: "3g" } },
   ]) {
@@ -24,33 +26,68 @@ try {
       },
       { hardwareConcurrency: 8, deviceMemory: 8, connection: {}, ...hints },
     );
+    const requests = [];
+    page.on("request", (r) => {
+      if (r.url().endsWith(".mp4")) requests.push(r.url().split("/").pop());
+    });
     await page.goto(url);
-    await page.locator(".phone").waitFor();
+    const hero = page.locator(".hero .ride-film");
+    await hero.waitFor();
     const animated = !Object.keys(hints).length;
     assert.equal(
       await page.locator(".landing").getAttribute("data-motion"),
       String(animated),
     );
+    const box = await hero.boundingBox();
+    const action = await page.locator(".hero-action .btn").boundingBox();
+    assert(box.y + box.height < action.y);
+    assert.equal(await page.locator(".ride-film").count(), 5);
     if (animated) {
-      await page.locator(".phone").evaluate((el) => {
-        el.style.animationPlayState = "paused";
-        el.style.animationDelay = "1s";
-      });
-      const phone = await page.locator(".phone").boundingBox();
-      const action = await page.locator(".hero-action .btn").boundingBox();
-      assert(phone.y + phone.height < action.y);
-      const ticket = page.locator("#ticket img");
-      assert.notEqual(
-        await ticket.evaluate((el) => getComputedStyle(el).transform),
-        "none",
+      // Some test engines do not ship an H.264 decoder.
+      const supported = await page.evaluate(
+        () => !!document.createElement("video").canPlayType("video/mp4"),
       );
-      await ticket.evaluate((el) => el.scrollIntoView({ block: "center" }));
-      await page.waitForFunction(
-        () =>
-          getComputedStyle(document.querySelector("#ticket img")).transform ===
-          "none",
-      );
+      if (supported && b.browserType() === chromium) {
+        for (const name of [
+          "reveal",
+          "seats",
+          "baggage",
+          "ticket",
+          "departure",
+        ]) {
+          const scene = page.locator('[data-film="' + name + '"]');
+          await scene.evaluate((el) => el.scrollIntoView({ block: "center" }));
+          await scene
+            .locator('video[data-ready="true"]')
+            .waitFor({ timeout: 5000 });
+          assert.equal(await page.locator("video").count(), 1);
+          assert.equal(requests.at(-1), name + "-small.mp4");
+          if (name === "reveal") {
+            assert.equal(requests.length, 1);
+            await scene
+              .getByRole("button", { name: /Приостановить/ })
+              .press("Enter");
+            assert(await scene.locator("video").evaluate((v) => v.paused));
+            await scene
+              .getByRole("button", { name: /Продолжить/ })
+              .press("Space");
+            await scene.locator("video").evaluate((v) => {
+              v.currentTime = v.duration - 0.15;
+            });
+            await scene.getByRole("button", { name: /Повторить/ }).click();
+            await scene
+              .getByRole("button", { name: /Приостановить/ })
+              .waitFor();
+          }
+        }
+        assert.equal(requests.length, 5);
+      }
       await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.locator("video").waitFor({ state: "detached" });
+    } else {
+      await page.waitForTimeout(380);
+      assert.deepEqual(requests, []);
+      assert.equal(await page.locator("video").count(), 0);
     }
     assert.equal(
       await page
@@ -150,7 +187,11 @@ try {
       const box = await part.boundingBox();
       assert(box.x >= 0 && box.x + box.width <= width + 1, text);
     }
-    assert.equal(await ride.locator("button").count(), 0);
+    assert.equal(
+      await ride.locator("button:not(.ride-film button)").count(),
+      0,
+    );
+    assert.equal(await ride.locator(".ride-film").count(), 2);
     await capture("conditions", false);
     const answers = [/Лист ожидания/, /уведомления/, /подтвердить возврат/];
     const items = p.locator("details");
@@ -219,17 +260,17 @@ try {
     viewport: { width: 320, height: 568 },
     serviceWorkers: "block",
   });
-  await failed.route("**/media/*", (r) => r.abort());
+  await failed.route("**/media/**", (r) => r.abort());
   await failed.goto(url);
   await failed.locator(".hero h1").waitFor();
-  await failed.locator(".product").waitFor({ state: "detached" });
+  await failed.locator(".hero .ride-film").waitFor({ state: "detached" });
   await failed.locator("#ticket").scrollIntoViewIfNeeded();
   await failed.locator("#ticket img").waitFor({ state: "detached" });
   await failed.locator(".hero-action a").click();
   await failed.getByLabel("Дата отправления").waitFor();
   await failed.close();
   const p = await b.newPage();
-  await p.route("**/media/*", async (r) => {
+  await p.route("**/media/**", async (r) => {
     await new Promise((resolve) => setTimeout(resolve, 3000));
     await r.abort().catch(() => {});
   });

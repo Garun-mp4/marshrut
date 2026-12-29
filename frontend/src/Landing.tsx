@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { Link, useLocation, useNavigationType } from "react-router-dom";
 import {
   ArrowLeftRight,
@@ -7,25 +7,8 @@ import {
   ChevronRight,
 } from "lucide-react";
 import { Brand, Navigation } from "./ui";
+import { LandingFilm, useLandingFilms } from "./LandingFilm";
 import "./landing.css";
-
-const steps = [
-  {
-    image: "stop",
-    title: "Время и место посадки",
-    text: "Выберите дату и откройте раздел «О рейсе». Там указаны местное время, адрес и способы оплаты.",
-  },
-  {
-    image: "seat",
-    title: "Места рядом",
-    text: "Едете с ребёнком? Укажите двух пассажиров. На схеме видно, есть ли два свободных места рядом.",
-  },
-  {
-    image: "bag",
-    title: "Цена с багажом",
-    text: "На схеме нажмите «Багаж». Добавьте чемодан к своему месту и проверьте общую сумму до подтверждения.",
-  },
-];
 
 const questions = [
   [
@@ -50,74 +33,10 @@ function SearchLink() {
   );
 }
 
-function Preview() {
-  const [bus, showBus] = useState(true);
-  const [cabin, showCabin] = useState(true);
-  if (!bus && !cabin) return null;
-  return (
-    <div className="product">
-      {bus && (
-        <img
-          src="/media/bus960.webp"
-          srcSet="/media/bus480.webp 480w, /media/bus960.webp 960w, /media/bus1760.webp 1760w"
-          sizes="(max-width: 900px) 82vw, 760px"
-          fetchPriority="high"
-          alt=""
-          onError={() => showBus(false)}
-        />
-      )}
-      {cabin && (
-        <div className="phone">
-          <img
-            src="/media/cabin.webp"
-            width="568"
-            height="960"
-            alt="Пример схемы салона. Выбраны соседние места 7 и 8."
-            onError={() => showCabin(false)}
-          />
-        </div>
-      )}
-    </div>
-  );
-}
-
-function TicketExample() {
-  const [available, show] = useState(true);
-  return available ? (
-    <figure>
-      <img
-        src="/media/ticket.webp"
-        width="724"
-        height="1120"
-        loading="lazy"
-        alt="Бронь подтверждена. У мест 7 и 8 разные коды пассажиров."
-        onError={() => show(false)}
-      />
-      <figcaption>
-        Учебный пример. Места 7 и 8, один чемодан. У каждого пассажира свой код.
-      </figcaption>
-    </figure>
-  ) : null;
-}
-
-// Sample once per visit so a changing connection cannot restart the entrance.
-function allowMotion() {
-  const { hardwareConcurrency, deviceMemory, connection } =
-    navigator as Navigator & {
-      deviceMemory?: number;
-      connection?: { saveData?: boolean; effectiveType?: string };
-    };
-  return !(
-    hardwareConcurrency <= 2 ||
-    (deviceMemory !== undefined && deviceMemory <= 2) ||
-    connection?.saveData ||
-    (connection?.effectiveType && connection.effectiveType !== "4g")
-  );
-}
-
 export default function Landing() {
-  const [motion] = useState(allowMotion);
   const { hash, key, state } = useLocation();
+  const main = useRef<HTMLElement>(null);
+  const films = useLandingFilms(main, !!state?.navigation);
   const navigation = useNavigationType();
   const previous = useRef("");
   useLayoutEffect(() => {
@@ -158,7 +77,7 @@ export default function Landing() {
   }, [hash, key, state, navigation]);
 
   return (
-    <div className="landing" data-motion={motion}>
+    <div className="landing" data-motion={films.motion}>
       <div className="demo-note">
         <strong>Учебная версия.</strong> Рейсы вымышлены, билеты не продаются.
       </div>
@@ -187,15 +106,19 @@ export default function Landing() {
           </Link>
         </div>
       </nav>
-      <main>
+      <main ref={main}>
         <section className="hero">
           <div className="route-label">
             Астрахань <ArrowLeftRight size={20} aria-label="в обе стороны" />{" "}
             Кизляр
           </div>
-          <h1>Выберите места в маршрутке</h1>
-          <p>Сравните рейсы, найдите места рядом и узнайте цену с багажом.</p>
-          <Preview />
+          <h1>Бронируйте места у водителей онлайн</h1>
+          <p>Выберите междугородний рейс и место в салоне. Без звонков.</p>
+          <LandingFilm
+            name="reveal"
+            playback={films}
+            alt="Микроавтобус на 16 мест. В салоне выделены соседние места 7 и 8."
+          />
           <div className="hero-action">
             <b>Оплата при посадке</b>
             <SearchLink />
@@ -206,40 +129,59 @@ export default function Landing() {
           <Link to="#ticket">Билет</Link>
           <Link to="#crew">Для работы</Link>
         </nav>
-        <section className="mist" id="ride" tabIndex={-1}>
-          <div className="band">
-            <h2>Как забронировать места</h2>
-            <div className="ride-steps">
-              {steps.map(({ image, title, text }) => (
-                <article key={image}>
-                  <img
-                    src={`/media/${image}320.webp`}
-                    alt=""
-                    loading="lazy"
-                    onError={(e) => {
-                      e.currentTarget.hidden = true;
-                    }}
-                  />
-                  <h3>{title}</h3>
-                  <p>{text}</p>
-                </article>
-              ))}
-            </div>
-            <div className="booking-time">
-              <h3>Как подтвердить бронь</h3>
+        <section className="band" id="ride" tabIndex={-1}>
+          <h2>Как забронировать места</h2>
+          <article className="ride-story">
+            <div>
+              <h3>Время и место посадки</h3>
               <p>
-                Выбор на схеме ещё не закрепляет места. Нажмите «Продолжить» и
-                войдите по коду с экрана. Когда появится таймер, места будут
-                закреплены за вами на время оформления — до 5 минут.
+                Выберите дату и откройте раздел «О рейсе». Там указаны местное
+                время, адрес и способы оплаты.
               </p>
+              <h3>Места рядом</h3>
               <p>
-                Укажите вымышленные данные, проверьте сумму и подтвердите заказ.
-                Дождитесь статуса <strong>«Бронь подтверждена»</strong>.
+                Едете вдвоём? Укажите двух пассажиров и выберите на схеме два
+                свободных места рядом.
               </p>
             </div>
+            <LandingFilm
+              name="seats"
+              playback={films}
+              alt="Выбраны два соседних места, № 7 и № 8. За двоих 2 900 ₽."
+            />
+          </article>
+          <article className="ride-story">
+            <div>
+              <h3>Цена с багажом</h3>
+              <p>
+                Нажмите «Багаж» на схеме и добавьте чемодан к своему месту.
+                Итоговая сумма обновится сразу.
+              </p>
+              <p className="example">
+                Например, два места за 2 900 ₽ и чемодан за 150 ₽. К оплате при
+                посадке — 3 050 ₽.
+              </p>
+            </div>
+            <LandingFilm
+              name="baggage"
+              playback={films}
+              alt="К месту № 7 добавлен один чемодан."
+            />
+          </article>
+          <div className="booking-time">
+            <h3>Как подтвердить бронь</h3>
+            <p>
+              Выбор на схеме ещё не закрепляет места. Нажмите «Продолжить» и
+              войдите по коду с экрана. Когда появится таймер, места будут
+              закреплены за вами на время оформления — до 5 минут.
+            </p>
+            <p>
+              Укажите вымышленные данные, проверьте сумму и подтвердите заказ.
+              Дождитесь статуса <strong>«Бронь подтверждена»</strong>.
+            </p>
           </div>
         </section>
-        <section className="band" id="ticket" tabIndex={-1}>
+        <section className="band ride-story" id="ticket" tabIndex={-1}>
           <div>
             <h2>Где найти билет</h2>
             <p>
@@ -259,7 +201,17 @@ export default function Landing() {
               Открыть мои поездки <ChevronRight size={18} aria-hidden />
             </Link>
           </div>
-          <TicketExample />
+          <figure>
+            <LandingFilm
+              name="ticket"
+              playback={films}
+              alt="Бронь подтверждена. У мест 7 и 8 разные коды пассажиров."
+            />
+            <figcaption>
+              Учебный пример. Места 7 и 8, один чемодан. У каждого пассажира
+              свой код.
+            </figcaption>
+          </figure>
         </section>
         <section className="questions band">
           <h2>Вопросы о поездке</h2>
@@ -273,12 +225,7 @@ export default function Landing() {
             </details>
           ))}
         </section>
-        <section
-          className="mist"
-          id="crew"
-          tabIndex={-1}
-          aria-label="Для работы"
-        >
+        <section id="crew" tabIndex={-1} aria-label="Для работы">
           <div className="band">
             <div>
               <h2>Водителю</h2>
@@ -304,6 +251,11 @@ export default function Landing() {
         </section>
         <section className="closing band">
           <h2>На какую дату ищете рейс?</h2>
+          <LandingFilm
+            name="departure"
+            playback={films}
+            alt="Маршрутка отправляется в рейс."
+          />
           <SearchLink />
         </section>
       </main>
@@ -315,6 +267,15 @@ export default function Landing() {
             платежей нет.
           </small>
         </div>
+        <small className="credits band">
+          3D-модель{" "}
+          <a href="https://sketchfab.com/3d-models/mercedes-benz-sprinter-152f62800be34652af0545487129ca2e">
+            Mercedes-Benz Sprinter
+          </a>{" "}
+          · Savelliy 07 ·{" "}
+          <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.
+          Кузов и салон изменены для MARSHRUT.
+        </small>
       </footer>
     </div>
   );

@@ -1,4 +1,5 @@
 .landing {
+  background: #fff;
   container-type: inline-size;
   --section: clamp(2.4rem, 6vw, 4.8rem);
   font-size: 1rem;
@@ -28,7 +29,7 @@
   background-color: #0055ad;
 }
 .demo-note {
-  background: #eaf4ff;
+  border-bottom: 1px solid #e8ebee;
   color: #114878;
   font-size: 0.83rem;
   padding: 8px 5%;
@@ -110,68 +111,73 @@
   font-size: clamp(1rem, 2vw, 1.24rem);
 }
 .landing h1 {
-  font-size: clamp(1.85rem, 8.7vw, 3.25rem);
-  line-height: 1.04;
+  font-size: clamp(1.65rem, 8.6vw, 2.45rem);
+  line-height: 1.1;
   letter-spacing: -0.04em;
   font-weight: 650;
   margin: 0.4em auto 0.48em;
 }
 .hero p {
-  max-width: 35em;
+  max-width: min(100%, 17em);
   margin: auto;
   font-size: clamp(1rem, 1.8vw, 1.24rem);
   line-height: 1.38;
   text-wrap: balance;
 }
-.product {
+
+.ride-film {
   position: relative;
-  margin: clamp(24px, 3.4vh, 36px) auto;
-  width: min(100%, 900px, 100vh);
-  aspect-ratio: 1.52;
-}
-.product > img {
-  width: 94%;
-  position: absolute;
-  left: 0;
-  top: 50%;
-  transform: translateY(-50%);
-}
-.product > img:only-child {
+  margin-inline: auto;
   width: 100%;
+  background: white;
 }
-.phone {
-  width: 39%;
-  position: absolute;
-  right: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  padding: 4.8% 1.15% 1.6%;
-  border-radius: 16% / 8%;
-  background: #fff;
-  border: clamp(4px, 0.65vw, 7px) solid #171719;
-  box-shadow:
-    0 0 0 2px #91919a,
-    0 10px 22px #0b25451a;
+.hero .ride-film,
+.closing .ride-film {
+  width: min(100%, 880px, 92svh);
+  margin-block: 10px 14px;
 }
-.phone:only-child {
-  right: 50%;
-  transform: translate(50%, -50%);
+.closing .ride-film {
+  max-width: 720px;
 }
-.phone::before {
-  content: "";
-  position: absolute;
-  top: 2%;
-  left: 36%;
-  background: #141416;
-  width: 28%;
-  height: 3.5%;
-  border-radius: var(--pill);
-}
-.phone img {
+.ride-film img,
+.ride-film video {
+  display: block;
   width: 100%;
   height: auto;
-  display: block;
-  border-radius: 12% / 7%;
+}
+.ride-film video {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.28s ease;
+}
+.ride-film video[data-ready="true"] {
+  opacity: 1;
+}
+/* Soften the edges when the camera travels through a close-up. */
+.ride-film::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  pointer-events: none;
+  background:
+    linear-gradient(to right, white, transparent 6%, transparent 94%, white),
+    linear-gradient(to bottom, white, transparent 6%, transparent 94%, white);
+}
+.ride-film button {
+  position: absolute;
+  z-index: 1;
+  right: 0;
+  bottom: 0;
+  padding: 0;
+  width: 44px;
+  color: var(--ink);
+  background: rgb(241 242 245 / 92%);
+}
+.ride-film button:hover {
+  background: #e2e4e9;
 }
 .hero-action,
 .anchors {
@@ -196,9 +202,9 @@
 .anchors a {
   color: var(--ink);
 }
-.landing .mist,
 .landing footer {
-  background: var(--mist);
+  background: var(--paper);
+  border-top: 1px solid var(--line);
 }
 .landing main > section:not(.hero) {
   padding-block: var(--section);
@@ -213,58 +219,68 @@
 .landing section:not(.hero) p {
   text-wrap: pretty;
 }
-.ride-steps,
+
+#ride,
 #ticket,
+#crew .band,
+.closing {
+  border-top: 1px solid #e7e8eb;
+}
+#ride > h2 {
+  text-align: center;
+}
+.ride-story,
 #crew .band {
   display: grid;
+  align-items: center;
   gap: 24px;
 }
-.ride-steps {
-  margin: 1.25rem 0;
-  gap: 12px;
+#ride .ride-story {
+  margin-block: clamp(38px, 5vw, 72px);
 }
-.ride-steps article {
-  background: white;
-  border-radius: 22px;
-  padding: 18px;
+.ride-story h3,
+.booking-time h3 {
+  font-size: clamp(1.38rem, 2.4vw, 2rem);
 }
-.ride-steps img:not([hidden]) {
-  float: right;
-  width: 20%;
-  height: 76px;
-  object-fit: contain;
-  margin: 0 0 6px 12px;
+.ride-story h3:not(:first-child) {
+  margin-top: 1.2em;
 }
-.ride-steps p,
-.booking-time p,
+.ride-story p,
+.booking-time p {
+  margin-block: 0.8rem 0;
+}
+.ride-story .example {
+  color: var(--gray);
+}
 #crew p {
   margin-top: 0.6rem;
   font-size: 0.94rem;
 }
+#crew .band {
+  align-items: stretch;
+  padding-top: var(--section);
+}
+.landing main > #crew {
+  padding-top: 0;
+}
 .booking-time {
-  max-width: 46rem;
+  max-width: 43rem;
   border-left: 3px solid var(--blue);
-  padding-left: 18px;
+  padding-left: 22px;
+  margin-inline: auto;
 }
-#ticket {
-  align-items: center;
-}
-#ticket p {
-  margin-block: 1rem;
-}
-#ticket figure {
-  width: min(100%, 376px);
-  margin: 0 auto;
+.ride-story figure {
+  margin: 0;
   text-align: center;
 }
-#ticket img {
-  display: block;
-  width: 100%;
-  height: auto;
-  border-radius: 6% / 4%;
-  box-shadow:
-    0 8px 32px #152e5217,
-    0 0 0 1px #152e520f;
+.ride-story figure:not(:has(.ride-film)) {
+  display: none;
+}
+.ride-story .btn {
+  margin-top: 1.3rem;
+}
+#ticket h2 {
+  font-size: clamp(1.7rem, 3.2vw, 2.4rem);
 }
 #ticket figcaption {
   margin-top: 16px;
@@ -310,8 +326,51 @@
   font-weight: 500;
   gap: 4px;
 }
-.closing h2 {
-  margin-bottom: 24px;
+.closing .btn {
+  margin-top: 16px;
+}
+.landing .credits {
+  font-size: 0.76rem;
+  text-align: center;
+  padding-bottom: 14px;
+}
+.landing .credits a {
+  text-decoration: underline;
+}
+@media (max-width: 759px) {
+  .ride-story {
+    max-width: 32rem;
+    margin-inline: auto;
+  }
+  .ride-story .ride-film {
+    max-width: 420px;
+  }
+  .hero .ride-film,
+  .closing .ride-film {
+    width: min(100%, 530px);
+  }
+}
+@media (min-width: 760px) {
+  .ride-story {
+    grid-template-columns: 39% 61%;
+    gap: 0;
+  }
+  .ride-story > div:first-child {
+    padding-right: clamp(4px, 1vw, 18px);
+  }
+  .ride-story:nth-of-type(2) {
+    grid-template-columns: 61% 39%;
+  }
+  .ride-story:nth-of-type(2) > .ride-film {
+    grid-area: 1/1;
+  }
+  .ride-story:nth-of-type(2) > div:first-child {
+    grid-column: 2;
+    padding: 0 0 0 1vw;
+  }
+  .ride-story:not(:has(.ride-film)) {
+    display: block;
+  }
 }
 .landing footer .row {
   flex-wrap: wrap;
@@ -324,24 +383,15 @@
 }
 @media (min-width: 620px) {
   .landing h1 {
-    font-size: clamp(2.2rem, 5.9vw, 3.25rem);
+    font-size: clamp(2.2rem, 4.55vw, 3.1rem);
   }
-  .product {
-    aspect-ratio: 2.18;
-  }
-  .product > img {
-    width: 90%;
-  }
-  .phone {
-    width: 25%;
-    padding: 3% 0.6% 0.9%;
-    right: 2%;
+  .hero p {
+    max-width: 35em;
   }
   .anchors {
     font-size: 1rem;
   }
-  #crew .band,
-  #ticket {
+  #crew .band {
     grid-template-columns: 1fr 1fr;
     gap: 6%;
   }
@@ -376,9 +426,6 @@
   .route-label svg {
     transform: rotate(90deg);
   }
-  .ride-steps img {
-    display: none;
-  }
   .landing h1,
   .landing h2 {
     font-size: 1.24rem;
@@ -396,28 +443,6 @@
     column-gap: clamp(18px, 3.4vw, 48px);
     font-size: 0.83rem;
   }
-  .ride-steps {
-    grid-template-columns: repeat(3, 1fr);
-    gap: 18px;
-    margin-block: 36px;
-  }
-  .ride-steps article {
-    padding: clamp(20px, 2vw, 30px);
-  }
-  .ride-steps img:not([hidden]) {
-    float: none;
-    display: block;
-    height: 128px;
-    width: 100%;
-    margin: 0 auto 24px;
-  }
-  .booking-time {
-    margin: auto;
-  }
-  #ticket > div {
-    max-width: 26rem;
-    justify-self: center;
-  }
   .landing footer .row {
     justify-content: space-between;
   }
@@ -430,31 +455,6 @@
     transform: translateY(0.48em);
   }
 }
-@keyframes mr-arrive {
-  from {
-    transform: translate(7%, -50%) scale(0.91);
-  }
-}
-@keyframes mr-phone {
-  from {
-    transform: translate(-4%, -40%) rotate(6deg) scale(0.82);
-  }
-}
-@keyframes mr-drive {
-  to {
-    translate: -13% 0;
-  }
-}
-@keyframes mr-step {
-  from {
-    transform: translateY(36px);
-  }
-}
-@keyframes mr-ticket {
-  from {
-    transform: translateY(8%) rotate(-4deg) scale(0.86);
-  }
-}
 @media (prefers-reduced-motion: no-preference) and (update: fast) {
   .landing[data-motion="true"] {
     --settle: cubic-bezier(0.2, 0.75, 0.22, 1);
@@ -465,12 +465,6 @@
   [data-motion="true"] .hero p {
     animation: mr-lift 540ms 70ms var(--settle) backwards;
   }
-  [data-motion="true"] .product > img {
-    animation: mr-arrive 820ms var(--settle);
-  }
-  [data-motion="true"] .phone:not(:only-child) {
-    animation: mr-phone 740ms 90ms var(--settle) backwards;
-  }
   [data-motion="true"] .questions [open] p {
     animation: mr-lift 260ms var(--settle);
   }
@@ -480,38 +474,6 @@
   @media (hover: hover) {
     [data-motion="true"] :is(.btn, #crew a):hover svg {
       transform: translateX(4px);
-    }
-  }
-
-  /* The browser owns scroll progress. No scroll handlers or polling. */
-  @supports (animation-timeline: view()) and
-    (animation-range: entry 0% cover 40%) {
-    [data-motion="true"] .product > img:not(:only-child) {
-      animation:
-        mr-arrive 820ms var(--settle),
-        mr-drive linear both;
-      animation-timeline: auto, view(18% 0%);
-      animation-range:
-        normal,
-        exit 0% exit 100%;
-    }
-    [data-motion="true"] .ride-steps article {
-      animation: mr-step ease-out backwards;
-      animation-timeline: view();
-      animation-range: entry 0% cover 32%;
-    }
-    @media (min-width: 821px) {
-      [data-motion="true"] .ride-steps article:nth-child(2) {
-        animation-range: cover 4% cover 36%;
-      }
-      [data-motion="true"] .ride-steps article:nth-child(3) {
-        animation-range: cover 8% cover 40%;
-      }
-    }
-    [data-motion="true"] #ticket img {
-      animation: mr-ticket ease-out backwards;
-      animation-timeline: view();
-      animation-range: entry 0% entry 62%;
     }
   }
 }
