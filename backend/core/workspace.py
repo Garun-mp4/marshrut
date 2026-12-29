@@ -11,7 +11,7 @@ from django.db import transaction
 from django.utils.timezone import now
 from PIL import Image
 
-from .common import check, logged, require
+from .common import check, logged, read, require
 from .models import Account, DriverPhoto, Event, Job, Member, Review
 
 
@@ -74,7 +74,9 @@ def card(m):
         "name": p.get("name") or m.user.name,
         "years": p.get("years"),
         "about": p.get("about", ""),
-        "phone": m.user.phone if p.get("showPhone") else "",
+        "phone": (read(m.user.contact).get("phone", m.user.phone or ""))
+        if p.get("showPhone")
+        else "",
         "telegram": p.get("telegram", "") if p.get("showTelegram") else "",
         "avatar": photos([p.get("avatar")]).get(p.get("avatar")),
         "reviews": reviews,
@@ -115,7 +117,7 @@ def security(r, u, d):
             if not (
                 check_password(d["old"], u.pin_hash)
                 if u.pin_hash
-                else not u.admin and d["old"] == "2718"
+                else check_password(d["old"], u.password)
             ):
                 return {"error": "Неверный текущий PIN"}
             u.pin_hash = make_password(d["pin"])

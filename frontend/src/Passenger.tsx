@@ -563,7 +563,10 @@ export function Booking({ items, offer }: { items: Data[]; offer?: Data }) {
   const title = useRef<HTMLHeadingElement>(null);
   const reviewRevision = useRef<number>(0);
   const [pending, setPending] = useState<{ price: number; total: number }>();
-  const [chosen, set] = useState<Data[]>(offer?.items || []),
+  const explicitHold = useRef(false);
+  const [chosen, set] = useState<Data[]>(
+      offer?.items || state?.resume?.items || [],
+    ),
     [list, L] = useState(false),
     [bagsOpen, showBags] = useState(false),
     [hold, H] = useState<Data | undefined>(offer),
@@ -667,7 +670,16 @@ export function Booking({ items, offer }: { items: Data[]; offer?: Data }) {
     nav({ pathname, search }, { state: { booking } });
   }
   function back() {
-    if (history.state?.idx) nav(-1);
+    if (stage === "checkout" && state?.resume)
+      nav({ pathname, search }, { replace: true, state: { booking: "seats" } });
+    else if (
+      stage === "checkout" &&
+      state?.authMode &&
+      u.id &&
+      history.state?.idx >= 2
+    )
+      nav(-2);
+    else if (history.state?.idx) nav(-1);
     else nav("/app");
   }
   useLayoutEffect(() => {
@@ -701,6 +713,7 @@ export function Booking({ items, offer }: { items: Data[]; offer?: Data }) {
     if (!u.id || !pending || a.busy || hold) return;
     setPending(undefined);
     if (
+      explicitHold.current &&
       !invalid &&
       !t.error &&
       pending.price === t.price &&
@@ -936,6 +949,7 @@ export function Booking({ items, offer }: { items: Data[]; offer?: Data }) {
                   !!t.error
                 }
                 onClick={() => {
+                  explicitHold.current = !!u.id;
                   setPending({ price: t.price, total });
                   go("checkout");
                 }}
@@ -1002,13 +1016,28 @@ export function Booking({ items, offer }: { items: Data[]; offer?: Data }) {
               {a.busy ? null : invalid || t.error ? (
                 <button onClick={back}>Вернуться к выбору мест</button>
               ) : !u.id ? (
-                <Login checkout />
+                <Login
+                  checkout
+                  context={{
+                    path: pathname,
+                    pair: t.a + "-" + t.b,
+                    count,
+                    items: chosen,
+                    total,
+                    linked: params.get("linked"),
+                  }}
+                  onLogin={() => {
+                    explicitHold.current = true;
+                  }}
+                />
               ) : (
                 !pending && (
                   <>
                     {!a.error && (
                       <p>
-                        Проверьте выбранные места и стоимость перед оформлением.
+                        {state?.resume?.total && state.resume.total !== total
+                          ? "Цена изменилась. Подтвердите новую стоимость перед оформлением."
+                          : "Проверьте выбранные места и стоимость перед оформлением."}
                       </p>
                     )}
                     <button onClick={reserve}>Удержать места на 5 минут</button>
@@ -1468,7 +1497,7 @@ function Participant({ o, p }: any) {
         <Sheet title="Приглашение попутчика" close={() => setInvite("")}>
           <p>
             Передайте ссылку попутчику. Она действует сутки и привязана к
-            указанному телефону.
+            указанной почте.
           </p>
           <label>
             Ссылка на поездку

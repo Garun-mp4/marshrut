@@ -1,6 +1,7 @@
 import time
 
 from core.jobs import tick, work
+from core.models import AuthLimit, MailAction, now
 from django.core.management.base import BaseCommand
 from django.db import OperationalError, close_old_connections, connections
 
@@ -12,6 +13,8 @@ class Command(BaseCommand):
             close_old_connections()
             try:
                 if not last or time.monotonic() - last > 30:
+                    AuthLimit.objects.filter(until__lte=now()).delete()
+                    MailAction.objects.filter(expires__lte=now()).delete()
                     tick()
                     last = time.monotonic()
                 for _ in range(200):

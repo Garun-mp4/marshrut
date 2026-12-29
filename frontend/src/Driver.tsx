@@ -507,7 +507,11 @@ function Contact({ seat }: { seat: number }) {
       {contact && (
         <p className="r-overview">
           {contact.name} ·{" "}
-          <a href={"tel:+" + contact.phone}>+{contact.phone}</a>
+          {contact.phone ? (
+            <a href={"tel:+" + contact.phone}>+{contact.phone}</a>
+          ) : (
+            "Телефон не указан"
+          )}
         </p>
       )}
       {a.feedback}

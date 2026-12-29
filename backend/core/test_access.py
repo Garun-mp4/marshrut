@@ -1,0 +1,242 @@
+import json
+from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
+from pathlib import Path
+from threading import Barrier
+
+import pytest
+from django.contrib.auth.hashers import check_password, make_password
+from django.core import mail
+from django.core.management import CommandError, call_command
+from django.db import IntegrityError, connections, transaction
+from django.test import Client
+
+from .auth import context
+from .models import Account, AuthLimit, Event, MailAction, now
+from .passwords import allowed
+from .test_acceptance import env as setup
+
+env = setup
+pytestmark = pytest.mark.django_db(transaction=True)
+EMAIL = "mail@example.test"
+PASS = "Тропа8-$Снег"
+REG = dict(email=EMAIL, name="Елена", password=PASS, repeat=PASS)
+
+
+def post(client, op, **data):
+    return client.post("/api/v1/auth/" + op, data, content_type="application/json")
+
+
+def link():
+    purpose, token = mail.outbox[-1].body.split("#")[1].split()[0].split("/")
+    return dict(purpose=purpose, token=token)
+
+
+def register(c):
+    assert post(c, "register", **REG).status_code == 200
+    return post(c, "confirm", **link(), password=PASS).json()["id"]
+
+
+def race(func):
+    gate = Barrier(2)
+
+    def run(_):
+        try:
+            gate.wait(5)
+            return func(Client()).status_code
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(2) as pool:
+        return sorted(pool.map(run, range(2)))
+
+
+def test_password_vectors():
+    for value, expected in json.loads(
+        Path(__file__).with_name("password_cases.json").read_text(encoding="utf8")
+    ):
+        assert allowed(value) == expected
+
+
+def test_register_race_and_activation():
+    data = REG | dict(
+        email=" Mail@Example.test ", admin=True, role="driver", phone="70000000003"
+    )
+    assert race(lambda c: post(c, "register", **data)) == [200, 429]
+    assert not Account.objects.exists()
+    entry = link()
+    assert post(Client(), "confirm", **entry, password="другой").status_code == 409
+    assert not Account.objects.exists()
+    assert (
+        post(
+            Client(),
+            "confirm",
+            purpose="reset",
+            token=entry["token"],
+            password=PASS,
+            repeat=PASS,
+        ).status_code
+        == 409
+    )
+    assert entry["token"] not in str(list(MailAction.objects.values()))
+    assert race(lambda c: post(c, "confirm", **entry, password=PASS)) == [200, 409]
+    user = Account.objects.get()
+    assert (
+        user.email == EMAIL
+        and not user.admin
+        and not user.phone
+        and not user.member_set.exists()
+    )
+    assert user.password.startswith("argon2$argon2id$") and not Event.objects.exists()
+    with pytest.raises(IntegrityError), transaction.atomic():
+        Account.objects.create(email=EMAIL.upper())
+    Account.objects.create(email="second@example.test")
+    AuthLimit.objects.all().delete()
+    assert post(Client(), "register", **REG).json() == {"retryAfter": 60}
+    assert not MailAction.objects.exists()
+
+
+def test_recovery_and_epoch():
+    a, b = Client(), Client()
+    uid = register(a)
+    assert post(b, "login", email=EMAIL.upper(), password=PASS).json() == {"id": uid}
+    sid = a.session.session_key
+    assert post(a, "sessions").status_code == 200
+    assert a.session.session_key != sid and a.get("/api/v1/me").json()["id"] == uid
+    assert b.get("/api/v1/me").json() == {}
+    unknown = post(b, "forgot", email="missing@example.test")
+    known = post(b, "forgot", email=EMAIL)
+    assert (
+        known.status_code == unknown.status_code == 200
+        and known.json() == unknown.json()
+    )
+    old = link()
+    AuthLimit.objects.all().delete()
+    post(b, "forgot", email=EMAIL)
+    request = link()
+    assert post(b, "confirm", **old).json()["code"] == "EXPIRED"
+    assert post(b, "confirm", **request, password=PASS, repeat="").status_code == 409
+    new = "Молния32$_Блок"
+    assert race(lambda c: post(c, "confirm", **request, password=new, repeat=new)) == [
+        200,
+        409,
+    ]
+    assert a.get("/api/v1/me").json() == {}
+    assert post(b, "login", email=EMAIL, password=PASS).status_code == 401
+    assert post(b, "login", email=EMAIL, password=new).status_code == 200
+
+
+def test_email_change_and_revocation():
+    a, b = Client(), Client()
+    uid = register(a)
+    post(b, "login", email=EMAIL, password=PASS)
+    other = "other@example.test"
+    assert post(a, "email", email=other, current=PASS).status_code == 200
+    assert Account.objects.get().email == EMAIL
+    request = link()
+    assert post(a, "confirm", **request, password=PASS).json()["id"] == uid
+    assert mail.outbox[-1].to == [EMAIL]
+    assert Account.objects.get().email == other
+    assert b.get("/api/v1/me").json() == {}
+    assert (
+        post(a, "password", current="wrong", password=PASS, repeat=PASS).status_code
+        == 409
+    )
+    assert post(a, "logout").status_code == 200
+    assert not a.get("/api/v1/me").json()
+
+
+def test_delivery_and_expiry(monkeypatch):
+    import core.auth as auth
+
+    c = Client()
+    with monkeypatch.context() as m:
+        m.setattr(auth, "send_mail", lambda *args: 0)
+        assert post(c, "register", **REG).status_code == 503
+    assert not MailAction.objects.exists()
+    AuthLimit.objects.all().delete()
+    post(c, "register", **REG)
+    old = link()
+    AuthLimit.objects.all().delete()
+    post(c, "resend", email=EMAIL)
+    new = link()
+    assert old != new
+    assert post(c, "confirm", **old, password=PASS).json()["code"] == "EXPIRED"
+    MailAction.objects.update(expires=now() - timedelta(seconds=1))
+    assert post(c, "confirm", **new, password=PASS).json()["code"] == "EXPIRED"
+
+
+def test_admin_enrolment(monkeypatch):
+    monkeypatch.setenv("MR_ADMIN_EMAIL", EMAIL)
+    call_command("access", init_admin=True)
+    first = link()
+    call_command("access", init_admin=True)
+    assert len(mail.outbox) == 1
+    assert (
+        post(Client(), "confirm", **first, password=PASS, repeat=PASS).status_code
+        == 200
+    )
+    call_command("access", init_admin=True)
+    user = Account.objects.get(admin=True)
+    assert check_password(PASS, user.password)
+    assert user.email == EMAIL
+    with pytest.raises(IntegrityError), transaction.atomic():
+        Account.objects.create(admin=True)
+    legacy = Account.objects.create(phone="71111111111")
+    monkeypatch.setattr("builtins.input", lambda _: "")
+    with pytest.raises(CommandError):
+        call_command("access", legacy=legacy.pk)
+    answers = iter(["MR-0019", str(legacy.pk), "legacy@example.test"])
+    monkeypatch.setattr("builtins.input", lambda _: next(answers))
+    call_command("access", legacy=legacy.pk)
+    assert (
+        post(Client(), "confirm", **link(), password=PASS, repeat=PASS).status_code
+        == 200
+    )
+    legacy.refresh_from_db()
+    assert legacy.email == "legacy@example.test" and legacy.phone == "71111111111"
+
+
+def test_context_and_old_password():
+    assert context({"path": "//external.example"}) == {}
+    for path in [
+        "/app/admin",
+        "/app/orders/../admin",
+        "/app/trip/1?x",
+        "/app/profile#x",
+    ]:
+        assert context({"path": path}) == {}
+    assert context(
+        {
+            "path": "/app/trip/9",
+            "pair": "0-1",
+            "items": [{"seat": 9, "name": "private"}],
+            "admin": True,
+        }
+    ) == {"path": "/app/trip/9", "pair": "0-1", "items": [{"seat": 9}]}
+    user = Account.objects.create(
+        email=EMAIL, verified_at=now(), password=make_password("short")
+    )
+    assert (
+        post(Client(), "login", email=EMAIL, password="short").json()["id"] == user.pk
+    )
+
+
+def test_verified_invitation_and_replay(env):
+    from .test_acceptance import act
+
+    trip, driver, _, owner, _, guest = env
+    args = dict(email=guest.email.upper(), carrier=trip.carrier_id, role="driver")
+    invite = act(owner, trip, "invite", key="retry", **args)
+    assert act(owner, trip, "invite", key="retry", **args) == invite
+    assert invite["token"] not in str(list(Event.objects.values()))
+    guest.email = "different@example.test"
+    guest.save()
+    driver.email = args["email"].lower()
+    driver.save()
+    from .auth import invitations
+
+    assert not invitations(driver).exists()
+    assert invitations(guest).get().pk == invite["token"]
+    guest.verified_at = None
+    assert not invitations(guest).exists()

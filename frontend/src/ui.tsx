@@ -1,3 +1,5 @@
+import { Login } from "./Access";
+export { Login } from "./Access";
 import { Entry } from "./Entry";
 import { ModeBar, modeFor, modesFor } from "./Modes";
 import { useDecision } from "./Decision";
@@ -18,7 +20,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { ArrowRight, LockKeyhole, Bell, CircleUserRound } from "lucide-react";
-import { api, db, device, purgeCopies, requestId, type Data } from "./net";
+import { api, db, purgeCopies, requestId, type Data } from "./net";
 
 // Preserve existing imports while screens migrate to the design library.
 export { Feedback, Field, Tick, Wait } from "./design/forms";
@@ -72,7 +74,13 @@ export function useAction(context?: ActionContext) {
     setRetry(undefined);
     setError("");
     setNotice("");
-    const body = path + JSON.stringify(data);
+    const body =
+      path +
+      JSON.stringify(data, (key, value) =>
+        ["pin", "old", "password", "current", "repeat", "token"].includes(key)
+          ? undefined
+          : value,
+      );
     if (last.current.body !== body) last.current = { body, key: requestId() };
     try {
       const problem = await context?.beforeWrite?.();
@@ -82,11 +90,7 @@ export function useAction(context?: ActionContext) {
       }
       const x = await api(path, data, last.current.key);
       last.current.body = "";
-      // Only the new session is needed to continue login. In particular, a
-      // slow badge or a seat poll must not consume the passenger's hold.
-      if (path === "auth/verify")
-        await client.invalidateQueries({ queryKey: ["me"] });
-      else if (path === "holds" || path === "orders")
+      if (path === "holds" || path === "orders")
         void client.invalidateQueries({
           predicate: (q) =>
             /^(trips|orders|notices|waitlist|me)([/?]|$)/.test(
@@ -94,7 +98,7 @@ export function useAction(context?: ActionContext) {
             ),
           refetchType: path === "holds" ? "none" : "active",
         });
-      else if (path !== "auth/challenges") await client.invalidateQueries();
+      else await client.invalidateQueries();
       done?.(x);
       setNotice(msg);
     } catch (e: any) {
@@ -236,203 +240,6 @@ export function TripName({ t }: any) {
   );
 }
 
-export const demoPeople = [
-  "Пассажир",
-  "Водитель проходящего",
-  "Водитель",
-  "Диспетчер",
-  "Владелец",
-  "Администратор",
-  "Водитель 2Б",
-  "Водитель 2А",
-  "Диспетчер 2",
-  "Владелец 2",
-];
-export function Login({ checkout = false }: { checkout?: boolean }) {
-  const [phone, setPhone] = useState(
-      checkout ? "+7 (000) 000-00-00" : "+70000000000",
-    ),
-    [code, setCode] = useState(""),
-    [pin, setPin] = useState(""),
-    [ch, setCh] = useState<Data>();
-  const a = useAction();
-  const [showPin, setShowPin] = useState(!checkout);
-  const knownStaff = demoPeople.some(
-    (_, i) => i > 0 && phone.replace(/\D/g, "") === "7000000000" + i,
-  );
-  function changePhone() {
-    setCh(undefined);
-    setCode("");
-    setPin("");
-    setShowPin(!checkout);
-    a.clearError();
-  }
-  return (
-    <form
-      className={checkout ? "panel stack booking-login" : "entry-block"}
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (!ch) a.run("auth/challenges", { phone, device }, setCh, "");
-        else
-          a.run("auth/verify", { id: ch.id, code, pin, device }, () => {}, "");
-      }}
-    >
-      <h2>{ch ? "Подтвердите номер" : "Вход по телефону"}</h2>
-      {checkout ? (
-        ch ? (
-          <div className="row login-phone">
-            <b>{phone}</b>
-            <button
-              type="button"
-              className="plain"
-              disabled={a.busy}
-              onClick={changePhone}
-            >
-              Изменить номер
-            </button>
-          </div>
-        ) : (
-          <p>После входа держим места 5 минут.</p>
-        )
-      ) : (
-        <p>
-          {ch ? phone : "Выберите демоаккаунт или введите вымышленный номер."}
-        </p>
-      )}
-      {!ch ? (
-        <>
-          {!checkout && (
-            <Field
-              label="Выбрать демоаккаунт"
-              disabled={a.busy}
-              options={[
-                ...demoPeople.map((x, i) => ["+7000000000" + i, x]),
-                ["", "Другой номер"],
-              ]}
-              value={
-                demoPeople.some((_, i) => phone === "+7000000000" + i)
-                  ? phone
-                  : ""
-              }
-              on={setPhone}
-            />
-          )}
-          <Field
-            label="Телефон"
-            value={phone}
-            on={setPhone}
-            type="tel"
-            autoComplete="off"
-            disabled={a.busy}
-            required
-          />
-          <button disabled={a.busy}>
-            Получить код {checkout && <ArrowRight size={18} />}
-          </button>
-          {checkout && (
-            <small className="simulator-note">
-              Демо-код появится здесь, без СМС.
-            </small>
-          )}
-        </>
-      ) : (
-        <>
-          {checkout ? (
-            <div className="demo-code row">
-              <div>
-                <small>Код в симуляторе</small>
-                <strong>{ch.demo}</strong>
-              </div>
-              <button
-                type="button"
-                className="plain"
-                disabled={a.busy || code === ch.demo}
-                onClick={() => {
-                  setCode(ch.demo);
-                  a.clearError();
-                }}
-              >
-                {code === ch.demo ? "Вставлено" : "Вставить"}
-              </button>
-            </div>
-          ) : (
-            <b className="entry-code">Код в симуляторе · {ch.demo}</b>
-          )}
-          <Field
-            label={checkout ? "Код подтверждения" : "Код из СМС"}
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            required
-            maxLength={6}
-            autoFocus
-            value={code}
-            on={(value: string) => {
-              setCode(value);
-              if (checkout && a.error) a.clearError();
-            }}
-          />
-          {(showPin || knownStaff) && (
-            <Field
-              label={
-                phone.replace(/\D/g, "") === "70000000005"
-                  ? "PIN администратора"
-                  : "PIN сотрудника, если есть"
-              }
-              type="password"
-              inputMode="numeric"
-              value={pin}
-              on={setPin}
-            />
-          )}
-          <button disabled={a.busy}>
-            {checkout ? "Войти и продолжить" : "Войти"}
-          </button>
-          {checkout &&
-            !showPin &&
-            !knownStaff &&
-            code === ch.demo &&
-            a.error.includes("PIN") && (
-              <button
-                type="button"
-                className="plain"
-                onClick={() => setShowPin(true)}
-              >
-                Ввести PIN сотрудника
-              </button>
-            )}
-          {!checkout && (
-            <div className="entry-login-actions">
-              <button
-                type="button"
-                className="plain"
-                disabled={a.busy || code === ch.demo}
-                onClick={() => {
-                  setCode(ch.demo);
-                  a.clearError();
-                }}
-              >
-                Вставить код
-              </button>
-              <button
-                type="button"
-                disabled={a.busy}
-                className="plain"
-                onClick={changePhone}
-              >
-                Изменить номер
-              </button>
-            </div>
-          )}
-        </>
-      )}
-      {checkout && ch && a.error.includes("PIN") && code !== ch.demo ? (
-        <Feedback error="Неверный код. Проверьте цифры и попробуйте ещё раз." />
-      ) : (
-        a.feedback
-      )}
-    </form>
-  );
-}
 export function Gate({
   children,
   cached = false,
@@ -459,8 +266,8 @@ export function Gate({
       title={heading}
       subtitle={
         pathname === "/app/invite"
-          ? "Используйте номер получателя приглашения. После входа вы сможете проверить ссылку."
-          : "Код появится на следующем шаге. В учебной версии СМС на телефон не приходит."
+          ? "Используйте почту получателя приглашения. После входа вы сможете проверить ссылку."
+          : "Один аккаунт для билетов, поездок и работы с перевозчиками."
       }
     >
       <Login />
@@ -525,8 +332,8 @@ export function useLogout(stay = false) {
       !(await decide({
         title: stay ? "Сменить аккаунт?" : "Выйти из профиля?",
         message: stay
-          ? "Вы выйдете из текущего профиля и сможете войти с другим номером на этой странице."
-          : "Для повторного входа понадобится код из СМС.",
+          ? "Вы выйдете из текущего профиля и сможете войти с другой почтой на этой странице."
+          : "Для повторного входа понадобятся почта и пароль.",
         detail: pending
           ? "На устройстве есть неотправленные отметки. Они останутся до повторного входа этого водителя."
           : undefined,

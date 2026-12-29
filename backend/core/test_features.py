@@ -48,7 +48,7 @@ def test_companion_transfer_and_refusal(env):
         carrier=t.carrier, spec={**t.spec["bus"], "name": "Стало", "features": "USB"}
     )
     act(m, t, "replacement", rev=3, vehicle=bus.id)
-    token = act(u, t, "traveler-link", seatId=s.id, phone=v.phone)
+    token = act(u, t, "traveler-link", seatId=s.id, email=v.email)
     act(v, t, "accept", **token)
     assert Notice.objects.get(recipient=v, actionable=True).seat == s
     assert not Notice.objects.filter(recipient=u, seat=s, actionable=True).exists()
@@ -274,6 +274,18 @@ def test_migration_old_paid_rows():
 
         c = table("Carrier").create(name="Архив")
         u = table("Account").create(phone="71110000111")
+        membership = table("Member").create(
+            carrier=c, user=u, role="dispatch", editor=True
+        )
+        invitation = table("Invite").create(
+            carrier=c, phone=u.phone, role="driver", until=now() + timedelta(days=1)
+        )
+        unknown = table("Invite").create(
+            carrier=c,
+            phone="70011122233",
+            role="driver",
+            until=now() + timedelta(days=1),
+        )
         bus = table("Vehicle").create(carrier=c)
         t = table("Trip").create(
             carrier=c,
@@ -292,7 +304,20 @@ def test_migration_old_paid_rows():
     finally:
         MigrationExecutor(connection).migrate(latest)
     s = Seat.objects.get(pk=s.pk)
+    from .models import Invite, Member
+
     assert s.state == {"paid": True}
+    assert (
+        s.order.buyer_id == u.id
+        and s.trip.driver_id == u.id
+        and s.trip.carrier_id == c.id
+    )
+    assert Member.objects.filter(
+        pk=membership.pk, user_id=u.id, carrier_id=c.id, editor=True, role="dispatch"
+    ).exists()
+    assert Invite.objects.get(pk=invitation.pk).recipient_id == u.id
+    assert Invite.objects.get(pk=unknown.pk).recipient_id is None
+    assert s.order.buyer.phone == u.phone and not s.order.buyer.email
     m = s.charge.movement_set.get()
     assert (
         m.method == "Не указан"

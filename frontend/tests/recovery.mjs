@@ -1,3 +1,4 @@
+import { signIn } from "./login.mjs";
 import { acceptDecision } from "./decide.mjs";
 // Isolated demo only. A real SW and HTTP responses, no fixtures.
 import assert from "node:assert/strict";
@@ -12,13 +13,7 @@ const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 390, height: 750 } });
 ctx.setDefaultTimeout(9000);
 async function login(p) {
-  await p.getByLabel("Выбрать демоаккаунт").selectOption("+70000000007");
-  await p.getByText("Получить код", { exact: true }).click();
-  await p
-    .getByLabel("Код из СМС")
-    .fill((await p.getByText(/Код в симуляторе/).innerText()).slice(-6));
-  await p.getByLabel(/PIN/).fill("2718");
-  await p.locator("form button").first().click();
+  await signIn(p, 7);
 }
 try {
   let p = await ctx.newPage();

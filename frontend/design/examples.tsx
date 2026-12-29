@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import {
   Button,
+  NewPassword,
   Choices,
   Panel,
   Cabin,
@@ -449,6 +450,35 @@ const samples: Record<string, ComponentType> = {
   navigation: NavigationExample,
   buttons: Buttons,
   fields: Fields,
+  passwords: function Passwords() {
+    const [value, set] = useState(""),
+      [repeat, confirm] = useState("");
+    const examples: Record<string, string> = {
+      Пусто: "",
+      Слабый: "Пример",
+      "Средняя надёжность": "Маяк7-Луг",
+      Надёжный: "Киви-82_Фьорд$Клён!Век",
+    };
+    return (
+      <Panel>
+        <div className="sample-row">
+          {Object.entries(examples).map(([key, sample]) => (
+            <Button
+              key={key}
+              variant="soft"
+              onClick={() => {
+                set(sample);
+                confirm(sample);
+              }}
+            >
+              {key}
+            </Button>
+          ))}
+        </div>
+        <NewPassword value={value} on={set} repeat={repeat} confirm={confirm} />
+      </Panel>
+    );
+  },
   cards: Cards,
   dialogs: Decisions,
   states: States,

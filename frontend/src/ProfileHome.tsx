@@ -10,7 +10,6 @@ import {
   ContactRound,
   Headphones,
   LogOut,
-  Pencil,
   ShieldCheck,
   Star,
   Tickets,
@@ -24,7 +23,6 @@ import { driverScore, formatScore, jpeg } from "./DriverCard";
 import { phoneLabel, yearsLabel } from "./profileTools";
 import {
   PassengerData,
-  PhoneChange,
   TripReminders,
   Companions,
   Cases,
@@ -92,7 +90,7 @@ const jobs: Record<string, string> = {
   driver: "Водитель",
   dispatch: "Диспетчер",
 };
-type Panel = "documents" | "notifications" | "invite" | "cases" | "phone";
+type Panel = "documents" | "notifications" | "invite" | "cases";
 export function ProfileHome({
   driver,
   role,
@@ -196,13 +194,7 @@ export function ProfileHome({
                 </small>
               )}
               <h2>{who}</h2>
-              <button
-                className="plain edit-number"
-                aria-label={"Изменить номер " + phoneLabel(u.phone)}
-                onClick={() => open("phone")}
-              >
-                {phoneLabel(u.phone)} <Pencil size={14} aria-hidden />
-              </button>
+              <small>{u.email || phoneLabel(u.phone || "")}</small>
             </div>
             {driver && (
               <div className="driver-summary">
@@ -370,6 +362,14 @@ export function ProfileHome({
               />
             </ProfileGroup>
           )}
+          <ProfileGroup title="Аккаунт">
+            <ProfileRow
+              title="Безопасность"
+              hint="Почта, пароль и сеансы"
+              icon={ShieldCheck}
+              to="/app/security"
+            />
+          </ProfileGroup>
           <button className="account-exit" disabled={leaving} onClick={signOut}>
             <LogOut size={18} />
             Выйти
@@ -392,7 +392,6 @@ export function ProfileHome({
         <Companions close={dialogs.close} grants={grants} />
       )}
       {panel === "cases" && <Cases close={dialogs.close} query={personal} />}
-      {panel === "phone" && <PhoneChange {...dialogs} />}
     </div>
   );
 }

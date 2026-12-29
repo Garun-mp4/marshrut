@@ -1,5 +1,5 @@
 import { Button } from "./design/controls";
-import { useContext, useState } from "react";
+import { useContext, useState, useId } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -56,7 +56,7 @@ export function AccountLine() {
       <UserRound size={20} aria-hidden />
       <span>
         <b>{u.name || "Мой профиль"}</b>
-        <small>{phoneLabel(u.phone || "")}</small>
+        <small>{u.email || phoneLabel(u.phone || "")}</small>
       </span>
       <button
         type="button"
@@ -313,7 +313,7 @@ function InviteLink() {
         Открыть приглашение <ArrowRight size={18} />
       </button>
       <small>
-        Если ссылки ещё нет, попросите отправителя создать её для вашего номера.
+        Если ссылки ещё нет, попросите отправителя создать её для вашей почты.
       </small>
     </form>
   );
@@ -326,8 +326,9 @@ function Invitation({ token }: { token: string }) {
   const [joined, finish] = useState<Data>();
   const [pin, setPin] = useState(""),
     [again, repeat] = useState("");
+  const request = useId();
   const preview = useQuery<Data>({
-    queryKey: ["invite-preview", u.id, token],
+    queryKey: ["invite-preview", u.id, request],
     queryFn: () => api("invite-preview", { token }),
     enabled: !!token && !joined,
     retry: false,
@@ -378,7 +379,7 @@ function Invitation({ token }: { token: string }) {
     <Entry
       title="Приглашение"
       icon={MailOpen}
-      subtitle="Войдите с номера, на который пришло приглашение. Ссылку можно использовать один раз в течение суток."
+      subtitle="Войдите с почтой, на которую пришло приглашение. Ссылку можно использовать один раз в течение суток."
     >
       <AccountLine />
       {!token ? (

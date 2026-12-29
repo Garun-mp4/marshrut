@@ -148,7 +148,7 @@ export function Contacts({ p, edit, phone }: InputProps & { phone: string }) {
         <Switch
           title="Телефон"
           icon={Phone}
-          hint={phoneLabel(phone)}
+          hint={phoneLabel(phone || "") || "Добавьте в разделе «Безопасность»"}
           value={p.showPhone}
           on={edit("showPhone")}
         />

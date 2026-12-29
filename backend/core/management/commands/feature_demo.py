@@ -10,6 +10,7 @@ from core.common import logged
 from core.jobs import tick
 from core.models import Account, Carrier, Member, Proposal, Trip, uid
 from core.schedule import publish
+from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.utils.timezone import localdate, now
@@ -23,7 +24,7 @@ class Command(BaseCommand):
 
     @transaction.atomic
     def handle(self, expire_demo, days, **opts):
-        if os.environ.get("MR_PG_PORT", "55437") == "55437":
+        if not settings.MR_FIXTURES or os.environ.get("MR_PG_PORT", "55437") == "55437":
             raise CommandError("Используйте отдельный стенд infra/audit.py --demo")
         if expire_demo:
             t = Trip.objects.select_for_update().get(

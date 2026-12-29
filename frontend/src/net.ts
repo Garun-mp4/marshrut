@@ -15,16 +15,31 @@ export function requestId() {
   ).join("");
 }
 export const device = (localStorage.device ||= requestId());
+// Bind writes to the account last verified in this tab. The shared storage
+// value can already belong to a different tab before its event is delivered.
+let tabAccount = localStorage.mrAccount;
 export async function api(
   path: string,
   body?: Data,
   key: string = requestId(),
   signal?: AbortSignal,
 ) {
+  const owner = localStorage.mrAccount;
   const headers: Data = {
+    ...(body &&
+    tabAccount &&
+    ![
+      "auth/login",
+      "auth/confirm",
+      "auth/register",
+      "auth/forgot",
+      "auth/resend",
+    ].includes(path)
+      ? { "X-Account": tabAccount }
+      : {}),
     "X-CSRFToken": document.cookie.match(/mr_csrf=([^;]+)/)?.[1] || "",
     "Content-Type": "application/json",
-    "Idempotency-Key": key,
+    ...(path.startsWith("auth/") ? {} : { "Idempotency-Key": key }),
   };
   if (path.startsWith("shifts?") || path.endsWith("/manifest?driver=1"))
     headers["X-Manifest-Device"] = device;
@@ -48,8 +63,20 @@ export async function api(
       status: r.status,
       code: result.code,
     });
-  if (path === "me" || path === "auth/verify" || path === "auth/change") {
+  if (
+    path === "me" &&
+    owner !== localStorage.mrAccount &&
+    String(result.id || "") !== localStorage.mrAccount
+  )
+    throw Object.assign(new Error("Аккаунт изменился"), { status: 401 });
+  if (
+    path === "me" ||
+    path === "auth/login" ||
+    path === "auth/confirm" ||
+    path === "auth/logout"
+  ) {
     const uid = String(result.id || "");
+    tabAccount = uid;
     if (uid !== localStorage.mrAccount) {
       localStorage.mrAccount = uid;
       await purgeCopies(uid);
@@ -180,7 +207,9 @@ export async function queue(id: number, action: Data) {
     };
     localStorage.seq = event.seq;
     m.pending.push(event);
-    await (await db).put("local", m, "trip" + id);
+    const same = m.driver === Number(localStorage.mrAccount);
+    await (await db).put("local", same ? m : journal(m), "trip" + id);
+    if (!same) throw Error("Сеанс изменился. Отметка сохранена у водителя.");
     return m;
   });
 }

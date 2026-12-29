@@ -9,6 +9,17 @@ docker info --format '{{.ServerVersion}}'
 Confirm-ExitCode
 docker compose up -d --wait
 Confirm-ExitCode
+$env:MR_SITE_URL = "http://localhost:5173"
+$env:MR_EMAIL_HOST = "127.0.0.1"
+$env:MR_EMAIL_PORT = "1025"
+$env:MR_EMAIL_USER = ""
+$env:MR_EMAIL_PASSWORD = ""
+$env:MR_EMAIL_TLS = "0"
+$env:MR_ADMIN_EMAIL = "platform@example.test"
+if (($env:MR_PG_PORT -and $env:MR_PG_PORT -ne "55437") -or ($env:MR_DB -and $env:MR_DB -ne "marshrut_demo") -or $env:MR_LOCAL) {
+    throw "Use a clean shell for the default stack, or run infra/audit.py --demo"
+}
+$env:MR_AUDIT_API = "8000"
 $python = Join-Path $PWD '.venv\Scripts\python.exe'
 if (!(Test-Path $python)) {
     python -m venv .venv
@@ -18,15 +29,19 @@ if (!(Test-Path $python)) {
 Confirm-ExitCode
 & $python backend/manage.py migrate
 Confirm-ExitCode
+$env:MR_FIXTURES = "1"
 if ($ResetDemo) {
     & $python backend/manage.py demo --reset
 } else {
     & $python backend/manage.py demo
 }
 Confirm-ExitCode
+Remove-Item Env:MR_FIXTURES
+& $python backend/manage.py access --init-admin
+Confirm-ExitCode
 Push-Location frontend
 try {
-    if (!(Test-Path node_modules)) { npm ci; Confirm-ExitCode }
+    if (!(Test-Path node_modules/@zxcvbn-ts/core)) { npm ci; Confirm-ExitCode }
     npm run build
     Confirm-ExitCode
 } finally { Pop-Location }
@@ -49,7 +64,7 @@ for ($i=0; $i -lt 30; $i++) {
     Start-Sleep 1
     try {
         $null = Invoke-RestMethod 'http://localhost:5173/api/v1/me' -TimeoutSec 3
-        Write-Output 'http://localhost:5173/   http://localhost:5173/app'
+        Write-Output 'http://localhost:5173/   http://localhost:5173/app   http://127.0.0.1:8025/'
         return
     } catch { }
 }

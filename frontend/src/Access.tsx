@@ -1,0 +1,587 @@
+import {
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { KeyRound, MailCheck, ShieldCheck } from "lucide-react";
+import {
+  Button,
+  Entry,
+  Field,
+  NewPassword,
+  PasswordField,
+  Feedback,
+  Panel,
+  Title,
+} from "./design";
+import { rules } from "./design/password";
+import { api, type Data } from "./net";
+import { Session, useLogout } from "./ui";
+import "./access.css";
+
+const titles = {
+  login: "Вход по почте",
+  register: "Регистрация",
+  forgot: "Восстановление доступа",
+  confirm: "Подтверждение почты",
+  password: "Смена пароля",
+  email: "Смена почты",
+  contact: "Телефон для связи",
+};
+type Mode = keyof typeof titles;
+type Letter = { purpose: string; token: string };
+const captions = {
+  login: "Войти",
+  register: "Зарегистрироваться",
+  forgot: "Получить письмо",
+  confirm: "Подтвердить и войти",
+  password: "Сменить пароль",
+  email: "Отправить письмо",
+  contact: "Сохранить телефон",
+};
+
+function AccessForm({
+  initial,
+  context,
+  letter,
+  checkout = false,
+  exit,
+  onLogin,
+}: {
+  initial: Mode;
+  context?: Data;
+  letter?: Letter;
+  checkout?: boolean;
+  exit?: (notice: string) => void;
+  onLogin?: () => void;
+}) {
+  const nav = useNavigate(),
+    loc = useLocation(),
+    client = useQueryClient();
+  const u = useContext(Session);
+  const [mode, select] = useState<Mode>(
+    initial === "login" && ["register", "forgot"].includes(loc.state?.authMode)
+      ? loc.state.authMode
+      : initial,
+  );
+  useEffect(() => {
+    if (initial !== "login") return;
+    const next = ["register", "forgot"].includes(loc.state?.authMode)
+      ? loc.state.authMode
+      : "login";
+    if (mode !== next) resetFields(next);
+  }, [loc.state, initial]);
+  const [name, setName] = useState(""),
+    [email, setEmail] = useState(""),
+    [phone, setPhone] = useState(u.phone || "");
+  const [password, setPassword] = useState(""),
+    [repeat, confirm] = useState(""),
+    [current, setCurrent] = useState("");
+  const [busy, wait] = useState(false),
+    lock = useRef(false);
+  const [error, fail] = useState(""),
+    [errors, mark] = useState<Record<string, string>>({}),
+    [sent, notify] = useState(false);
+  const [seconds, count] = useState(0);
+  const [expired, invalidate] = useState(false);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const fresh =
+    mode === "register" ||
+    mode === "password" ||
+    (mode === "confirm" &&
+      ["activate", "reset"].includes(letter?.purpose || ""));
+  const withEmail = ["register", "login", "forgot", "email"].includes(mode);
+  const personal = ["email", "password", "contact"].includes(mode);
+  const title =
+    mode === "confirm"
+      ? fresh
+        ? "Задайте пароль"
+        : letter?.purpose === "email"
+          ? "Подтвердите новую почту"
+          : "Подтвердите регистрацию"
+      : titles[mode];
+  useEffect(() => {
+    if (!seconds) return;
+    const timer = setTimeout(() => count(seconds - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [seconds]);
+  const first = useRef(true);
+  useLayoutEffect(() => {
+    if (!first.current || personal) heading.current?.focus();
+    first.current = false;
+  }, [mode, sent]);
+  function switchTo(next: Mode) {
+    if (
+      initial === "login" &&
+      next === "login" &&
+      loc.state?.authMode &&
+      history.state?.idx
+    ) {
+      nav(-1);
+      return;
+    }
+    if (initial === "login" && mode !== next)
+      nav(
+        { pathname: loc.pathname, search: loc.search, hash: loc.hash },
+        { replace: next === "login", state: { ...loc.state, authMode: next } },
+      );
+    resetFields(next);
+  }
+  function resetFields(next: Mode) {
+    select(next);
+    fail("");
+    mark({});
+    notify(false);
+    setPassword("");
+    confirm("");
+    setCurrent("");
+  }
+  async function submit(e?: FormEvent<HTMLFormElement>, resend = false) {
+    e?.preventDefault();
+    if (
+      lock.current ||
+      (!resend &&
+        e?.currentTarget.querySelector(".password-actions [aria-busy=true]"))
+    )
+      return;
+    const values = e
+      ? (Object.fromEntries(new FormData(e.currentTarget)) as Record<
+          string,
+          string
+        >)
+      : { email };
+    if (values.email !== undefined) setEmail(values.email);
+    if (values.name !== undefined) setName(values.name);
+    if (!resend) {
+      const problems: Record<string, string> = {};
+      if (mode === "register" && !/\p{L}/u.test(values.name))
+        problems.name = "Укажите имя";
+      if (withEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email.trim()))
+        problems.email = "Проверьте адрес почты";
+      if (fresh && !rules(values.password).valid)
+        problems.password = "Выберите пароль с учётом всех условий";
+      if (fresh && values.password !== values.repeat)
+        problems.repeat = "Пароли не совпадают";
+      mark(problems);
+      fail("");
+      const key = Object.keys(problems)[0];
+      if (key) {
+        (e?.currentTarget.elements.namedItem(key) as HTMLInputElement)?.focus();
+        return;
+      }
+    }
+    lock.current = true;
+    wait(true);
+    fail("");
+    try {
+      const op = resend && mode === "register" ? "resend" : mode;
+      const data: Data = { ...values };
+      if (mode === "confirm") Object.assign(data, letter);
+      if ((mode === "register" && !resend) || mode === "forgot")
+        data.context = context || {
+          path: loc.pathname,
+          invite: loc.hash.slice(1),
+        };
+      const result = await api("auth/" + op, data);
+      if (result.retryAfter) {
+        setEmail(values.email.trim().toLowerCase());
+        notify(true);
+        count(result.retryAfter);
+        setPassword("");
+        confirm("");
+        setCurrent("");
+        return;
+      }
+      if (mode === "login") onLogin?.();
+      await client.cancelQueries({ queryKey: ["me"] });
+      await client.invalidateQueries({ queryKey: ["me"] });
+      if (mode === "confirm") {
+        const c = result.context || {};
+        if (fresh) {
+          nav("/app/profile", {
+            replace: true,
+            state: {
+              accessNotice: "Пароль сохранён. Войдите с новым паролем.",
+              resume: c,
+            },
+          });
+        } else if (letter?.purpose === "email") {
+          nav("/app/security", {
+            replace: true,
+            state: { accessNotice: "Новая почта подтверждена." },
+          });
+        } else resume(c);
+      } else if (mode === "login" && loc.state?.resume)
+        resume(loc.state.resume);
+      else if (mode === "password" || mode === "contact")
+        exit?.(
+          mode === "password"
+            ? "Пароль изменён. Другие сеансы завершены."
+            : "Телефон сохранён.",
+        );
+    } catch (ex: any) {
+      if (ex.code === "EXPIRED") invalidate(true);
+      if (ex.code === "EMAIL") mark({ email: ex.message });
+      fail(
+        ex.status
+          ? ex.message
+          : "Нет ответа. Проверьте сеть и повторите попытку.",
+      );
+    } finally {
+      lock.current = false;
+      wait(false);
+    }
+  }
+  function resume(c: Data) {
+    if (/^\/app\/trip\/\d+$/.test(c.path) && c.items?.length) {
+      nav(
+        c.path +
+          "?" +
+          new URLSearchParams({
+            pair: c.pair,
+            count: String(c.count || 1),
+            ...(/^[a-f0-9]{32}$/.test(c.linked) ? { linked: c.linked } : {}),
+          }),
+        { replace: true, state: { booking: "checkout", resume: c } },
+      );
+    } else if (c.path === "/app/invite" && /^[a-f0-9]{32}$/.test(c.invite)) {
+      nav("/app/invite#" + c.invite, { replace: true });
+    } else
+      nav(
+        /^\/app\/(orders(\/[a-f0-9]+)?|business|become-driver|invite)$/.test(
+          c.path,
+        )
+          ? c.path
+          : "/app/profile",
+        { replace: true },
+      );
+  }
+  const box =
+    "stack auth-form " +
+    (checkout ? "panel booking-login" : personal ? "" : "entry-block");
+  if (sent)
+    return (
+      <div className={box}>
+        <MailCheck size={30} aria-hidden />
+        <h2 ref={heading} tabIndex={-1}>
+          Проверьте почту
+        </h2>
+        <p role="status">
+          Отправили письмо на <b>{email}</b>.{" "}
+          {mode === "forgot"
+            ? "Если адрес подтверждён, в письме будет ссылка для сброса пароля."
+            : mode === "email"
+              ? "Старый адрес работает до подтверждения нового."
+              : "Если вы уже зарегистрированы, войдите или восстановите пароль."}
+        </p>
+        <small>
+          Ссылка действует 30 минут. Если письма нет, загляните в «Спам».
+        </small>
+        <Feedback error={error} />
+        <Button
+          variant="soft"
+          pending={busy}
+          disabled={seconds > 0}
+          onClick={() =>
+            mode === "email" ? switchTo("email") : submit(undefined, true)
+          }
+        >
+          {busy
+            ? "Отправляем…"
+            : seconds
+              ? "Повтор через " + seconds + " с"
+              : mode === "email"
+                ? "Повторить с паролем"
+                : "Отправить повторно"}
+        </Button>
+        <Button variant="plain" disabled={busy} onClick={() => switchTo(mode)}>
+          Исправить адрес
+        </Button>
+        {personal ? (
+          <Button variant="plain" onClick={() => exit?.("")}>
+            Назад
+          </Button>
+        ) : (
+          <Button variant="plain" onClick={() => switchTo("login")}>
+            Вернуться ко входу
+          </Button>
+        )}
+      </div>
+    );
+  return (
+    <form
+      className={box}
+      onSubmit={submit}
+      onInput={() => {
+        if (error) fail("");
+        if (Object.keys(errors).length) mark({});
+      }}
+    >
+      <h2 ref={heading} tabIndex={-1}>
+        {title}
+      </h2>
+      {mode === "login" && <Feedback notice={loc.state?.accessNotice} />}
+      {checkout && <small>До входа места остаются в продаже.</small>}
+      {mode === "confirm" && !fresh && (
+        <p>
+          {letter?.purpose === "email"
+            ? "Для смены почты введите текущий пароль. Другие сеансы завершатся."
+            : "Введите пароль из вашей заявки. Если вы не регистрировались, закройте эту страницу."}
+        </p>
+      )}
+      {mode === "forgot" && (
+        <p>Укажите почту, с которой вы входите в MARSHRUT.</p>
+      )}
+      {mode === "register" && (
+        <>
+          <Field
+            label="Имя"
+            name="name"
+            value={name}
+            on={setName}
+            autoComplete="name"
+            required
+            maxLength={70}
+            disabled={busy}
+            aria-invalid={!!errors.name}
+            aria-describedby={errors.name ? "name-error" : undefined}
+          />
+          {errors.name && (
+            <small id="name-error" role="alert">
+              {errors.name}
+            </small>
+          )}
+        </>
+      )}
+      {withEmail && (
+        <>
+          <Field
+            label={mode === "email" ? "Новая почта" : "Электронная почта"}
+            name="email"
+            type="email"
+            autoComplete={mode === "email" ? "email" : "username"}
+            autoCapitalize="none"
+            spellCheck={false}
+            maxLength={254}
+            required
+            value={email}
+            on={setEmail}
+            disabled={busy}
+            aria-invalid={!!errors.email}
+            aria-describedby={errors.email ? "mail-error" : undefined}
+          />
+          {errors.email && (
+            <small id="mail-error" role="alert">
+              {errors.email}
+            </small>
+          )}
+        </>
+      )}
+      {mode === "contact" && (
+        <>
+          <Field
+            type="tel"
+            name="phone"
+            autoComplete="tel"
+            placeholder="+7 900 000-00-00"
+            label="Телефон"
+            value={phone}
+            on={setPhone}
+            disabled={busy}
+          />
+          <small>
+            Нужен для связи в поездке. Для входа используется почта.
+          </small>
+        </>
+      )}
+      {personal && (
+        <PasswordField
+          name="current"
+          label="Текущий пароль"
+          value={current}
+          on={setCurrent}
+          disabled={busy}
+        />
+      )}
+      {fresh ? (
+        <NewPassword
+          value={password}
+          on={setPassword}
+          repeat={repeat}
+          confirm={confirm}
+          disabled={busy}
+          error={errors.password}
+          mismatch={errors.repeat}
+        />
+      ) : (
+        !personal &&
+        mode !== "forgot" && (
+          <PasswordField value={password} on={setPassword} disabled={busy} />
+        )
+      )}
+      {mode === "login" && (
+        <Button
+          className="forgot"
+          variant="plain"
+          disabled={busy}
+          onClick={() => switchTo("forgot")}
+        >
+          Забыли пароль?
+        </Button>
+      )}
+      {mode === "password" && (
+        <small>После смены пароля другие сеансы завершатся.</small>
+      )}
+      <Feedback error={error} />
+      {!expired && (
+        <Button type="submit" pending={busy}>
+          {busy
+            ? "Подождите…"
+            : mode === "confirm" && fresh
+              ? "Сохранить пароль"
+              : captions[mode]}
+        </Button>
+      )}
+      {personal ? (
+        <Button variant="plain" disabled={busy} onClick={() => exit?.("")}>
+          Назад
+        </Button>
+      ) : mode === "confirm" ? (
+        <Link to="/app/profile">
+          {expired ? "Запросить новое письмо через вход" : "К профилю"}
+        </Link>
+      ) : (
+        <Button
+          variant="plain"
+          disabled={busy}
+          onClick={() => switchTo(mode === "login" ? "register" : "login")}
+        >
+          {mode === "login" ? "Создать аккаунт" : "Вернуться ко входу"}
+        </Button>
+      )}
+    </form>
+  );
+}
+
+export function Login(props: {
+  checkout?: boolean;
+  context?: Data;
+  onLogin?: () => void;
+}) {
+  return <AccessForm initial="login" {...props} />;
+}
+
+export function AccessLink() {
+  const [letter] = useState(() => {
+    const [purpose, token] = location.hash.slice(1).split("/");
+    return ["register", "reset", "activate", "email"].includes(purpose) &&
+      /^[\w-]{43}$/.test(token || "")
+      ? { purpose, token }
+      : undefined;
+  });
+  useLayoutEffect(() => {
+    history.replaceState(history.state, "", location.pathname);
+  }, []);
+  return (
+    <Entry
+      title="Доступ к аккаунту"
+      icon={KeyRound}
+      subtitle="Никому не передавайте ссылку из письма. Она действует один раз."
+    >
+      {letter ? (
+        <AccessForm initial="confirm" letter={letter} />
+      ) : (
+        <Panel>
+          <Feedback error="Откройте ссылку из последнего письма или запросите новую." />
+          <Link to="/app/profile">К профилю</Link>
+        </Panel>
+      )}
+    </Entry>
+  );
+}
+
+export function Security() {
+  const u = useContext(Session),
+    loc = useLocation(),
+    logout = useLogout();
+  const [mode, select] = useState<"email" | "password" | "contact">();
+  const [notice, say] = useState(loc.state?.accessNotice || "");
+  const [error, fail] = useState(""),
+    [busy, wait] = useState(false);
+  async function finish(all: boolean) {
+    if (busy) return;
+    wait(true);
+    fail("");
+    say("");
+    try {
+      if (all) await logout();
+      else {
+        await api("auth/sessions", {});
+        say("Все остальные сеансы завершены. Вы остались в аккаунте.");
+      }
+    } catch {
+      fail("Не удалось завершить сеанс. Проверьте сеть и повторите попытку.");
+    } finally {
+      wait(false);
+    }
+  }
+  return (
+    <div className="narrow">
+      <Title back="/app/profile">Безопасность</Title>
+      <Panel>
+        <div className="row">
+          <div>
+            <b>{u.email}</b>
+            <small>
+              {u.verified ? "Почта подтверждена" : "Почта не подтверждена"}
+            </small>
+          </div>
+          <ShieldCheck aria-hidden />
+        </div>
+        {mode ? (
+          <AccessForm
+            key={mode}
+            initial={mode}
+            exit={(message) => {
+              select(undefined);
+              say(message);
+            }}
+          />
+        ) : (
+          <>
+            <Feedback notice={notice} error={error} />
+            {(["email", "password", "contact"] as const).map((key, i) => (
+              <Button
+                key={key}
+                disabled={busy}
+                variant="soft"
+                onClick={() => {
+                  select(key);
+                  fail("");
+                  say("");
+                }}
+              >
+                {["Изменить почту", "Изменить пароль", "Телефон для связи"][i]}
+              </Button>
+            ))}
+            <Button pending={busy} onClick={() => finish(false)}>
+              Завершить другие сеансы
+            </Button>
+            <Button
+              variant="plain"
+              disabled={busy}
+              onClick={() => finish(true)}
+            >
+              Выйти
+            </Button>
+          </>
+        )}
+      </Panel>
+    </div>
+  );
+}

@@ -19,7 +19,11 @@ def fk(model, **kwargs):
 
 
 class Account(m.Model):
-    phone = m.CharField(unique=True)
+    phone = m.CharField(unique=True, null=True)
+    contact = m.TextField(default="")
+    email = m.EmailField(null=True)
+    verified_at = m.DateTimeField(null=True)
+    password = m.CharField(default="", max_length=256)
     name = m.CharField(default="")
     profile = m.TextField(default="")
     admin = m.BooleanField(default=False)
@@ -35,10 +39,31 @@ class Account(m.Model):
 
     class Meta:
         constraints = [
+            m.UniqueConstraint(m.functions.Lower("email"), name="account_email_ci"),
             m.UniqueConstraint(
                 fields=["admin"], condition=m.Q(admin=True), name="one_platform_admin"
-            )
+            ),
         ]
+
+
+class MailAction(m.Model):
+    # Only the digest is stored. One outstanding request per subject and purpose.
+    scope = m.CharField(unique=True)
+    fingerprint = m.CharField(unique=True)
+    purpose = m.CharField()
+    account = fk(Account, null=True)
+    epoch = m.PositiveIntegerField(default=0)
+    email = m.EmailField()
+    name = m.CharField(default="")
+    password = m.CharField(default="")
+    context = data()
+    expires = m.DateTimeField()
+
+
+class AuthLimit(m.Model):
+    bucket = m.CharField(unique=True)
+    until = m.DateTimeField(db_index=True)
+    hits = m.PositiveIntegerField(default=0)
 
 
 class Challenge(m.Model):
@@ -76,7 +101,9 @@ class Member(m.Model):
 class Invite(m.Model):
     id = m.CharField(primary_key=True, default=uid)
     carrier = fk(Carrier, null=True)
-    phone = m.CharField()
+    phone = m.CharField(default="")
+    recipient = fk(Account, null=True, related_name="invitations")
+    email = m.EmailField(default="")
     role = m.CharField()
     until = m.DateTimeField()
     used = fk(Account, null=True)

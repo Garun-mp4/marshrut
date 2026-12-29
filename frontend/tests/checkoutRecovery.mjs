@@ -63,11 +63,8 @@ for (const engine of [chromium, webkit, firefox]) {
               }
             : {},
         );
-      if (path === "auth/challenges") {
+      if (path === "auth/login") {
         await gate;
-        return send({ id: "simulation", demo: "123456" });
-      }
-      if (path === "auth/verify") {
         signed = true;
         return send({ id: 17 });
       }
@@ -104,14 +101,11 @@ for (const engine of [chromium, webkit, firefox]) {
       return send({});
     });
     await page.goto(base + "/app/profile");
-    await button("Получить код").click();
-    assert(await page.getByLabel("Выбрать демоаккаунт").isDisabled());
+    await page.getByLabel("Электронная почта").fill("guest@example.test");
+    await page.getByLabel("Пароль", { exact: true }).fill("fixture");
+    await button("Войти").click();
+    assert(await page.getByLabel("Электронная почта").isDisabled());
     release();
-    await button("Вставить код").click();
-    await page
-      .locator("form")
-      .getByRole("button", { name: "Войти", exact: true })
-      .click();
     await page.locator(".feed-entry").waitFor();
     await page.goto(base + "/app/shifts");
     await page.waitForURL("**/app/shifts?carrier=1");

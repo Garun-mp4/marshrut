@@ -68,7 +68,6 @@ for (const engine of [chromium, webkit, firefox]) {
         ],
       },
     ];
-    let change = "";
     await p.route("**/api/v1/**", (r) => {
       const req = r.request();
       const url = new URL(req.url()),
@@ -90,13 +89,9 @@ for (const engine of [chromium, webkit, firefox]) {
         personal.cases[0].closed = false;
         return reply({});
       }
-      if (path === "auth/challenges") {
-        change = data.phone;
-        return reply({ id: data.phone, demo: "123456" });
-      }
-      if (path === "auth/change") {
-        user.phone = change;
-        return reply(user);
+      if (path === "auth/contact") {
+        user.phone = data.phone;
+        return reply({});
       }
       if (path === "work")
         return reply({
@@ -204,7 +199,7 @@ for (const engine of [chromium, webkit, firefox]) {
     }
     await p.setViewportSize({ width: 390, height: 844 });
     await button(/^Попутчики/).click();
-    await p.getByLabel("Телефон взрослого").fill("+7 000 000-00-01");
+    await p.getByLabel("Почта взрослого").fill("friend@example.test");
     await button("Создать одноразовую ссылку").click();
     await acceptDecision(p);
     assert.equal(
@@ -212,14 +207,14 @@ for (const engine of [chromium, webkit, firefox]) {
       base + "/app/invite#demo-test",
     );
     await button("Готово").click();
-    await button(/^Изменить номер/).click();
-    await p.getByLabel("Новый номер").fill("+7 000 000-00-03");
-    await button("Получить два кода").click();
-    await p.getByLabel(/^Код для прежнего/).fill("123456");
-    await p.getByLabel(/^Код для \+7/).fill("123456");
-    await button("Подтвердить смену").click();
-    await acceptDecision(p);
-    await button(/Изменить номер .*00-03/).waitFor();
+    await p.locator('a[href="/app/security"]').click();
+    await button("Телефон для связи").click();
+    await p.getByLabel("Телефон", { exact: true }).fill("+7 000 000-00-03");
+    await p.getByLabel("Текущий пароль", { exact: true }).fill("fixture");
+    await button("Сохранить телефон").click();
+    await p.getByText("Телефон сохранён.").waitFor();
+    assert.equal(user.phone, "+7 000 000-00-03");
+    await button("Назад").click();
     orders = [];
     personal.cases = [
       {

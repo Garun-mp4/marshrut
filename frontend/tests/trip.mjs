@@ -117,9 +117,9 @@ for (const engine of [chromium, webkit, firefox]) {
     await price(3350);
     await button("Продолжить").click();
     await p.getByRole("heading", { name: "Оформление" }).waitFor();
-    await p.getByLabel("Телефон", { exact: true }).waitFor();
+    await p.getByLabel("Электронная почта", { exact: true }).waitFor();
     assert.equal(await p.locator(".checkout select").count(), 0);
-    assert.equal(await p.locator(".booking-login input").count(), 1);
+    assert.equal(await p.locator(".booking-login input").count(), 2);
     assert.equal(
       (await p.locator(".checkout-price strong").innerText()).replace(
         /\D/g,

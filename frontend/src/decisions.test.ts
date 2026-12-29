@@ -48,7 +48,7 @@ it("запрашивает подтверждение даже для новой
 });
 
 it("не дублирует проверку заказа и не прерывает авторизацию или удержание", () => {
-  for (const path of ["auth/challenges", "auth/verify", "holds", "orders"]) {
+  for (const path of ["auth/login", "auth/register", "holds", "orders"]) {
     expect(decisionFor(path, {})).toBeNull();
   }
 });
@@ -75,5 +75,5 @@ it("отправляет введённые данные в нужном пол�
     ).toBeUndefined();
   }
   expect(decisionFor("company/reply", { id: 1 })?.inputKey).toBe("text");
-  expect(decisionFor("traveler-link", { seatId: 1 })?.inputKey).toBe("phone");
+  expect(decisionFor("traveler-link", { seatId: 1 })?.inputKey).toBe("email");
 });

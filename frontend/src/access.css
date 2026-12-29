@@ -1,0 +1,33 @@
+.auth-form .forgot,
+.auth-form .forgot:hover {
+  align-self: flex-end;
+  margin-block: -12px -8px;
+  min-height: var(--hit);
+  font-size: 15px;
+}
+.auth-form > button.plain {
+  min-height: var(--hit);
+}
+.auth-form > h2:focus {
+  outline: none;
+}
+.auth-form input[aria-invalid="true"] {
+  border-color: var(--negative);
+}
+.auth-form [role="alert"] {
+  overflow-wrap: anywhere;
+}
+.auth-form > svg {
+  color: var(--blue);
+}
+.auth-form {
+  overflow-wrap: anywhere;
+}
+.auth-form .password-meter [role="status"]:nth-child(2) {
+  min-height: 1.4em;
+}
+@media (max-width: 340px) {
+  .auth-form .password-meter [role="status"]:nth-child(2) {
+    min-height: 2.8em;
+  }
+}

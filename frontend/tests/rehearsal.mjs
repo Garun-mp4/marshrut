@@ -1,3 +1,4 @@
+import { signIn } from "./login.mjs";
 import { localHttp } from "./localHttp.mjs";
 // Only the new disposable demo from --demo --smoke. No LAN listener.
 import assert from "node:assert/strict";
@@ -23,13 +24,7 @@ async function login(path, role) {
       () => !isSecureContext && !navigator.locks && !crypto.subtle,
     ),
   );
-  await p.getByLabel("Телефон", { exact: true }).fill("+7000000000" + role);
-  await click(p, "Получить код");
-  await p
-    .getByLabel("Код из СМС")
-    .fill((await p.getByText(/Код в симуляторе/).innerText()).slice(-6));
-  if (role) await p.getByLabel(/PIN/).fill("2718");
-  await p.locator("form button").first().click();
+  await signIn(p, role);
   await p.locator(role ? ".work-account" : ".feed-entry").waitFor();
   return p;
 }
@@ -132,13 +127,7 @@ try {
   d.on("pageerror", (e) => errors.push(e.message));
   d.setDefaultTimeout(12000);
   await d.goto(secure + "/app/driver/" + trip);
-  await d.getByLabel("Телефон", { exact: true }).fill("+71120000022");
-  await click(d, "Получить код");
-  await d
-    .getByLabel("Код из СМС")
-    .fill((await d.getByText(/Код в симуляторе/).innerText()).slice(-6));
-  await d.getByLabel(/PIN/).fill("2718");
-  await d.locator("form button").first().click();
+  await signIn(d, "71120000022");
   await d.getByRole("button", { name: /Очередь пуста/ }).waitFor();
   await d.evaluate(() => navigator.serviceWorker.ready);
   await d.context().setOffline(true);

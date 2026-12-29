@@ -56,7 +56,14 @@ def act(user, t, op, key=None, **data):
 def env():
     c = Carrier.objects.create(name="Тест", state="active")
     Plan.objects.create()
-    users = [Account.objects.create(phone=f"700000000{i:02}") for i in range(5)]
+    users = [
+        Account.objects.create(
+            phone=f"700000000{i:02}",
+            email=f"fixture{i}@example.test",
+            verified_at=now(),
+        )
+        for i in range(5)
+    ]
     for i, role in enumerate(["driver", "dispatch", "owner", "driver"]):
         Member.objects.create(carrier=c, user=users[i], role=role)
     v = Vehicle.objects.create(
@@ -433,20 +440,17 @@ def test_12_access(env):
         )
 
     client.get("/api/v1/me")
-    assert post("challenges", {}, False).status_code == 403
-    ch = post("challenges", dict(phone=u.phone, device="test")).json()
-    payload = dict(device="test", id=ch["id"], code="000000")
-    for _ in range(5):
-        assert "error" in post("verify", payload).json()
-    assert post("verify", dict(payload, code=ch["demo"])).status_code == 409
+    assert post("login", {}, False).status_code == 403
+    for op in ("verify", "challenges", "change"):
+        assert post(op, {}).status_code == 404
 
 
 def test_invitation(env):
     t, d, m, o, r, u = env
-    inv = act(o, t, "invite", carrier=t.carrier_id, phone=u.phone, role="driver")
-    act(u, t, "accept", **inv)
+    inv = act(o, t, "invite", carrier=t.carrier_id, email=u.email, role="driver")
+    act(u, t, "accept", pin="1428", **inv)
     with pytest.raises(Fault):
-        act(u, t, "accept", **inv)
+        act(u, t, "accept", pin="1428", **inv)
 
 
 def test_calendar(env):

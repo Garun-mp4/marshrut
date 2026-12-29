@@ -1,6 +1,6 @@
+import { signIn } from "./login.mjs";
 import assert from "node:assert/strict";
 import { chromium, webkit } from "playwright";
-import { staffPin } from "./staffPin.mjs";
 import { acceptDecision } from "./decide.mjs";
 const base = process.env.MR_BASE;
 assert(/^http:\/\/localhost:\d+$/.test(base) && !base.endsWith(":5173"));
@@ -27,15 +27,9 @@ for (const engine of [chromium, webkit]) {
         fullPage: true,
       });
   };
-  async function login(page, phone, pin = "") {
+  async function login(page, phone) {
     await page.goto(base + "/app/profile");
-    await page.getByLabel("Телефон", { exact: true }).fill(phone);
-    await page.getByText("Получить код", { exact: true }).click();
-    await page
-      .getByLabel("Код из СМС")
-      .fill((await page.getByText(/Код в симуляторе/).innerText()).slice(-6));
-    if (pin) await page.getByLabel(/PIN/).fill(pin);
-    await page.locator("form button").first().click();
+    await signIn(page, phone);
     await page.getByRole("heading", { name: "Мой профиль" }).waitFor();
   }
   try {
@@ -106,14 +100,14 @@ for (const engine of [chromium, webkit]) {
       403,
     );
     const returning = await b.newPage();
-    await login(returning, phone, "7035");
+    await login(returning, phone);
     await returning
       .locator(".mode-options")
       .getByText("Панель водителя")
       .click();
     await returning.locator(".work-tabs").waitFor();
     const admin = await b.newPage();
-    await login(admin, "+70000000005", staffPin(5));
+    await login(admin, "+70000000005");
     await admin.getByText("Перейти в режим администратора").click();
     await admin.getByRole("heading", { name: "Платформа" }).waitFor();
     assert.equal(await admin.locator(".mode-options").count(), 0);

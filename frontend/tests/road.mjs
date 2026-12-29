@@ -1,3 +1,4 @@
+import { signIn } from "./login.mjs";
 import { acceptDecision } from "./decide.mjs";
 // On a disposable demo, park a real driver tab offline at the second stop.
 import { chromium } from "playwright";
@@ -24,13 +25,7 @@ async function login(i) {
   const p = await browser.newPage({ viewport: { width: 360, height: 720 } });
   p.setDefaultTimeout(12000);
   await p.goto(base + "/app/profile");
-  await p.getByLabel("Выбрать демоаккаунт").selectOption("+7000000000" + i);
-  await click(p, "Получить код");
-  await p
-    .getByLabel("Код из СМС")
-    .fill((await p.getByText(/Код в симуляторе/).innerText()).slice(-6));
-  if (i) await p.getByLabel(/PIN/).fill("2718");
-  await p.locator("form button").first().click();
+  await signIn(p, i);
   await p
     .getByText("Выйти", { exact: true })
     .first()

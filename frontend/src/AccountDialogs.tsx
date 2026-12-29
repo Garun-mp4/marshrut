@@ -1,10 +1,9 @@
 import { useContext, useState, type ReactNode } from "react";
 import { BellRing, Clock3, Copy, UsersRound } from "lucide-react";
-import { api, device, type Data } from "./net";
+import { type Data } from "./net";
 import { Field, Session, useAction, today, Wait, type useData } from "./ui";
 import { ExamplePerson, PersonFields } from "./PassengerForm";
 import { travellerDefaults, travellerErrors } from "./traveller";
-import { phoneLabel } from "./profileTools";
 import { Switch } from "./ProfileControls";
 import { Sheet } from "./TripDetails";
 
@@ -222,148 +221,6 @@ export function TripReminders({ close, saved }: DialogProps) {
   );
 }
 
-const digits = (value: string) =>
-  value.replace(/\D/g, "").replace(/^8(?=\d{10}$)/, "7");
-function PhoneInput({
-  label,
-  value,
-  on,
-  disabled,
-}: {
-  label: string;
-  value: string;
-  on: (v: string) => void;
-  disabled?: boolean;
-}) {
-  return (
-    <Field
-      label={label}
-      type="tel"
-      inputMode="tel"
-      placeholder="+7 000 000-00-00"
-      disabled={disabled}
-      value={value}
-      on={on}
-    />
-  );
-}
-
-export function PhoneChange({ close, saved }: DialogProps) {
-  const u = useContext(Session),
-    [number, set] = useState("");
-  const phone = digits(number);
-  const a = useAction({
-    label: phoneLabel(u.phone) + " → " + phoneLabel(phone),
-  });
-  const [sending, send] = useState(false);
-  const [error, fail] = useState("");
-  const [codes, challenge] = useState<Data>();
-  const [oldCode, old] = useState("");
-  const [code, next] = useState("");
-  async function request() {
-    send(true);
-    fail("");
-    a.clearError();
-    try {
-      const x = await api("auth/challenges", { phone: u.phone, device });
-      const y = await api("auth/challenges", { phone, device });
-      challenge({ x, y });
-    } catch (e) {
-      fail(e instanceof Error ? e.message : "Не удалось получить коды");
-    } finally {
-      send(false);
-    }
-  }
-  return (
-    <Sheet
-      title="Изменить номер"
-      close={close}
-      footer={
-        codes ? (
-          <Save
-            busy={a.busy}
-            disabled={!/^\d{6}$/.test(oldCode) || !/^\d{6}$/.test(code)}
-            onClick={() =>
-              a.run(
-                "auth/change",
-                { id: codes.y.id, old: codes.x.id, code, oldCode, device },
-                () => saved("Номер телефона изменён"),
-              )
-            }
-          >
-            Подтвердить смену
-          </Save>
-        ) : (
-          <Save
-            busy={sending}
-            disabled={!/^7\d{10}$/.test(phone) || phone === u.phone}
-            onClick={request}
-          >
-            Получить два кода
-          </Save>
-        )
-      }
-    >
-      <div className="account-phone">
-        <small>Номер для входа</small>
-        <strong>{phoneLabel(u.phone)}</strong>
-      </div>
-      {codes ? (
-        <>
-          <Field
-            label={"Код для прежнего номера · демо " + codes.x.demo}
-            inputMode="numeric"
-            maxLength={6}
-            value={oldCode}
-            on={old}
-          />
-          <Field
-            label={"Код для " + phoneLabel(phone) + " · демо " + codes.y.demo}
-            inputMode="numeric"
-            maxLength={6}
-            value={code}
-            on={next}
-          />
-          <button
-            className="plain"
-            disabled={a.busy}
-            onClick={() => {
-              challenge(undefined);
-              old("");
-              next("");
-              a.clearError();
-            }}
-          >
-            Вернуться к вводу номера
-          </button>
-        </>
-      ) : (
-        <>
-          <PhoneInput
-            label="Новый номер"
-            value={number}
-            disabled={sending}
-            on={set}
-          />
-          {phone === u.phone && (
-            <small>Этот номер уже используется для входа.</small>
-          )}
-        </>
-      )}
-      <small>
-        Понадобится код с каждого номера. После смены номера другие сеансы
-        завершатся.
-      </small>
-      {error && (
-        <p role="alert" className="alert">
-          {error}
-        </p>
-      )}
-      {a.feedback}
-    </Sheet>
-  );
-}
-
 export function Companions({
   close,
   grants,
@@ -372,10 +229,9 @@ export function Companions({
   grants?: Data[];
 }) {
   const a = useAction();
-  const [number, set] = useState("");
+  const [email, set] = useState("");
   const [link, show] = useState("");
   const [notice, say] = useState("");
-  const phone = digits(number);
   async function copy() {
     try {
       await navigator.clipboard.writeText(link);
@@ -394,11 +250,11 @@ export function Companions({
         ) : (
           <Save
             busy={a.busy}
-            disabled={!/^7\d{10}$/.test(phone)}
+            disabled={!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)}
             onClick={() =>
               a.run(
                 "companion",
-                { phone },
+                { email },
                 (x) => show(location.origin + "/app/invite#" + x.token),
                 "",
               )
@@ -412,8 +268,7 @@ export function Companions({
       {link ? (
         <>
           <p>
-            Передайте ссылку попутчику с номером {phoneLabel(phone)}. Она
-            действует 24 часа.
+            Передайте ссылку попутчику с почтой {email}. Она действует 24 часа.
           </p>
           <label>
             Ссылка для приглашения
@@ -437,9 +292,10 @@ export function Companions({
             Попутчик сам заполнит данные по ссылке. При оформлении билета вы
             сможете выбрать его по номеру приглашения.
           </small>
-          <PhoneInput
-            label="Телефон взрослого"
-            value={number}
+          <Field
+            type="email"
+            label="Почта взрослого"
+            value={email}
             disabled={a.busy}
             on={set}
           />

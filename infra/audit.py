@@ -23,6 +23,13 @@ ENV = dict(
     os.environ,
     COMPOSE_PROJECT_NAME=NAME,
     MR_DB="marshrut_demo",
+    MR_FIXTURES="1",
+    MR_ADMIN_EMAIL="platform@example.test",
+    MR_EMAIL_HOST="127.0.0.1",
+    MR_EMAIL_USER="",
+    MR_EMAIL_PASSWORD="",
+    MR_EMAIL_TLS="0",
+    MR_EMAIL_FROM="mail@marshrut.test",
     PGPASSWORD=secrets.token_urlsafe(24),
     PYTHONUTF8="1",
 )
@@ -94,11 +101,15 @@ def rehearsal(host, api, web, manage, smoke):
             MR_DEMO_HOST="marshrut.test",
             __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS="marshrut.test",
         )
+    ENV["MR_SITE_URL"] = f"http://127.0.0.1:{web}"
     manage("migrate")
+    manage("access", "--init-admin")
     manage("demo")
     trip = json.loads(
         run(PY, "backend/manage.py", "feature_demo", "--examples", capture=True)
     )
+    for number in ("70000000000", "70000000003", "71120000022"):
+        manage("fixture_login", number)
     run(NPM, "ci", "--prefer-offline", "--no-audit", "--no-fund", cwd=WEB)
     run(NPM, "run", "build", cwd=WEB)
     base = f"http://{host}:{web}"
@@ -147,10 +158,16 @@ def rehearsal(host, api, web, manage, smoke):
             time.sleep(0.5)
         else:
             raise RuntimeError("Стенд не ответил. Проверьте логи в " + str(LAB))
-        print("Пассажир +70000000000", base + "/app?date=" + trip["date"])
-        print("Диспетчер +70000000003", base + "/app/company/" + str(trip["company"]))
-        print("Георгий +71120000022", base + "/app/driver/" + str(trip["id"]))
-        print("PIN 2718 · Учебный стенд · Для остановки нажмите Ctrl+C", flush=True)
+        print(
+            "Учебный стенд",
+            base + "/app?date=" + trip["date"],
+            "Почта",
+            ENV["MR_MAIL_URL"],
+            flush=True,
+        )
+        print(
+            "Личные данные учебного входа", LAB / ".local" / "login-*.json", flush=True
+        )
         if smoke:
             if host == "127.0.0.1":
                 run(
@@ -235,6 +252,11 @@ def main():
         ):
             raise ValueError("MR_AUDIT_SUBNET must be a free private IPv4 /28")
         source += f"\nnetworks:\n  default:\n    ipam:\n      config:\n        - subnet: {network}\n"
+    for port_number in (8025, 1025):
+        endpoint = f"127.0.0.1:{port_number}:{port_number}"
+        if source.count(endpoint) != 1:
+            raise RuntimeError("Review Mailpit binding first")
+        source = source.replace(endpoint, f"127.0.0.1::{port_number}")
     (LAB / "compose.yaml").write_text(
         source.replace(binding, "127.0.0.1::5432"), encoding="utf-8"
     )
@@ -244,11 +266,20 @@ def main():
         db = run("docker", "compose", "port", "db", "5432", capture=True).strip()
         if not db.startswith("127.0.0.1:") or db.endswith(":55437"):
             raise RuntimeError(db)
+        smtp, mail = [
+            run("docker", "compose", "port", "mail", p, capture=True).strip()
+            for p in ("1025", "8025")
+        ]
+        if not all(x.startswith("127.0.0.1:") for x in (smtp, mail)):
+            raise RuntimeError("Mail sandbox must be local")
         api, web = port(), port()
         if api == web or min(api, web) <= 8000:
             raise RuntimeError("Unexpected local ports")
         ENV.update(
             MR_PY=PY,
+            MR_EMAIL_PORT=smtp.split(":")[1],
+            MR_MAIL_URL="http://" + mail,
+            MR_SITE_URL=f"http://localhost:{web}",
             MR_PG_PORT=db.split(":")[1],
             MR_TEST_API=str(api),
             MR_UPDATE_SW="1",
@@ -281,8 +312,9 @@ def main():
         manage(
             "shell",
             "-c",
-            "from core.models import Account; a=Account.objects.get(pk=100000); assert a.name=='Before' and a.epoch==1 and a.pin_hash==''",
+            "from core.models import Account; a=Account.objects.get(pk=100000); assert a.name=='Before' and a.epoch==2 and a.pin_hash==''",
         )
+        manage("access", "--init-admin")
         manage("demo")
         run(
             PY,
@@ -374,9 +406,16 @@ def main():
                 "roles",
                 "management history",
                 "features",
+                "access",
             )
             if options.admin:
-                cases = ("admin", "decisions", "e2e landing", "operations", "management history")
+                cases = (
+                    "admin",
+                    "decisions",
+                    "e2e landing",
+                    "operations",
+                    "management history",
+                )
             if options.roles:
                 cases = (
                     "onboarding",

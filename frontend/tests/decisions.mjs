@@ -219,10 +219,10 @@ for (const engine of [chromium, webkit, firefox]) {
     unclaimed = true;
     await p.reload();
     await click("Дать доступ попутчику");
-    const phone = dialog.getByLabel("Телефон попутчика");
+    const phone = dialog.getByLabel("Почта попутчика");
     await phone.fill("+7 900");
     assert(await question.isDisabled());
-    await phone.fill("+7 900 000-00-01");
+    await phone.fill("guest@example.test");
     await acceptDecision(p);
     assert.equal(
       await dialog.getByLabel("Ссылка на поездку").inputValue(),
@@ -230,7 +230,7 @@ for (const engine of [chromium, webkit, firefox]) {
     );
     assert.deepEqual(posts.at(-1), {
       path: "traveler-link",
-      data: { seatId: 1, phone: "+7 900 000-00-01" },
+      data: { seatId: 1, email: "guest@example.test" },
     });
     await click("Закрыть");
     await p.goto(base + "/app/profile");

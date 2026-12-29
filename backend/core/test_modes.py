@@ -61,8 +61,7 @@ def test_register_and_replay(env):
     }
     new_id = act(user, t, "company/publish", carrier=carrier, spec=spec)["id"]
     assert client.get("/api/v1/driver").json()[0]["id"] == new_id
-    assert "error" in login(user)[1]
-    assert login(user, "5309")[1]["id"] == user.id
+    assert login(user)[1]["id"] == user.id
 
 
 def test_platform_exclusive(env):
@@ -72,8 +71,7 @@ def test_platform_exclusive(env):
     u.save()
     with pytest.raises(IntegrityError), transaction.atomic():
         Account.objects.filter(pk=owner.pk).update(admin=True)
-    assert "error" in login(u)[1]
-    admin, _ = login(u, "87314129")
+    admin, _ = login(u)
     assert admin.get("/api/v1/platform").status_code == 200
     for other in (driver, owner):
         client, _ = login(other)
@@ -106,7 +104,7 @@ def test_platform_case_and_journal(env):
     admin.admin = True
     admin.pin_hash = make_password("87314129")
     admin.save()
-    client, _ = login(admin, "87314129")
+    client, _ = login(admin)
     case = Case.objects.create(
         carrier=trip.carrier, trip=trip, author=admin, kind="Спорная отметка"
     )
@@ -154,7 +152,7 @@ def test_join_preview_and_applications(env):
         owner,
         trip,
         "invite",
-        phone=passenger.phone,
+        email=passenger.email,
         carrier=trip.carrier_id,
         role="driver",
     )
@@ -170,8 +168,7 @@ def test_join_preview_and_applications(env):
     assert not passenger.has_staff_pin
     act(passenger, trip, "accept", pin="7421", **invite)
     assert preview(client).status_code == 409
-    assert login(passenger, "7421")[1]["id"] == passenger.pk
-    assert "error" in login(passenger, "2718")[1]
+    assert login(passenger)[1]["id"] == passenger.pk
     result = act(passenger, trip, "apply", name=" Компания ", details="Маршрут")
     url = "/api/v1/applications"
     assert client.get(url).json() == [

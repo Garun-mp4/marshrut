@@ -151,6 +151,18 @@ for (const engine of [chromium, webkit, firefox]) {
     await go("navigation");
     await demo.getByRole("link", { name: "Панель водителя" }).click();
     await demo.getByText(/Рейсы и смены/).waitFor();
+    await go("passwords");
+    for (const [label, level] of [
+      ["Слабый", 1],
+      ["Средняя надёжность", 2],
+      ["Надёжный", 3],
+      ["Пусто", 0],
+    ]) {
+      await button(label, demo).click();
+      await demo
+        .locator('.password-meter[data-level="' + level + '"]')
+        .waitFor();
+    }
     await go("fields");
     await demo.getByLabel("Имя пассажира").fill("1");
     await button("Наличные", demo).click();

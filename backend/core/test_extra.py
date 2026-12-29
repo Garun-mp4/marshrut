@@ -1,7 +1,6 @@
 from datetime import timedelta
 
 import pytest
-from django.test import Client
 from django.utils.timezone import now
 
 from .common import Fault
@@ -75,7 +74,7 @@ def test_cancel_after_ticket(env):
 
 def test_companion_only_own_seat(env):
     t, d, m, o, r, u = env
-    inv = act(u, t, "companion", phone=r.phone)
+    inv = act(u, t, "companion", email=r.email)
     person = dict(
         name="Тест Тестов",
         type="паспорт",
@@ -115,26 +114,24 @@ def test_receipt_delayed_then_duplicate(env):
     assert job.payload["duplicateIgnored"] and job.attempts == 2
 
 
-def test_change_phone(env):
-    t, d, m, o, r, u = env
-    c = Client()
+def test_contact_is_not_an_identity(env):
+    from .test_workspace import login
 
-    def post(path, **data):
-        return c.post(
-            "/api/v1/auth/" + path,
-            {"device": "abc", **data},
+    u = env[-1]
+    client, _ = login(u)
+    before = u.phone
+    assert (
+        client.post(
+            "/api/v1/auth/contact",
+            {"phone": "70000009999", "current": "fixture"},
             content_type="application/json",
-        ).json()
-
-    challenge = post("challenges", phone=u.phone)
-    post("verify", id=challenge["id"], code=challenge["demo"])
-    old = post("challenges", phone=u.phone)
-    new = post("challenges", phone="70000009999")
-    result = post(
-        "change", id=new["id"], code=new["demo"], old=old["id"], oldCode=old["demo"]
+        ).status_code
+        == 200
     )
     u.refresh_from_db()
-    assert u.epoch == 2 and u.phone == "70000009999" and result["id"] == u.id
+    assert (
+        u.phone == before and client.get("/api/v1/me").json()["phone"] == "70000009999"
+    )
 
 
 def test_phone_and_expiring_block(env):

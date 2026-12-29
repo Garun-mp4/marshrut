@@ -1,5 +1,4 @@
 import type { Data } from "./net";
-import { phoneLabel } from "./profileTools";
 
 export type Decision = {
   title: string;
@@ -9,7 +8,7 @@ export type Decision = {
   cancel?: string;
   danger?: boolean;
   input?: string;
-  inputKey?: "phone" | "reason" | "text";
+  inputKey?: "email" | "reason" | "text";
   choices?: string[];
 };
 export type ActionContext = {
@@ -62,8 +61,8 @@ export function decisionFor(
     return { ...question, input: reasons[op], inputKey: "reason" };
   if (op === "reply" && !d.text)
     return { ...question, input: "Ответ на отзыв", inputKey: "text" };
-  if (op === "traveler-link" && !d.phone)
-    return { ...question, input: "Телефон попутчика", inputKey: "phone" };
+  if (op === "traveler-link" && !d.email)
+    return { ...question, input: "Почта попутчика", inputKey: "email" };
   return question;
 }
 
@@ -81,12 +80,7 @@ function describe(
             "Новые сообщения останутся непрочитанными. Решения по заменам и предложениям не изменятся.",
           accept: "Прочитать все",
         };
-  if (
-    path === "auth/challenges" ||
-    path === "auth/verify" ||
-    path === "holds" ||
-    path === "orders"
-  )
+  if (path.startsWith("auth/") || path === "holds" || path === "orders")
     return null;
   if (path === "profile" && d.identity === null) return null;
   if (context.autoRelease && d.holdOnly && /^orders\/[^/]+\/cancel$/.test(path))
@@ -290,7 +284,7 @@ function describe(
           ? "По ссылке попутчик сможет заполнить свои данные в течение суток."
           : "По ссылке попутчик получит доступ к своей поездке.",
         false,
-        phoneLabel(d.phone || ""),
+        d.email || "",
       );
     case "profile":
       return d.identity
@@ -306,14 +300,6 @@ function describe(
             "Сохранить",
             "Новые настройки будут действовать для ваших поездок.",
           );
-    case "change":
-      return ask(
-        "Сменить номер входа?",
-        "Сменить номер",
-        "На остальных устройствах придётся войти заново.",
-        false,
-        context.label ? undefined : "Проверьте новый номер перед сменой.",
-      );
     case "appeal":
       return ask(
         "Отправить на пересмотр?",
@@ -593,7 +579,7 @@ function describe(
         "После принятия приглашения сотрудник получит указанные права.",
         false,
         [
-          phoneLabel(d.phone || ""),
+          d.email || "",
           roles[d.role],
           d.editor && "Управление парком и расписанием",
         ]

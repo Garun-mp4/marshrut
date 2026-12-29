@@ -1,4 +1,4 @@
-import { staffPin } from "./staffPin.mjs";
+import { signIn } from "./login.mjs";
 import { acceptDecision } from "./decide.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
@@ -50,12 +50,7 @@ async function page(path, w = 390) {
 }
 const click = (p, t) => p.getByText(t, { exact: true }).first().click();
 async function login(p, i) {
-  await p.getByLabel("Выбрать демоаккаунт").selectOption("+7000000000" + i);
-  await click(p, "Получить код");
-  const code = (await p.getByText(/Код в симуляторе/).innerText()).slice(-6);
-  await p.getByLabel("Код из СМС").fill(code);
-  if (i) await p.getByLabel(/PIN/).fill(staffPin(i));
-  await p.locator("form button").first().click();
+  await signIn(p, i);
 }
 try {
   let p = await page(process.argv.includes("landing") ? "/" : "/app");
@@ -84,16 +79,8 @@ try {
   const form = p.locator(".booking-login");
   await form.waitFor();
   assert.equal(await form.locator("select").count(), 0);
-  assert.equal(await form.locator("input").count(), 1);
-  await click(p, "Получить код");
-  await form.locator(".demo-code").waitFor();
-  assert.equal(await form.locator("input").count(), 1);
-  await click(p, "Вставить");
-  assert.equal(
-    await p.getByLabel("Код подтверждения").inputValue(),
-    await form.locator(".demo-code strong").innerText(),
-  );
-  await click(p, "Войти и продолжить");
+  assert.equal(await form.locator("input").count(), 2);
+  await signIn(p, 0);
   await click(p, "Забронировать");
   await p.getByText("Укажите фамилию и имя").waitFor();
   assert(

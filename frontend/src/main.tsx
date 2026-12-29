@@ -25,6 +25,7 @@ import "./service.css";
 import { Waitlist } from "./Waitlist";
 import { DriverShifts } from "./Shifts";
 import { Notices } from "./Notices";
+import { AccessLink, Security } from "./Access";
 import Landing from "./Landing";
 const client = new QueryClient();
 function App() {
@@ -50,13 +51,24 @@ function App() {
     function changed(e: StorageEvent) {
       if (e.key !== "mrAccount") return;
       void client.cancelQueries({ queryKey: ["me"] });
-      sessionStorage.clear();
-      client.removeQueries({ predicate: (q) => q.queryKey[0] !== "me" });
+      // A guest may confirm a letter in another tab. Keep public seat data
+      // mounted while /me refreshes, otherwise the original selection is lost.
+      if (e.oldValue || account.current) {
+        sessionStorage.clear();
+        client.removeQueries({ predicate: (q) => q.queryKey[0] !== "me" });
+      }
       client.setQueryData(["me"], {});
       client.invalidateQueries({ queryKey: ["me"] });
     }
+    function restored(e: PageTransitionEvent) {
+      if (e.persisted && navigator.onLine) location.reload();
+    }
+    window.addEventListener("pageshow", restored);
     window.addEventListener("storage", changed);
-    return () => window.removeEventListener("storage", changed);
+    return () => {
+      window.removeEventListener("pageshow", restored);
+      window.removeEventListener("storage", changed);
+    };
   }, []);
   const offline =
     pathname === "/app/shifts" ||
@@ -93,6 +105,15 @@ function App() {
             Учебные рейсы · используйте только вымышленные данные
           </div>
           <Routes key={generation}>
+            <Route path="/app/access" element={<AccessLink />} />
+            <Route
+              path="/app/security"
+              element={
+                <Gate>
+                  <Security />
+                </Gate>
+              }
+            />
             <Route
               path="/app/become-driver"
               element={

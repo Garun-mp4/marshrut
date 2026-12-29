@@ -21,10 +21,8 @@ function Question({ options, finish }: Pending) {
   const [text, edit] = useState("");
   const [method, pick] = useState(options.choices?.[0]);
   const dismiss = () => finish(null);
-  const phone = options.inputKey === "phone";
-  const valid = phone
-    ? /^7[0-9]{10}$/.test(text.replace(/[ ()-]|^\+/g, ""))
-    : !!text.trim();
+  const email = options.inputKey === "email";
+  const valid = email ? /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text) : !!text.trim();
   return (
     <Sheet
       title={options.title}
@@ -65,17 +63,15 @@ function Question({ options, finish }: Pending) {
         {options.input && (
           <label>
             {options.input}
-            {phone ? (
+            {email ? (
               <>
                 <input
-                  type="tel"
-                  placeholder="+7 900 000-00-00"
+                  type="email"
                   value={text}
                   onChange={(e) => edit(e.target.value)}
                 />
                 <small>
-                  Введите номер с +7. Попутчик сможет открыть ссылку с этим
-                  номером в течение суток.
+                  Попутчик сможет открыть ссылку с этой почтой в течение суток.
                 </small>
               </>
             ) : (

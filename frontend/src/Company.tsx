@@ -961,7 +961,7 @@ function Staff({ x, c, me }: { x: Data; c: number; me: boolean }) {
 }
 function InviteStaff({ c, close }: { c: number; close: () => void }) {
   const [role, setRole] = useState("driver"),
-    [phone, setPhone] = useState(""),
+    [email, setEmail] = useState(""),
     [editor, allow] = useState(false),
     [link, show] = useState(""),
     [note, say] = useState("");
@@ -974,7 +974,7 @@ function InviteStaff({ c, close }: { c: number; close: () => void }) {
       {link ? (
         <>
           <p>
-            Передайте ссылку сотруднику с номером {phone}. Она действует сутки.
+            Передайте ссылку сотруднику с почтой {email}. Она действует сутки.
           </p>
           <label>
             Ссылка на приглашение
@@ -998,11 +998,10 @@ function InviteStaff({ c, close }: { c: number; close: () => void }) {
       ) : (
         <>
           <Field
-            label="Телефон"
-            type="tel"
-            placeholder="+7 900 000-00-00"
-            value={phone}
-            on={setPhone}
+            label="Почта сотрудника"
+            type="email"
+            value={email}
+            on={setEmail}
           />
           <Field
             label="Роль"
@@ -1027,15 +1026,13 @@ function InviteStaff({ c, close }: { c: number; close: () => void }) {
           )}
           {a.feedback}
           <button
-            disabled={
-              a.busy || !/^7\d{10}$/.test(phone.replace(/[ ()+-]/g, ""))
-            }
+            disabled={a.busy || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)}
             onClick={() =>
               a.run(
                 "invite",
                 {
                   carrier: c,
-                  phone,
+                  email,
                   role,
                   editor: role === "driver" && editor,
                 },

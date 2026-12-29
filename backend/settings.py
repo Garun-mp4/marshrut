@@ -63,3 +63,20 @@ CSRF_TRUSTED_ORIGINS = ["http://localhost:5173", "http://127.0.0.1:5173"]
 DOC_KEY = secret("documents")
 
 WAIT_SECONDS = min(300, max(1, int(os.getenv("MR_WAIT_SECONDS", "300"))))
+
+# Absolute links never use Host or forwarded headers from a request.
+MR_SITE_URL = os.getenv("MR_SITE_URL", "http://127.0.0.1:5173").rstrip("/")
+MR_FIXTURES = os.getenv("MR_FIXTURES") == "1" and not SESSION_COOKIE_SECURE
+SESSION_COOKIE_HTTPONLY = True
+SECURE_REFERRER_POLICY = "no-referrer"
+EMAIL_HOST = os.getenv("MR_EMAIL_HOST", "127.0.0.1")
+EMAIL_PORT = int(os.getenv("MR_EMAIL_PORT", "1025"))
+EMAIL_HOST_USER = os.getenv("MR_EMAIL_USER", "")
+EMAIL_HOST_PASSWORD = os.getenv("MR_EMAIL_PASSWORD", "")
+EMAIL_USE_TLS = os.getenv("MR_EMAIL_TLS") == "1"
+EMAIL_TIMEOUT = 5
+DEFAULT_FROM_EMAIL = os.getenv("MR_EMAIL_FROM", "MARSHRUT <mail@marshrut.test>")
+PASSWORD_HASHERS = [
+    "django.contrib.auth.hashers.Argon2PasswordHasher",
+    "django.contrib.auth.hashers.PBKDF2PasswordHasher",
+]

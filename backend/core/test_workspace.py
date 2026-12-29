@@ -12,21 +12,16 @@ env = setup
 pytestmark = pytest.mark.django_db(transaction=True)
 
 
-def login(u, pin="2718"):
+def login(u):
+    from django.contrib.auth.hashers import make_password
+
     client = Client()
-    challenge = client.post(
-        "/api/v1/auth/challenges",
-        {"phone": u.phone, "device": "test"},
-        content_type="application/json",
-    ).json()
+    if not u.password:
+        u.password = make_password("fixture")
+        u.save(update_fields=["password"])
     response = client.post(
-        "/api/v1/auth/verify",
-        {
-            "id": challenge["id"],
-            "code": challenge["demo"],
-            "device": "test",
-            "pin": pin,
-        },
+        "/api/v1/auth/login",
+        {"email": u.email, "password": "fixture"},
         content_type="application/json",
     ).json()
     return client, response
@@ -70,11 +65,11 @@ def test_change_pin(env):
     a, _ = login(d)
     b, _ = login(d)
     assert post(a, t, "pin", old="0000", pin="4321").json().get("error")
-    assert post(a, t, "pin", old="2718", pin="4321").status_code == 200
+    assert post(a, t, "pin", old="fixture", pin="4321").status_code == 200
     assert not b.get("/api/v1/me").json()
     assert a.get("/api/v1/me").json()["id"] == d.pk
-    assert login(d)[1].get("error")
-    assert login(d, "4321")[1]["id"] == d.pk
+    assert login(d)[1]["id"] == d.pk
+    assert post(a, t, "pin", old="4321", pin="4835").json() == {}
 
 
 def test_limits(env):

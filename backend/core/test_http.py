@@ -21,11 +21,27 @@ from .models import Account, Event, Order, Trip
 
 
 def session(user):
-    client = Client()
-    s = client.session
-    s.update(dict(uid=user.pk, epoch=user.epoch))
-    s.save()
+    import secrets
+
+    from django.contrib.auth.hashers import make_password
+    from django.utils.timezone import now
+
+    password = secrets.token_urlsafe(24)
+    user.email = f"load{user.pk}@example.test"
+    user.password = make_password(password)
+    user.verified_at = now()
+    user.save(update_fields=["email", "password", "verified_at"])
+    client = Client(enforce_csrf_checks=True)
     client.get("/api/v1/me")
+    assert (
+        client.post(
+            "/api/v1/auth/login",
+            dict(email=user.email, password=password),
+            content_type="application/json",
+            HTTP_X_CSRFTOKEN=client.cookies["mr_csrf"].value,
+        ).json()["id"]
+        == user.pk
+    )
     return {
         "Cookie": "; ".join(
             c.OutputString().split(";")[0] for c in client.cookies.values()

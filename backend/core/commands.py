@@ -4,9 +4,10 @@ from datetime import timedelta
 from django.contrib.auth.hashers import make_password
 from django.utils.timezone import now
 
+from .auth import invitations, recipient
 from .booking import change, expire, finalize, identity, reserve, sale_queue
 from .booking_reads import lock_trip
-from .common import bump, check, digest, issue, member, phone, require, seal, staff
+from .common import bump, check, digest, issue, member, require, seal, staff
 from .models import (
     Carrier,
     Case,
@@ -59,10 +60,10 @@ def command(path, u, d, e):
         )
         require(s.order.buyer == u)
         token = Invite.objects.create(
-            phone=phone(d["phone"]),
+            **recipient(d["email"]),
             role="traveler",
             until=now() + timedelta(days=1),
-            detail={"seat": s.pk},
+            detail={"seat": s.pk, "issuedBy": e.key},
         )
         return {"token": token.pk}
     if path == "profile":
@@ -125,7 +126,7 @@ def command(path, u, d, e):
         e.carrier = c
         return {"id": c.id}
     if path == "accept":
-        inv = Invite.objects.select_for_update().get(pk=d["token"], phone=u.phone)
+        inv = invitations(u).select_for_update().get(pk=d["token"])
         check(
             not inv.used and inv.until > now(), "Приглашение использовано или истекло"
         )
@@ -152,6 +153,8 @@ def command(path, u, d, e):
         elif inv.role == "companion":
             inv.detail["identity"] = seal(identity(d["identity"]))
         else:
+            if not u.has_staff_pin:
+                check("pin" in d, "Задайте личный PIN")
             if "pin" in d:
                 u.refresh_from_db(fields=["pin_hash"])
                 check(not u.has_staff_pin, "PIN уже установлен. Откройте ссылку заново")
@@ -178,11 +181,11 @@ def command(path, u, d, e):
             )
             e.carrier = c
         inv = Invite.objects.create(
-            phone=phone(d["phone"]),
+            **recipient(d["email"]),
             carrier=c,
             role=d["role"] if c else "companion",
             until=now() + timedelta(hours=24),
-            detail=dict(owner=u.pk, editor=bool(d.get("editor"))),
+            detail=dict(owner=u.pk, editor=bool(d.get("editor")), issuedBy=e.key),
         )
         return {"token": inv.id}
     if path == "appeal":

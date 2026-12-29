@@ -1,3 +1,4 @@
+import { signIn, fixture } from "./login.mjs";
 import { acceptDecision } from "./decide.mjs";
 // Run against a disposable, freshly seeded database only.
 import { chromium, webkit } from "playwright";
@@ -49,12 +50,7 @@ const shot = async (label) => {
 mkdirSync("../.local/work", { recursive: true });
 try {
   await p.goto(root);
-  await p.getByLabel("Выбрать демоаккаунт").selectOption("+70000000002");
-  await click("Получить код");
-  const code = (await p.getByText(/Код в симуляторе/).innerText()).slice(-6);
-  await p.getByLabel("Код из СМС").fill(code);
-  await p.getByLabel(/PIN/).fill("2718");
-  await p.locator("form button").first().click();
+  await signIn(p, 2);
   await p.locator(".work-tabs").waitFor();
   await shot("home");
   await p.goto(root + "/cab/setup");
@@ -209,15 +205,21 @@ try {
       ),
   );
   await p.goto(root + "/cab/security");
-  await p.getByLabel("Текущий PIN").fill("2718");
+  const initial = p.getByLabel("Текущий пароль");
+  await p
+    .getByLabel(/Текущий/)
+    .first()
+    .waitFor();
+  if (await initial.count()) await initial.fill(fixture(2).password);
+  else await p.getByLabel("Текущий PIN").fill("8135");
   await p.getByLabel(/Новый PIN/).fill("3624");
   await p.getByLabel(/Повторите PIN/).fill("3624");
   await click("Сменить PIN");
   await acceptDecision(p, "Сменить PIN");
   await p.getByText("PIN изменён").waitFor();
   await p.getByLabel("Текущий PIN").fill("3624");
-  await p.getByLabel(/Новый PIN/).fill("2718");
-  await p.getByLabel(/Повторите PIN/).fill("2718");
+  await p.getByLabel(/Новый PIN/).fill("8135");
+  await p.getByLabel(/Повторите PIN/).fill("8135");
   await click("Сменить PIN");
   await acceptDecision(p, "Сменить PIN");
   await p.getByText("PIN изменён").waitFor();

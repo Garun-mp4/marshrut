@@ -148,7 +148,11 @@ def logged_as(uid, epoch, key, op, d, fn):
     if previous:
         check(previous[0] == h, "Ключ операции уже использован", "KEY_REUSED")
         result = json.loads(previous[1])
-        if "sealedToken" in result:
+        if result.get("invitation"):
+            from .models import Invite
+
+            return {"token": Invite.objects.only("pk").get(detail__issuedBy=key).pk}
+        if "sealedToken" in result:  # read-only compatibility with old events
             return {"token": read(result["sealedToken"])}
         return result
     e = Event(key=key, actor=u, digest=h, kind=op)
@@ -166,7 +170,7 @@ def logged_as(uid, epoch, key, op, d, fn):
         distribute(e.trip)
         if "rev" in out:
             out["rev"] = e.trip.rev
-    e.result = {"sealedToken": seal(out["token"])} if "token" in out else out
+    e.result = {"invitation": True} if "token" in out else out
     if op in ("holds", "orders"):
         with connection.cursor() as cursor:
             cursor.execute(

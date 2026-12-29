@@ -95,7 +95,33 @@ def search(d, pk):
     unavailable = []
     after = int(d.get("after", 0))
     nearest = set()
-    qs = Trip.objects.select_related("driver", "carrier").prefetch_related(
+    # Public cards need the driver's name only, never credentials or contacts.
+    qs = Trip.objects.select_related("driver", "carrier").only(
+        "day",
+        "start",
+        "end",
+        "spec",
+        "state",
+        "rev",
+        "seen",
+        "demo",
+        "vehicle_id",
+        "driver__name",
+        "carrier__name",
+        "carrier__config",
+        "carrier__state",
+        "carrier__until",
+    )
+    if not pk:
+        # Reject unrelated routes before fetching seats. The exact ordered
+        # segment, its fare and the local departure day are checked below.
+        qs = qs.filter(
+            spec__stops__contains=[
+                {"city": d.get("from", "Астрахань")},
+                {"city": d.get("to", "Кизляр")},
+            ]
+        )
+    qs = qs.prefetch_related(
         Prefetch(
             "seat_set",
             queryset=Seat.objects.filter(active=True)

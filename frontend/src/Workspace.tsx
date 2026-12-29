@@ -37,7 +37,6 @@ import {
   ArrowLeft,
 } from "lucide-react";
 import { Session, Title, Field, useData, useAction, Wait, stamp } from "./ui";
-import { PhoneChange } from "./AccountDialogs";
 import { Shifts } from "./Shifts";
 import { Driver } from "./Driver";
 import { type Data } from "./net";
@@ -116,33 +115,24 @@ function Security({ c }: { c: number }) {
   const admin = useContext(Session).admin;
   const q = useData("work?carrier=" + c + "&sessions=1"),
     a = useAction();
-  const [changePhone, togglePhone] = useState(false);
   const [old, O] = useState(""),
     [pin, P] = useState(""),
     [repeat, R] = useState("");
   if (!q.data) return <Wait q={q} />;
   return (
     <div className="panel stack">
-      <button className="soft" onClick={() => togglePhone(true)}>
-        Изменить номер
-      </button>
-      {changePhone && (
-        <PhoneChange
-          close={() => togglePhone(false)}
-          saved={() => togglePhone(false)}
-        />
-      )}
+      <Link to="/app/security">Почта, пароль и телефон для связи</Link>
       <h2>PIN сотрудника</h2>
       <small>
         {q.data.customPin
           ? "Установлен личный PIN"
-          : "Начальный PIN для демо — 2718"}
+          : "Для первого PIN подтвердите пароль аккаунта"}
         . Смена завершит остальные сеансы этого аккаунта.
       </small>
       <Field
-        label="Текущий PIN"
+        label={q.data.customPin ? "Текущий PIN" : "Текущий пароль"}
         type="password"
-        inputMode="numeric"
+        inputMode={q.data.customPin ? "numeric" : "text"}
         value={old}
         on={O}
       />
@@ -364,7 +354,7 @@ function Settings({ d, c, section, backRef }: any) {
           <Contacts p={p} edit={edit} phone={u.phone} />
           {!first && (
             <Link to={url("security")} state={{ fromCab: true }}>
-              Изменить номер входа →
+              Изменить телефон для связи →
             </Link>
           )}
         </>

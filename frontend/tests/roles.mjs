@@ -1,3 +1,4 @@
+import { signIn } from "./login.mjs";
 // Last exercise on a disposable demo. Revokes a driver in company 2.
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
@@ -10,15 +11,7 @@ async function sign(role, path) {
   const p = await b.newPage({ viewport: { width: 390, height: 780 } });
   p.setDefaultTimeout(12500);
   await p.goto(base + "/app/" + path);
-  await p.getByLabel("Выбрать демоаккаунт").selectOption("+7000000000" + role);
-  await p.getByText("Получить код", { exact: true }).click();
-  await p
-    .getByLabel("Код из СМС")
-    .fill((await p.getByText(/Код в симуляторе/).innerText()).slice(-6));
-  await p.getByLabel(/PIN/).fill("2718");
-  const done = p.waitForResponse((r) => r.url() === api + "auth/verify");
-  await p.locator("form button").first().click();
-  await done;
+  await signIn(p, role);
   return p;
 }
 async function post(p, name, data, status = 200) {
@@ -53,7 +46,7 @@ try {
   for (const role of ["driver", "dispatch"]) {
     const { token } = await post(one, "invite", {
       role,
-      phone: profile.phone,
+      email: profile.email,
       carrier: 1,
       editor: role === "driver",
     });

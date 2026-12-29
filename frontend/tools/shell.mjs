@@ -2,7 +2,7 @@ import { readdirSync, writeFileSync } from "node:fs";
 let urls = [
   "/index.html",
   ...readdirSync("dist/assets")
-    .filter((x) => !x.startsWith("Landing"))
+    .filter((x) => !x.startsWith("Landing") && !x.startsWith("strength-"))
     .map((x) => "/assets/" + x),
 ];
 writeFileSync(

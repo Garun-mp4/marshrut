@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import logo from "./assets/logo-white-no-bg.svg";
 import { Field, Session, useAction } from "./ui";
-import { phoneLabel } from "./profileTools";
+
 import { ModeBar, modesFor } from "./Modes";
 import type { Data } from "./net";
 
@@ -115,8 +115,8 @@ export function StaffPin({
         />
       </div>
       <small>
-        Запомните PIN из 4–8 цифр. Он понадобится при следующем входе вместе с
-        кодом из СМС.
+        Задайте личный рабочий PIN из 4–8 цифр. Вход в аккаунт останется по
+        почте и паролю.
       </small>
       {pin && !/^\d{4,8}$/.test(pin) && (
         <small role="alert">Введите от 4 до 8 цифр.</small>
@@ -170,7 +170,7 @@ export function DriverRegistration() {
         }}
       >
         <h2>Профиль водителя</h2>
-        <small>Номер для входа · {phoneLabel(u.phone)}</small>
+        <small>Почта · {u.email}</small>
         <Field
           label="Имя и фамилия"
           placeholder="Алексей Иванов"

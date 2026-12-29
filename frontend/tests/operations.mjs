@@ -1,4 +1,4 @@
-import {staffPin} from "./staffPin.mjs";
+import { signIn } from "./login.mjs";
 import { acceptDecision } from "./decide.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
@@ -17,12 +17,7 @@ async function login(role, path, width) {
   p.setDefaultTimeout(9500);
   p.on("pageerror", console.error);
   await p.goto(base + "/app/" + path);
-  await p.getByLabel("Выбрать демоаккаунт").selectOption("+7000000000" + role);
-  await click(p, "Получить код");
-  const code = (await p.getByText(/Код в симуляторе/).innerText()).slice(-6);
-  await p.getByLabel("Код из СМС").fill(code);
-  if (role) await p.getByLabel(/PIN/).fill(staffPin(role));
-  await p.locator("form button").first().click();
+  await signIn(p, role);
   return p;
 }
 try {
@@ -171,10 +166,7 @@ try {
   await click(admin, "Подписка");
   await click(admin, "Платёж получен");
   await acceptDecision(admin);
-  await admin
-    .getByText("Оплачен", { exact: true })
-    .first()
-    .waitFor();
+  await admin.getByText("Оплачен", { exact: true }).first().waitFor();
   console.log("owner invoice and administrator reconciliation OK");
 } catch (error) {
   console.error(error.message);

@@ -1,3 +1,4 @@
+import { signIn } from "./login.mjs";
 import { localHttp } from "./localHttp.mjs";
 import assert from "node:assert/strict";
 import { chromium, webkit, firefox } from "playwright";
@@ -40,21 +41,14 @@ async function page(browser, storageState) {
 async function login(n, path) {
   const p = await page(b);
   await p.goto(base + path);
-  await p
-    .getByLabel("Телефон", { exact: true })
-    .fill(
-      n === 1
-        ? "+7112000" + (process.env.MR_REHEARSAL || "23").padStart(4, "0")
-        : n === 0
-          ? "+71110000002"
-          : "+7000000000" + n,
-    );
-  await click(p, "Получить код");
-  await p
-    .getByLabel("Код из СМС")
-    .fill((await p.getByText(/Код в симуляторе/).innerText()).slice(-6));
-  if (n) await p.getByLabel(/PIN/).fill("2718");
-  await p.locator("form button").first().click();
+  await signIn(
+    p,
+    n === 1
+      ? "7112000" + (process.env.MR_REHEARSAL || "23").padStart(4, "0")
+      : n === 0
+        ? "71110000002"
+        : n,
+  );
   await p.locator(n ? ".work-account" : ".feed-entry").waitFor();
   return p;
 }
@@ -100,14 +94,7 @@ try {
         ),
       );
       await click(phone, "Лист ожидания");
-      await phone.getByLabel("Телефон", { exact: true }).fill("+71110000004");
-      await click(phone, "Получить код");
-      await phone
-        .getByLabel("Код из СМС")
-        .fill(
-          (await phone.getByText(/Код в симуляторе/).innerText()).slice(-6),
-        );
-      await phone.locator("form button").first().click();
+      await signIn(phone, "71110000004");
       await phone.getByText("Встать в очередь", { exact: true }).waitFor();
       await phone.goto(
         base.replace("localhost", "marshrut.test") + "/app/notices",
@@ -124,14 +111,7 @@ try {
   const p = await page(b);
   await p.goto(base + url);
   await click(p, "Лист ожидания");
-  await p
-    .getByLabel("Телефон", { exact: true })
-    .fill("+71110000" + String(ride.id).padStart(3, "0"));
-  await click(p, "Получить код");
-  await p
-    .getByLabel("Код из СМС")
-    .fill((await p.getByText(/Код в симуляторе/).innerText()).slice(-6));
-  await p.locator("form button").first().click();
+  await signIn(p, "71110000" + String(ride.id).padStart(3, "0"));
   await p.getByRole("heading", { name: "Лист ожидания" }).waitFor();
   await shot(p, "join");
   await p.getByLabel("Багаж до 10 кг").fill("1");
