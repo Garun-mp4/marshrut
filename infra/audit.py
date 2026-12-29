@@ -29,6 +29,7 @@ ENV = dict(
     MR_EMAIL_USER="",
     MR_EMAIL_PASSWORD="",
     MR_EMAIL_TLS="0",
+    MR_EMAIL_SSL="0",
     MR_EMAIL_FROM="mail@marshrut.test",
     PGPASSWORD=secrets.token_urlsafe(24),
     PYTHONUTF8="1",

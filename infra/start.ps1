@@ -15,6 +15,8 @@ $env:MR_EMAIL_PORT = "1025"
 $env:MR_EMAIL_USER = ""
 $env:MR_EMAIL_PASSWORD = ""
 $env:MR_EMAIL_TLS = "0"
+$env:MR_EMAIL_SSL = "0"
+$env:MR_EMAIL_FROM = "MARSHRUT <mail@marshrut.test>"
 $env:MR_ADMIN_EMAIL = "platform@example.test"
 if (($env:MR_PG_PORT -and $env:MR_PG_PORT -ne "55437") -or ($env:MR_DB -and $env:MR_DB -ne "marshrut_demo") -or $env:MR_LOCAL) {
     throw "Use a clean shell for the default stack, or run infra/audit.py --demo"

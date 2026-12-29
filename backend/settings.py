@@ -2,6 +2,8 @@ import os
 import secrets
 from pathlib import Path
 
+from django.core.exceptions import ImproperlyConfigured
+
 BASE = Path(__file__).resolve().parent.parent
 LOCAL = Path(os.getenv("MR_LOCAL", BASE / ".local"))
 LOCAL.mkdir(exist_ok=True, parents=True)
@@ -74,6 +76,9 @@ EMAIL_PORT = int(os.getenv("MR_EMAIL_PORT", "1025"))
 EMAIL_HOST_USER = os.getenv("MR_EMAIL_USER", "")
 EMAIL_HOST_PASSWORD = os.getenv("MR_EMAIL_PASSWORD", "")
 EMAIL_USE_TLS = os.getenv("MR_EMAIL_TLS") == "1"
+EMAIL_USE_SSL = os.getenv("MR_EMAIL_SSL") == "1"
+if EMAIL_USE_TLS and EMAIL_USE_SSL:
+    raise ImproperlyConfigured("Выберите один режим SMTP: MR_EMAIL_TLS или MR_EMAIL_SSL")
 EMAIL_TIMEOUT = 5
 DEFAULT_FROM_EMAIL = os.getenv("MR_EMAIL_FROM", "MARSHRUT <mail@marshrut.test>")
 PASSWORD_HASHERS = [
