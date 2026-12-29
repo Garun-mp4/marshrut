@@ -1,9 +1,10 @@
 """Account mail. Plain text and HTML share the same instructions and credential."""
 
 from email.mime.image import MIMEImage
-from email.utils import make_msgid
+from email.utils import parseaddr
 from functools import cache
 from pathlib import Path
+from uuid import uuid4
 
 from django.core.mail import EmailMultiAlternatives
 from django.template import Context, Engine
@@ -16,7 +17,7 @@ CODE_MINUTES = 10
 ACTIONS = {
     "register": (
         "Подтвердите почту",
-        "Введите этот код на сайте, чтобы завершить регистрацию.",
+        "Введите этот код на сайте MARSHRUT, чтобы завершить регистрацию.",
         None,
     ),
     "activate": (
@@ -35,6 +36,16 @@ ACTIONS = {
         None,
     ),
 }
+
+
+class AccountEmail(EmailMultiAlternatives):
+    mixed_subtype = "related"
+
+    def message(self):
+        msg = super().message()
+        # RFC 2387: type names the root part containing both text and HTML.
+        msg.set_param("type", "multipart/alternative")
+        return msg
 
 
 @cache
@@ -63,7 +74,12 @@ def send(email, title, message, *, button=None, link=None, code=None):
     try:
         template, assets = resources()
         icons = ("logo", "clock", "shield") if code or link else ("logo",)
-        images = {name: make_msgid(domain="marshrut.invalid")[1:-1] for name in icons}
+        subject = f"{title} в MARSHRUT" if code else f"MARSHRUT · {title}"
+        letter = AccountEmail(subject, "\n\n".join(paragraphs), to=[email])
+        # Do not expose the machine's local hostname or process ID in email.
+        domain = parseaddr(letter.from_email)[1].rsplit("@", 1)[-1]
+        letter.extra_headers["Message-ID"] = f"<{uuid4().hex}@{domain}>"
+        images = {name: f"{uuid4().hex}@{domain}" for name in icons}
         html = template.render(
             Context(
                 {
@@ -78,11 +94,7 @@ def send(email, title, message, *, button=None, link=None, code=None):
                 }
             )
         )
-        letter = EmailMultiAlternatives(
-            "MARSHRUT · " + title, "\n\n".join(paragraphs), to=[email]
-        )
         letter.attach_alternative(html, "text/html")
-        letter.mixed_subtype = "related"
         for name, cid in images.items():
             image = MIMEImage(assets[name], _subtype="png")
             image["Content-ID"] = f"<{cid}>"

@@ -87,13 +87,17 @@ def test_password_vectors():
         assert allowed(value) == expected
 
 
-def test_notice_mime_and_escaping():
+def test_notice_mime_and_escaping(settings):
+    settings.DEFAULT_FROM_EMAIL = "MARSHRUT <sender@example.test>"
     send(EMAIL, "Проверка", "Сообщение <тест> & текст")
     raw = mail.outbox[-1].message().as_bytes()
     message = message_from_bytes(raw, policy=policy.default)
     assert message.get_content_type() == "multipart/related"
+    assert re.fullmatch(r"<[0-9a-f]{32}@example\.test>", message["Message-ID"])
     versions, image = message.iter_parts()
     assert versions.get_content_type() == "multipart/alternative"
+    assert message.get_param("type") == versions.get_content_type()
+    assert image["Content-ID"].endswith("@example.test>")
     text, html = versions.iter_parts()
     assert text.get_content_type() == "text/plain"
     assert "Сообщение <тест> & текст" in text.get_content()
