@@ -16,7 +16,7 @@ CODE_MINUTES = 10
 ACTIONS = {
     "register": (
         "Подтвердите почту",
-        "Введите код на сайте MARSHRUT, чтобы завершить регистрацию.",
+        "Введите этот код на сайте, чтобы завершить регистрацию.",
         None,
     ),
     "activate": (
@@ -40,7 +40,10 @@ ACTIONS = {
 @cache
 def resources():
     template = Engine(dirs=[ASSETS]).get_template("access.html")
-    return template, (ASSETS / "route.png").read_bytes()
+    return template, {
+        name: (ASSETS / f"{name}.png").read_bytes()
+        for name in ("logo", "clock", "shield")
+    }
 
 
 def send(email, title, message, *, button=None, link=None, code=None):
@@ -54,12 +57,13 @@ def send(email, title, message, *, button=None, link=None, code=None):
     elif code:
         lifetime = f"Код действует {CODE_MINUTES} минут."
         safety = (
-            "Никому не сообщайте код. Если вы не отправляли запрос, удалите письмо."
+            "Никому не сообщайте код.\nЕсли вы не отправляли запрос, удалите письмо."
         )
         paragraphs.extend([code, lifetime, safety])
     try:
-        template, illustration = resources()
-        cid = make_msgid(domain="marshrut.invalid")
+        template, assets = resources()
+        icons = ("logo", "clock", "shield") if code or link else ("logo",)
+        images = {name: make_msgid(domain="marshrut.invalid")[1:-1] for name in icons}
         html = template.render(
             Context(
                 {
@@ -70,7 +74,7 @@ def send(email, title, message, *, button=None, link=None, code=None):
                     "link": link,
                     "lifetime": lifetime,
                     "safety": safety,
-                    "image": cid[1:-1],
+                    "images": images,
                 }
             )
         )
@@ -79,10 +83,11 @@ def send(email, title, message, *, button=None, link=None, code=None):
         )
         letter.attach_alternative(html, "text/html")
         letter.mixed_subtype = "related"
-        image = MIMEImage(illustration, _subtype="png")
-        image["Content-ID"] = cid
-        image["Content-Disposition"] = "inline"
-        letter.attach(image)
+        for name, cid in images.items():
+            image = MIMEImage(assets[name], _subtype="png")
+            image["Content-ID"] = f"<{cid}>"
+            image["Content-Disposition"] = "inline"
+            letter.attach(image)
         if letter.send() != 1:
             raise OSError()
     except (OSError, ValueError):

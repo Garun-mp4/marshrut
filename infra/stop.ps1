@@ -1,4 +1,5 @@
 # Stop only processes started by this checkout.
+param([switch]$ApiOnly)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $services = @{
@@ -7,6 +8,7 @@ $services = @{
     api = 'manage.py runserver 127.0.0.1:8000 --noreload'
 }
 foreach ($service in $services.Keys) {
+    if ($ApiOnly -and $service -ne 'api') { continue }
     $file = Join-Path $root ".local\$service.pid"
     if (!(Test-Path -LiteralPath $file)) { continue }
     $serviceId = [int](Get-Content -LiteralPath $file)

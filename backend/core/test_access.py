@@ -48,7 +48,14 @@ def ticket(response, purpose="register"):
     letter = mail.outbox[-1]
     html = letter.alternatives[0].content
     code = re.search(r"(?m)^([0-9]{6})$", letter.body)[1]
-    assert f">{code}</div>" in html and "href=" not in html
+    assert "href=" not in html
+    assert re.sub("<[^>]*>", "", html).count(code) == 1
+    assert "Никому не сообщайте код" in html
+    assert html.count("Код действует") == 1
+    assert len(letter.attachments) == 3
+    for image in letter.attachments:
+        assert image.get_content_disposition() == "inline"
+        assert f'src="cid:{image["Content-ID"][1:-1]}"' in html
     assert "10 минут" in html.replace("\xa0", " ")
     token = response.json()["token"]
     assert token not in html + letter.body and PASS not in html + letter.body
