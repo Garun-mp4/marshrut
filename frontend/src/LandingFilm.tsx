@@ -38,13 +38,13 @@ function allowMotion() {
   );
 }
 
-// One decoder for the whole page. A quick scroll should not start five downloads.
+// Only the most visible scene can start. Scrolling past it does not stop playback.
 export function useLandingFilms(
   root: RefObject<HTMLElement | null>,
   menuOpen: boolean,
 ) {
   const [motion, setMotion] = useState(allowMotion);
-  const [active, setActive] = useState<string>();
+  const [candidate, setCandidate] = useState<string>();
   const [finished, setFinished] = useState<string[]>([]);
   const finish = useCallback((name: string) => {
     setFinished((names) => (names.includes(name) ? names : [...names, name]));
@@ -64,8 +64,8 @@ export function useLandingFilms(
           best = portion;
         }
       }
-      setActive((current) => (current === next ? current : undefined));
-      if (next) timer = window.setTimeout(() => setActive(next), 220);
+      setCandidate((current) => (current === next ? current : undefined));
+      if (next) timer = window.setTimeout(() => setCandidate(next), 220);
     }
     const observer = new IntersectionObserver(
       (entries) => {
@@ -98,7 +98,7 @@ export function useLandingFilms(
     return () => {
       observer.disconnect();
       clearTimeout(timer);
-      setActive(undefined);
+      setCandidate(undefined);
       still.removeEventListener("change", check);
       connection?.removeEventListener?.("change", check);
       document.removeEventListener("visibilitychange", select);
@@ -106,7 +106,7 @@ export function useLandingFilms(
     };
   }, [root, motion, menuOpen, stop, finished]);
   return {
-    active: motion && !menuOpen ? active : undefined,
+    candidate: motion && !menuOpen ? candidate : undefined,
     motion,
     stop,
     finish,
@@ -121,20 +121,21 @@ type Props = {
 };
 
 export function LandingFilm({ name, alt, playback }: Props) {
-  const { motion, active, finished, finish, stop } = playback;
+  const { motion, candidate, finished, finish, stop } = playback;
   const [failed, setFailed] = useState(false);
   const [clip, setClip] = useState("");
-  const [playing, setPlaying] = useState(false);
+  const [started, setStarted] = useState(false);
   const [ended, setEnded] = useState(false);
   const [finalReady, setFinalReady] = useState(false);
   const ref = useRef<HTMLVideoElement>(null);
+  const baseline = useRef<VideoPlaybackQuality | undefined>(undefined);
   const bus = name === "reveal" || name === "departure";
   const path = "/media/ride/" + name;
   const done = finished.includes(name) || !motion;
-  const load = active === name && !!clip && !done && !failed;
+  const load = (started || candidate === name) && !!clip && !done && !failed;
   // Swap in a still exported from the last frame underneath the playing video.
   // Release the decoder only after that image has loaded.
-  const last = done || (load && playing);
+  const last = done || started;
   const suffix = last ? ".webp" : "-start.webp";
   useEffect(() => {
     if (ended && finalReady) finish(name);
@@ -145,26 +146,42 @@ export function LandingFilm({ name, alt, playback }: Props) {
     const video = ref.current!;
     // Use a normal media URL. Some WebKit builds reject MP4 blob URLs.
     let cancelled = false;
-    const timeout = window.setTimeout(stop, 3500);
+    // A brief buffer refill can happen when another scene starts downloading.
+    let timeout: number;
+    const waiting = () => {
+      clearTimeout(timeout);
+      timeout = window.setTimeout(() => finish(name), 3500);
+    };
+    const playing = () => {
+      clearTimeout(timeout);
+      setStarted(true);
+    };
+    video.addEventListener("waiting", waiting);
+    video.addEventListener("playing", playing);
+    waiting();
     video.muted = true;
     video.src = clip;
-    video
-      .play()
-      .catch(() => {
-        if (!cancelled) stop();
-      })
-      .finally(() => clearTimeout(timeout));
+    video.play().catch((error) => {
+      if (cancelled) return;
+      if (error.name === "NotAllowedError") stop();
+      else finish(name);
+    });
     return () => {
       clearTimeout(timeout);
       cancelled = true;
+      video.removeEventListener("waiting", waiting);
+      video.removeEventListener("playing", playing);
       video.pause();
       video.removeAttribute("src");
       video.load();
-      setPlaying(false);
-      setEnded(false);
-      setFinalReady(false);
     };
-  }, [load, clip, stop]);
+  }, [load, clip, stop, finish, name]);
+
+  // Frame counts are cumulative. Ignore frames skipped while offscreen.
+  useEffect(() => {
+    if (candidate === name)
+      baseline.current = ref.current?.getVideoPlaybackQuality?.();
+  }, [candidate, name, load]);
 
   if (failed) return null;
   return (
@@ -202,21 +219,20 @@ export function LandingFilm({ name, alt, playback }: Props) {
           playsInline
           aria-hidden="true"
           disablePictureInPicture
-          data-ready={playing}
-          onPlaying={() => setPlaying(true)}
+          data-ready={started}
           onEnded={() => setEnded(true)}
-          onError={stop}
-          onWaiting={() => {
-            if (playing) stop();
-          }}
+          onError={() => finish(name)}
           onTimeUpdate={({ currentTarget }) => {
+            if (candidate !== name || document.hidden) return;
             const quality = currentTarget.getVideoPlaybackQuality?.();
-            if (
-              quality &&
-              quality.totalVideoFrames >= 45 &&
-              quality.droppedVideoFrames > quality.totalVideoFrames * 0.1
-            )
-              stop();
+            if (!quality) return;
+            const frames =
+              quality.totalVideoFrames -
+              (baseline.current?.totalVideoFrames ?? 0);
+            const dropped =
+              quality.droppedVideoFrames -
+              (baseline.current?.droppedVideoFrames ?? 0);
+            if (frames >= 45 && dropped > frames * 0.1) stop();
           }}
         />
       )}

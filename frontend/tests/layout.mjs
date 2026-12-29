@@ -1,9 +1,11 @@
 import { chromium, webkit } from "playwright";
 import assert from "node:assert/strict";
 import sharp from "sharp";
+import { checkFilmScroll } from "./landingFilms.mjs";
 const b = await (process.argv.includes("webkit") ? webkit : chromium).launch();
 const url = process.env.MR_BASE || "http://localhost:5173";
 try {
+  await checkFilmScroll(b, url);
   // Exercise both paths even when the runner itself has limited resources.
   for (const hints of [
     {},

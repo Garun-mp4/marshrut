@@ -103,7 +103,7 @@
   position: relative;
   margin-inline: auto;
   width: 100%;
-  background: white;
+  background: var(--paper);
 }
 .hero .ride-film,
 .closing .ride-film {
@@ -124,20 +124,25 @@
   inset: 0;
   height: 100%;
   pointer-events: none;
+  /* Full-range MP4 white can still decode two levels below paper in WebKit. */
+  filter: brightness(1.01);
   opacity: 0;
 }
 .ride-film video[data-ready="true"] {
   opacity: 1;
 }
-/* Blend the outer edges of moving shadows into the page. */
+/* Keep a solid white rim even when the video layer rounds to fractional pixels. */
 .ride-film::after {
+  --fade:
+    var(--paper) 3px, transparent 5%, transparent 95%,
+    var(--paper) calc(100% - 3px);
   content: "";
   position: absolute;
   inset: -1px;
   pointer-events: none;
   background:
-    linear-gradient(to right, white, transparent 4%, transparent 96%, white),
-    linear-gradient(to bottom, white, transparent 4%, transparent 96%, white);
+    linear-gradient(to right, var(--fade)),
+    linear-gradient(to bottom, var(--fade));
 }
 .hero-action,
 .anchors {
