@@ -254,7 +254,7 @@ export default function Landing() {
           <LandingFilm
             name="departure"
             playback={films}
-            alt="Маршрутка отправляется в рейс."
+            alt="Маршрутка готова к отправлению. Дверь закрыта, фары включены."
           />
           <SearchLink />
         </section>
@@ -268,13 +268,17 @@ export default function Landing() {
           </small>
         </div>
         <small className="credits band">
-          3D-модель{" "}
+          3D-модели{" "}
           <a href="https://sketchfab.com/3d-models/mercedes-benz-sprinter-152f62800be34652af0545487129ca2e">
             Mercedes-Benz Sprinter
           </a>{" "}
-          · Savelliy 07 ·{" "}
+          · Savelliy 07 и{" "}
+          <a href="https://sketchfab.com/3d-models/seat-8336f7cd7d1d438182d349e8e7bdb085">
+            Seat
+          </a>{" "}
+          · shah_max. Лицензия{" "}
           <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.
-          Кузов и салон изменены для MARSHRUT.
+          Кузов, салон и обивка кресел изменены для MARSHRUT.
         </small>
       </footer>
     </div>

@@ -47,7 +47,7 @@ try {
       const supported = await page.evaluate(
         () => !!document.createElement("video").canPlayType("video/mp4"),
       );
-      if (supported && b.browserType() === chromium) {
+      if (supported) {
         for (const name of [
           "reveal",
           "seats",
@@ -61,32 +61,59 @@ try {
             .locator('video[data-ready="true"]')
             .waitFor({ timeout: 5000 });
           assert.equal(await page.locator("video").count(), 1);
-          assert.equal(requests.at(-1), name + "-small.mp4");
-          if (name === "reveal") {
-            assert.equal(requests.length, 1);
-            await scene
-              .getByRole("button", { name: /Приостановить/ })
-              .press("Enter");
-            assert(await scene.locator("video").evaluate((v) => v.paused));
-            await scene
-              .getByRole("button", { name: /Продолжить/ })
-              .press("Space");
-            await scene.locator("video").evaluate((v) => {
-              v.currentTime = v.duration - 0.15;
-            });
-            await scene.getByRole("button", { name: /Повторить/ }).click();
-            await scene
-              .getByRole("button", { name: /Приостановить/ })
-              .waitFor();
-          }
+          // WebKit can fetch native media outside Playwright's request events.
+          assert(
+            (
+              await scene.locator("video").evaluate((v) => v.currentSrc)
+            ).endsWith(name + "-small.mp4"),
+          );
+          assert.equal(await scene.locator("button").count(), 0);
+          const video = scene.locator("video");
+          assert(
+            await video.evaluate(
+              (v) =>
+                v.muted &&
+                v.playsInline &&
+                !v.paused &&
+                !v.controls &&
+                v.duration <= 5,
+            ),
+          );
+          // Let each scene finish naturally, without clicking or seeking.
+          await video.evaluate((v) =>
+            v.addEventListener(
+              "ended",
+              () => {
+                v.parentElement.dataset.played = "yes";
+              },
+              { once: true },
+            ),
+          );
+          await video.waitFor({ state: "detached", timeout: 8000 });
+          assert.equal(await scene.getAttribute("data-played"), "yes");
+          assert.equal(await scene.getAttribute("data-final"), "true");
+          assert(
+            (
+              await scene.locator("img").evaluate((el) => el.currentSrc)
+            ).endsWith(name + "-small.webp"),
+          );
         }
-        assert.equal(requests.length, 5);
+        await hero.scrollIntoViewIfNeeded();
+        await page.waitForTimeout(400);
+        assert.equal(await page.locator(".ride-film button, video").count(), 0);
+        if (b.browserType() === chromium) assert.equal(requests.length, 5);
       }
       await page.emulateMedia({ reducedMotion: "reduce" });
       await page.locator("video").waitFor({ state: "detached" });
     } else {
       await page.waitForTimeout(380);
       assert.deepEqual(requests, []);
+      assert.equal(await page.locator('[data-final="true"]').count(), 5);
+      assert(
+        (await hero.locator("img").evaluate((el) => el.currentSrc)).endsWith(
+          "reveal-small.webp",
+        ),
+      );
       assert.equal(await page.locator("video").count(), 0);
     }
     assert.equal(
@@ -99,6 +126,27 @@ try {
     await page.getByLabel("Дата отправления").waitFor();
     await page.close();
   }
+  // A rejected autoplay promise must leave a useful static composition.
+  const denied = await b.newPage({
+    viewport: { width: 390, height: 844 },
+    serviceWorkers: "block",
+    reducedMotion: "no-preference",
+  });
+  await denied.addInitScript(() => {
+    HTMLMediaElement.prototype.play = () =>
+      Promise.reject(new DOMException("Autoplay blocked", "NotAllowedError"));
+  });
+  await denied.goto(url);
+  const finalImage = denied.locator('.hero [data-final="true"] img');
+  await finalImage.waitFor({ timeout: 6000 });
+  await finalImage.evaluate((el) => el.decode());
+  assert(
+    (await finalImage.evaluate((el) => el.currentSrc)).endsWith(
+      "reveal-small.webp",
+    ),
+  );
+  assert.equal(await denied.locator(".ride-film button, video").count(), 0);
+  await denied.close();
   for (const width of [1440, 820, 768, 390, 320]) {
     const ctx = await b.newContext({
       viewport: {
@@ -187,10 +235,7 @@ try {
       const box = await part.boundingBox();
       assert(box.x >= 0 && box.x + box.width <= width + 1, text);
     }
-    assert.equal(
-      await ride.locator("button:not(.ride-film button)").count(),
-      0,
-    );
+    assert.equal(await ride.locator("button").count(), 0);
     assert.equal(await ride.locator(".ride-film").count(), 2);
     await capture("conditions", false);
     const answers = [/Лист ожидания/, /уведомления/, /подтвердить возврат/];

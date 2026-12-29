@@ -151,33 +151,19 @@
   height: 100%;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 0.28s ease;
 }
 .ride-film video[data-ready="true"] {
   opacity: 1;
 }
-/* Soften the edges when the camera travels through a close-up. */
+/* Blend the outer edges of moving shadows into the page. */
 .ride-film::after {
   content: "";
   position: absolute;
   inset: -1px;
   pointer-events: none;
   background:
-    linear-gradient(to right, white, transparent 6%, transparent 94%, white),
-    linear-gradient(to bottom, white, transparent 6%, transparent 94%, white);
-}
-.ride-film button {
-  position: absolute;
-  z-index: 1;
-  right: 0;
-  bottom: 0;
-  padding: 0;
-  width: 44px;
-  color: var(--ink);
-  background: rgb(241 242 245 / 92%);
-}
-.ride-film button:hover {
-  background: #e2e4e9;
+    linear-gradient(to right, white, transparent 4%, transparent 96%, white),
+    linear-gradient(to bottom, white, transparent 4%, transparent 96%, white);
 }
 .hero-action,
 .anchors {
