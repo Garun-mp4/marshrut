@@ -121,22 +121,39 @@ export function LandingFilm({ name, alt, playback }: Props) {
   const [clip, setClip] = useState("");
   const [started, setStarted] = useState(false);
   const [ended, setEnded] = useState(false);
-  const [finalReady, setFinalReady] = useState(false);
   const ref = useRef<HTMLVideoElement>(null);
   const [blocked, setBlocked] = useState(false);
   const retry = useRef<() => void>(() => {});
   const bus = name === "reveal" || name === "departure";
   const path = "/media/ride/" + name;
   const done = finished.includes(name) || !motion;
+  // Keep the same decoded frame and compositor layer at natural end.
+  // A separately encoded poster can change shadow levels, even at the same timestamp.
   const load =
-    (started || blocked || candidate === name) && !!clip && !done && !failed;
-  // Swap in a still exported from the last frame underneath the playing video.
-  // Release the decoder only after that image has loaded.
-  const last = done || started || blocked;
+    motion &&
+    !!clip &&
+    !failed &&
+    (ended || (!done && (started || blocked || candidate === name)));
+  const last = (done && !load) || blocked;
   const suffix = last ? ".webp" : "-start.webp";
+
   useEffect(() => {
-    if (ended && finalReady) finish(name);
-  }, [ended, finalReady, name, finish]);
+    if (!motion) {
+      setEnded(false);
+      if (started) finish(name);
+    }
+  }, [motion, started, name, finish]);
+
+  useEffect(() => {
+    if (!load) return;
+    // The two layouts have different crops. Never stretch or replay the old film.
+    const changeLayout = () => {
+      setEnded(false);
+      finish(name);
+    };
+    narrow.addEventListener("change", changeLayout);
+    return () => narrow.removeEventListener("change", changeLayout);
+  }, [load, name, finish]);
 
   useEffect(() => {
     if (!load) return;
@@ -202,7 +219,6 @@ export function LandingFilm({ name, alt, playback }: Props) {
             const src = e.currentTarget.currentSrc;
             if (src.endsWith("-start.webp"))
               setClip(src.replace(/-start\.webp$/, ".mp4"));
-            else setFinalReady(true);
           }}
           onError={() => {
             if (last) setFailed(true);
@@ -218,8 +234,14 @@ export function LandingFilm({ name, alt, playback }: Props) {
           aria-hidden="true"
           disablePictureInPicture
           data-ready={started && !blocked}
-          onEnded={() => setEnded(true)}
-          onError={() => finish(name)}
+          onEnded={() => {
+            setEnded(true);
+            finish(name);
+          }}
+          onError={() => {
+            setEnded(false);
+            finish(name);
+          }}
         />
       )}
       {load && blocked && (

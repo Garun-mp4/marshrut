@@ -62,7 +62,10 @@ try {
           await scene
             .locator('video[data-ready="true"]')
             .waitFor({ timeout: 5000 });
-          assert.equal(await page.locator("video").count(), 1);
+          assert.equal(
+            await page.locator('[data-final="false"] video').count(),
+            1,
+          );
           // WebKit can fetch native media outside Playwright's request events.
           assert(
             (
@@ -91,22 +94,31 @@ try {
               { once: true },
             ),
           );
-          await video.waitFor({ state: "detached", timeout: 8000 });
+          await page
+            .locator(`[data-film="${name}"][data-final="true"]`)
+            .waitFor({ timeout: 8000 });
           assert.equal(await scene.getAttribute("data-played"), "yes");
-          assert.equal(await scene.getAttribute("data-final"), "true");
           assert(
-            (
-              await scene.locator("img").evaluate((el) => el.currentSrc)
-            ).endsWith(name + "-small.webp"),
+            await video.evaluate(
+              (v) => v.ended && v.paused && getComputedStyle(v).opacity === "1",
+            ),
           );
         }
         await hero.scrollIntoViewIfNeeded();
         await page.waitForTimeout(400);
-        assert.equal(await page.locator(".ride-film button, video").count(), 0);
+        assert.equal(await page.locator(".ride-film button").count(), 0);
+        assert(
+          await page
+            .locator(".ride-film video")
+            .evaluateAll(
+              (videos) =>
+                videos.length === 5 && videos.every((v) => v.ended && v.paused),
+            ),
+        );
         if (b.browserType() === chromium) assert.equal(requests.length, 5);
       }
       await page.emulateMedia({ reducedMotion: "reduce" });
-      await page.locator("video").waitFor({ state: "detached" });
+      await page.locator("video").first().waitFor({ state: "detached" });
     } else {
       await page.waitForTimeout(380);
       assert.deepEqual(requests, []);

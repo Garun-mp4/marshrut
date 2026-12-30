@@ -81,9 +81,11 @@ export async function checkFilmScroll(browser, url) {
       );
       // The second film finishes offscreen. Neither may restart on return.
       for (const scene of [hero, seats]) {
-        await scene
-          .locator("video")
-          .waitFor({ state: "detached", timeout: 8000 });
+        await page.waitForFunction(
+          (el) => el.dataset.final === "true",
+          await scene.elementHandle(),
+          { timeout: 8000 },
+        );
         assert.equal(await scene.getAttribute("data-ended"), "1");
         assert.equal(await scene.getAttribute("data-final"), "true");
       }
@@ -91,7 +93,22 @@ export async function checkFilmScroll(browser, url) {
         await center(scene);
         await page.waitForTimeout(400);
         assert.equal(await scene.getAttribute("data-play"), "1");
-        assert.equal(await scene.locator("video").count(), 0);
+        assert(
+          await scene.locator("video").evaluate((v) => v.ended && v.paused),
+        );
+      }
+      // Crossing the breakpoint must release both old crops without replaying.
+      await page.setViewportSize({
+        width: width === 390 ? 1200 : 390,
+        height: 844,
+      });
+      for (const scene of [seats, hero]) {
+        await scene
+          .locator("video")
+          .waitFor({ state: "detached", timeout: 3000 });
+        await scene.locator("img").evaluate((img) => img.decode());
+        assert.equal(await scene.getAttribute("data-play"), "1");
+        assert.equal(await scene.getAttribute("data-final"), "true");
       }
     } finally {
       await page.close();
