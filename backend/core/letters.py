@@ -17,7 +17,7 @@ CODE_MINUTES = 10
 ACTIONS = {
     "register": (
         "Подтвердите почту",
-        "Введите этот код на сайте MARSHRUT, чтобы завершить регистрацию.",
+        "Введите код на сайте, чтобы завершить регистрацию.",
         None,
     ),
     "activate": (
@@ -68,7 +68,7 @@ def send(email, title, message, *, button=None, link=None, code=None):
     elif code:
         lifetime = f"Код действует {CODE_MINUTES} минут."
         safety = (
-            "Никому не сообщайте код.\nЕсли вы не отправляли запрос, удалите письмо."
+            "Никому не сообщайте код.\nНе запрашивали? Удалите письмо."
         )
         paragraphs.extend([code, lifetime, safety])
     try:
