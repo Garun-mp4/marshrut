@@ -49,7 +49,7 @@ REST_FRAMEWORK = {
 DATABASES = {
     "default": dict(
         ENGINE="django.db.backends.postgresql",
-        HOST="127.0.0.1",
+        HOST=os.getenv("MR_PG_HOST", "127.0.0.1"),
         PORT=os.getenv("MR_PG_PORT", "55437"),
         OPTIONS={"pool": {"min_size": 2, "max_size": 56}},
         NAME=os.getenv("MR_DB", "marshrut_demo"),

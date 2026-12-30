@@ -14,7 +14,11 @@ class Command(BaseCommand):
     def add_arguments(self, parser):
         parser.add_argument("--reset", action="store_true")
 
-    def handle(self, reset, **kwargs):
+        parser.add_argument("--if-empty", action="store_true")
+
+    def handle(self, reset, if_empty, **kwargs):
+        if if_empty and (Carrier.objects.exists() or Account.objects.exists()):
+            return
         if (
             not settings.MR_FIXTURES
             or settings.DATABASES["default"]["NAME"] != "marshrut_demo"

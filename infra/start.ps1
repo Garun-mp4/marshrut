@@ -10,7 +10,7 @@ function Confirm-ExitCode {
 if ($ResetDemo) { & (Join-Path $PSScriptRoot "stop.ps1") }
 docker info --format '{{.ServerVersion}}'
 Confirm-ExitCode
-docker compose up -d --wait
+docker compose up -d --wait db mail
 Confirm-ExitCode
 $env:MR_SITE_URL = "http://localhost:5173"
 function Set-MailpitEnvironment {

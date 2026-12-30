@@ -262,7 +262,7 @@ def main():
         source.replace(binding, "127.0.0.1::5432"), encoding="utf-8"
     )
     run("docker", "info", "--format", "{{.ServerVersion}}")
-    run("docker", "compose", "up", "-d", "--wait")
+    run("docker", "compose", "up", "-d", "--wait", "db", "mail")
     try:
         db = run("docker", "compose", "port", "db", "5432", capture=True).strip()
         if not db.startswith("127.0.0.1:") or db.endswith(":55437"):
@@ -441,7 +441,7 @@ def main():
             raise RuntimeError(failed)
     finally:
         try:
-            run("docker", "compose", "down")
+            run("docker", "compose", "down", "--volumes")
         finally:
             # Each run installs its own dependencies. Keep evidence and database
             # backups, but don't leave a full browser build behind after exit.
