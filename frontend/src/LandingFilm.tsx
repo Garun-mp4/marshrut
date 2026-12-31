@@ -125,7 +125,8 @@ export function LandingFilm({ name, alt, playback }: Props) {
   const [blocked, setBlocked] = useState(false);
   const retry = useRef<() => void>(() => {});
   const bus = name === "reveal" || name === "departure";
-  const path = "/media/ride/" + name;
+  // Version both posters and MP4s together so cached clips cannot outlive their posters.
+  const path = "/media/ride/cycles-v1/" + name;
   const done = finished.includes(name) || !motion;
   // Keep the same decoded frame and compositor layer at natural end.
   // A separately encoded poster can change shadow levels, even at the same timestamp.
