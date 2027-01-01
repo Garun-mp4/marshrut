@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, useState, type Ref } from "react";
 import { Link, useLocation, useNavigationType } from "react-router-dom";
 import {
   ArrowLeftRight,
@@ -25,10 +25,18 @@ const questions = [
   ],
 ];
 
-function SearchLink() {
+function SearchLink({ ref }: { ref?: Ref<HTMLAnchorElement> }) {
   return (
-    <Link className="btn" to="/app">
+    <Link ref={ref} className="btn" to="/app">
       Найти рейс <ArrowRight size={18} aria-hidden />
+    </Link>
+  );
+}
+
+function OrdersLink() {
+  return (
+    <Link className="orders-link" to="/app/orders">
+      Мои поездки
     </Link>
   );
 }
@@ -36,19 +44,42 @@ function SearchLink() {
 export default function Landing() {
   const { hash, key, state } = useLocation();
   const main = useRef<HTMLElement>(null);
+  const firstSearch = useRef<HTMLAnchorElement>(null);
+  const lastSearch = useRef<HTMLAnchorElement>(null);
+  const [pinned, setPinned] = useState(false);
   const films = useLandingFilms(main, !!state?.navigation);
   const navigation = useNavigationType();
-  const previous = useRef("");
+
   useLayoutEffect(() => {
-    // The lazy route can mount after the browser has looked for the fragment.
-    if (state?.navigation) return;
+    const first = firstSearch.current!;
+    const last = lastSearch.current!;
+    // Measure both ends, including jumps via history, a fragment or the End key.
+    const update = () => {
+      setPinned(
+        first.getBoundingClientRect().bottom <= 0 &&
+          last.getBoundingClientRect().bottom > window.innerHeight,
+      );
+    };
+    const resize = new ResizeObserver(update);
+    resize.observe(main.current!);
+    window.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    update();
+    return () => {
+      resize.disconnect();
+      window.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    // Existing links to individual sections remain valid without the index.
     const target = ["#ride", "#ticket", "#crew"].includes(hash)
       ? document.getElementById(hash.slice(1))
       : null;
     if (target) {
       target.focus({ preventScroll: true });
       target.scrollIntoView();
-      previous.current = hash;
       // Fonts can change the height above a direct link. On Back the browser
       // can also restore an old scroll offset after React has committed.
       let cancelled = false;
@@ -62,45 +93,36 @@ export default function Landing() {
         cancelled = true;
       };
     }
-    if (navigation === "POP") {
-      // Back from a section should return keyboard users to its link.
-      if (previous.current)
-        document
-          .querySelector<HTMLAnchorElement>(
-            `.anchors a[href$="${previous.current}"]`,
-          )
-          ?.focus({ preventScroll: true });
-    } else {
+  }, [hash]);
+
+  useLayoutEffect(() => {
+    if (!hash && !state?.navigation && navigation !== "POP")
       window.scrollTo(0, 0);
-    }
-    previous.current = "";
-  }, [hash, key, state, navigation]);
+  }, [hash, key, navigation, state]);
 
   return (
     <div className="landing" data-motion={films.motion}>
       <SiteHeader>
         <Navigation
           links={[
-            ["Расписание", "/app"],
-            ["Мои поездки", "/app/orders"],
             ["Водителю", "/app/driver"],
             ["Перевозчикам", "/app/business"],
             ["Профиль", "/app/profile"],
           ]}
+          account={<OrdersLink />}
         />
       </SiteHeader>
       <div className="demo-note">
-        <strong>Учебная версия.</strong> Рейсы вымышлены, билеты не продаются.
+        <strong>Учебная версия.</strong> Рейсы вымышлены, деньги не списываются.
       </div>
-      <nav className="localnav" aria-label="Пассажирам">
+      <nav
+        className="localnav"
+        aria-label="Пассажирам"
+        inert={!pinned || !!state?.navigation}
+      >
         <div className="band row">
-          <b>Междугородние поездки</b>
-          <Link className="orders-link" to="/app/orders">
-            Мои поездки
-          </Link>
-          <Link className="btn" to="/app">
-            Найти рейс
-          </Link>
+          <OrdersLink />
+          <SearchLink />
         </div>
       </nav>
       <main ref={main}>
@@ -111,21 +133,15 @@ export default function Landing() {
           </div>
           <h1>Бронируйте места у водителей онлайн</h1>
           <p>Выберите междугородний рейс и место в салоне. Без звонков.</p>
+          <div className="hero-action">
+            <SearchLink ref={firstSearch} />
+          </div>
           <LandingFilm
             name="reveal"
             playback={films}
             alt="Микроавтобус на 16 мест. В салоне выделены соседние места 7 и 8."
           />
-          <div className="hero-action">
-            <b>Тестовая оплата онлайн</b>
-            <SearchLink />
-          </div>
         </section>
-        <nav className="anchors band" aria-label="На этой странице">
-          <Link to="#ride">Как забронировать</Link>
-          <Link to="#ticket">Билет</Link>
-          <Link to="#crew">Для работы</Link>
-        </nav>
         <section className="band" id="ride" tabIndex={-1}>
           <h2>Как забронировать места</h2>
           <article className="ride-story">
@@ -254,7 +270,7 @@ export default function Landing() {
             playback={films}
             alt="Маршрутка готова к отправлению. Дверь закрыта, фары включены."
           />
-          <SearchLink />
+          <SearchLink ref={lastSearch} />
         </section>
       </main>
       <footer>

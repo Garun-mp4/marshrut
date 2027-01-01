@@ -118,6 +118,43 @@ const data = () => ({
   ],
 });
 const button = (p, name) => p.getByRole("button", { name, exact: true });
+
+// Inspect the rendered controls without activating payments or moderation.
+async function feedback(p, scope) {
+  const controls = scope.locator(
+    "button:enabled:visible, summary:visible, a[href]:visible",
+  );
+  for (const control of await controls.all()) {
+    const name = await control.evaluate(
+      (el) => el.getAttribute("aria-label") || el.innerText,
+    );
+    await p.mouse.move(1, 1);
+    await control.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    const read = () =>
+      control.evaluate(async (el) => {
+        await Promise.allSettled(el.getAnimations().map((a) => a.finished));
+        const { filter, color, backgroundColor, opacity } =
+          getComputedStyle(el);
+        return {
+          appearance: [filter, color, backgroundColor],
+          opacity,
+          box: [el.offsetLeft, el.offsetTop, el.offsetWidth, el.offsetHeight],
+        };
+      });
+    const idle = await read();
+    await control.hover();
+    const hover = await read();
+    await p.mouse.down();
+    const press = await read();
+    await p.mouse.move(1, 1);
+    await p.mouse.up();
+    assert.deepEqual(hover.box, idle.box, name);
+    assert.deepEqual(press.box, idle.box, name);
+    assert.notDeepEqual(hover.appearance, idle.appearance, name);
+    assert.notEqual(press.opacity, hover.opacity, name);
+  }
+}
+
 async function layout(p, label) {
   const errors = await p.evaluate(() => {
     const bad = [
@@ -141,6 +178,8 @@ for (const engine of [chromium, webkit]) {
         writes = [];
       const p = await b.newPage({
         viewport: { width, height: 844 },
+        hasTouch: width < 500,
+        reducedMotion: width === 320 ? "reduce" : "no-preference",
         serviceWorkers: "block",
       });
       p.setDefaultTimeout(6000);
@@ -182,11 +221,29 @@ for (const engine of [chromium, webkit]) {
           });
       };
       await p.goto(base + "/app/admin");
+      const probe = width === 1280 && engine === chromium;
+      const cancel = async (label) => {
+        await button(p, label).click();
+        await p.locator(".decision-accept").waitFor();
+        await p.keyboard.press("Escape");
+        await p.locator(".decision-accept").waitFor({ state: "detached" });
+        assert.deepEqual(writes, []);
+      };
       for (const [key, title] of Object.entries(tabs)) {
         if (key !== "carriers") {
-          if (await p.locator(".ad-menu").isVisible())
-            await p.locator(".ad-menu").click();
-          await button(p, title).click();
+          const menu = p.locator(".ad-menu");
+          if (await menu.isVisible()) {
+            if (width < 500) await menu.tap();
+            else await menu.click();
+            const sheet = p.locator("dialog[open]");
+            await sheet.waitFor();
+            assert.equal(
+              await sheet.evaluate((el) => getComputedStyle(el).animationName),
+              width === 320 ? "none" : "sheet-enter",
+            );
+          }
+          if (width < 500) await button(p, title).tap();
+          else await button(p, title).click();
         }
         await p.locator(".ad-head h2").filter({ hasText: title }).waitFor();
         await p.evaluate(() => document.fonts.ready);
@@ -194,22 +251,48 @@ for (const engine of [chromium, webkit]) {
           await p.locator(".ad-expand summary").first().click();
         await shot(key);
         await layout(p, key + " " + width);
+        if (probe) {
+          if (key === "carriers") await feedback(p, p.locator(".ad-nav"));
+          await feedback(p, p.locator(".ad-content"));
+          assert.deepEqual(writes, []);
+        }
         if (key === "carriers") {
           await p.locator(".ad-filter select").selectOption("pending");
           assert.equal(await p.locator(".ad-carrier").count(), 1);
           await p.locator(".ad-carrier").click();
           await shot("card");
           await layout(p, "card");
+          if (probe) {
+            await feedback(p, p.locator("dialog[open]"));
+            for (const label of ["Проверить заявку", "Одобрить", "Отклонить"])
+              await cancel(label);
+          }
           await button(p, "Закрыть").click();
+          await p.locator("dialog[open]").waitFor({ state: "detached" });
+          if (probe) {
+            for (const [status, label] of [
+              ["active", "Приостановить"],
+              ["suspended", "Возобновить"],
+            ]) {
+              await p.locator(".ad-filter select").selectOption(status);
+              await p.locator(".ad-carrier").first().click();
+              await cancel(label);
+              await p.keyboard.press("Escape");
+              await p.locator("dialog[open]").waitFor({ state: "detached" });
+            }
+          }
         } else if (key === "billing" || key === "places") {
+          if (probe && key === "billing") await cancel("Платёж получен");
           await button(
             p,
             key === "billing" ? "Изменить тариф" : "Добавить точку",
           ).click();
           await p.locator("dialog[open] input").first().waitFor();
           await layout(p, "edit");
-          if (width !== 390) await p.keyboard.press("Escape");
-          else {
+          if (width !== 390) {
+            await p.keyboard.press("Escape");
+            await p.locator("dialog[open]").waitFor({ state: "detached" });
+          } else {
             const field = (name) =>
               p.locator("dialog[open] [name=" + name + "]");
             if (key === "billing") {
@@ -239,7 +322,14 @@ for (const engine of [chromium, webkit]) {
               assert.equal(body.city, "Кизляр");
             }
           }
+        } else if (key === "reviews" && probe) {
+          for (const action of await p.locator(".ad-actions button").all())
+            await cancel(await action.innerText());
         } else if (key === "cases") {
+          if (probe) {
+            await cancel("Отказ подтверждён");
+            await cancel("Отказ не подтверждён");
+          }
           await button(p, "Зафиксировать решение").click();
           const input = p.locator(".decision-body textarea");
           await input.fill("   ");
@@ -254,6 +344,7 @@ for (const engine of [chromium, webkit]) {
           assert.equal(writes.length, 1);
           assert.equal(writes[0][0], "admin/resolve");
           assert.equal(writes[0][1].reason, "Пассажиров предупредили");
+          writes.pop();
         } else if (key === "delivery") {
           await p.getByRole("button", { name: /^Ошибки/ }).click();
           assert.equal(await p.locator(".ad-expand").count(), 1);
@@ -275,6 +366,14 @@ for (const engine of [chromium, webkit]) {
           d.eventCount = d.events.length;
           await button(p, "Обновить данные").click();
           await p.getByText(/Загружено событий · 161/).waitFor();
+          if (probe) {
+            for (const limit of [160, 320]) {
+              const loaded = p.waitForResponse("**/platform?limit=" + limit);
+              await button(p, "Загрузить ещё").click();
+              await loaded;
+            }
+            await button(p, "Загрузить ещё").waitFor({ state: "detached" });
+          }
           await button(p, "Очистить поиск").click();
           const page = p.getByLabel("Страница списка").first();
           await page.waitFor();

@@ -40,9 +40,11 @@ try {
       await page.locator(".landing").getAttribute("data-motion"),
       String(animated),
     );
-    const box = await hero.boundingBox();
-    const action = await page.locator(".hero-action .btn").boundingBox();
-    assert(box.y + box.height < action.y);
+    assert(
+      await hero.evaluate((film) =>
+        film.previousElementSibling.matches(".hero-action"),
+      ),
+    );
     assert.equal(await page.locator(".ride-film").count(), 5);
     if (animated) {
       // Some test engines do not ship an H.264 decoder.
@@ -136,7 +138,7 @@ try {
         .evaluate((el) => el.getAnimations({ subtree: true }).length),
       0,
     );
-    await page.locator(".localnav .btn").click();
+    await page.locator(".hero-action .btn").click();
     await page.getByLabel("Дата отправления").waitFor();
     await page.close();
   }
@@ -213,15 +215,28 @@ try {
         .toFile("../.local/" + name + width + ".png");
     };
     await p.goto(url);
-    await p.locator(".localnav").waitFor();
+    const bar = p.locator(".localnav");
+    const primary = p.locator(".hero-action .btn");
+    await primary.waitFor();
     await capture("landing");
+    assert(await bar.isHidden());
+    assert(await p.locator(".appbar .orders-link").isVisible());
+    assert.equal(await p.locator(".hero a").count(), 1);
+    assert.equal(
+      await p.locator(".hero h1").textContent(),
+      "Бронируйте места у водителей онлайн",
+    );
+    assert.equal(
+      await p.locator(".hero p").textContent(),
+      "Выберите междугородний рейс и место в салоне. Без звонков.",
+    );
     if (width <= 820) {
       await p.getByLabel("Меню").click();
       await p.locator("nav.open").waitFor();
       await p.getByLabel("Меню").click();
     }
     const note = await p.locator(".demo-note").boundingBox();
-    const search = await p.locator(".localnav .btn").boundingBox();
+    const search = await primary.boundingBox();
     assert(
       note.y >= 0 &&
         note.y + note.height <= search.y &&
@@ -229,8 +244,26 @@ try {
     );
     assert.match(
       await p.locator(".demo-note").innerText(),
-      /билеты не продаются/,
+      /деньги не списываются/,
     );
+    const height = await p.evaluate(
+      () => document.documentElement.scrollHeight,
+    );
+    await p.evaluate((y) => scrollTo(0, y), search.y + search.height + 2);
+    await bar.waitFor();
+    await p.waitForFunction(
+      () =>
+        document.querySelector(".localnav").getBoundingClientRect().top === 0,
+    );
+    assert.equal(
+      await p.evaluate(() => document.documentElement.scrollHeight),
+      height,
+    );
+    await p.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+    await bar.waitFor({ state: "hidden" });
+    await p.evaluate(() => scrollTo(0, 0));
+    await primary.focus();
+    assert(await bar.isHidden());
     const aligned = (id) => {
       const top = document.getElementById(id).getBoundingClientRect().top;
       const height = document
@@ -248,9 +281,7 @@ try {
       );
     };
     for (const id of ["ticket", "crew", "ride"]) {
-      const link = p.locator('.anchors a[href$="#' + id + '"]');
-      if (width === 390) await link.tap();
-      else await link.press("Enter");
+      await p.goto(url + "#" + id);
       await p.waitForFunction(aligned, id);
       assert.equal(await p.evaluate(() => document.activeElement.id), id);
       await p.reload();
@@ -302,7 +333,7 @@ try {
         await p.locator("html").evaluate((el) => getComputedStyle(el).fontSize),
         "34px",
       );
-      await p.locator('.anchors a[href$="#ticket"]').press("Enter");
+      await p.goto(url + "#ticket");
       await p.waitForFunction(() => {
         const title = document
           .querySelector("#ticket h2")
@@ -323,6 +354,7 @@ try {
     });
     await p.locator("#crew").evaluate((el) => el.scrollIntoView());
     await capture("crew", false);
+    await p.locator("#ticket").evaluate((el) => el.scrollIntoView());
     await p.locator(".localnav .btn").click();
     await p.getByText("Завтра", { exact: true }).click();
     await p.locator(".result").first().waitFor();
@@ -356,7 +388,7 @@ try {
     await r.abort().catch(() => {});
   });
   await p.goto(url, { waitUntil: "domcontentloaded" });
-  await p.locator(".localnav .btn").click();
+  await p.locator(".hero-action .btn").click();
   await p.getByText("Завтра", { exact: true }).click();
   await p.locator(".result").first().waitFor({ timeout: 2600 });
   console.log("media stalled, search OK");

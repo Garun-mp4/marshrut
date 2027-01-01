@@ -55,7 +55,7 @@ async function login(p, i) {
 try {
   let p = await page(process.argv.includes("landing") ? "/" : "/app");
   if (process.argv.includes("landing"))
-    await p.locator(".localnav").getByText("Найти рейс").click();
+    await p.locator(".hero-action").getByText("Найти рейс").click();
   const offset = Number(process.env.MR_E2E_OFFSET || 1);
   const date = new Date(Date.now() + 4 * 3600000 + offset * 86400000)
     .toISOString()
@@ -175,7 +175,7 @@ try {
   console.log("order OK");
   if (process.argv.includes("landing")) {
     await p.locator(".appbar .brand").click();
-    await p.locator(".localnav .orders-link").click();
+    await p.locator(".appbar .orders-link").click();
     await p.locator(`.journey[href="${ticketPath}"]`).click();
     assert.equal(
       await p.locator(".code strong").textContent(),

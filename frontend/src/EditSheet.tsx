@@ -35,7 +35,12 @@ export function EditSheet({
     if (!action.busy) close();
   };
   return (
-    <Sheet title={title} close={dismiss}>
+    <Sheet
+      title={title}
+      close={dismiss}
+      animate={path.startsWith("admin/")}
+      busy={action.busy}
+    >
       <form
         className="stack"
         onSubmit={(event) => {

@@ -1,6 +1,5 @@
 .landing {
   background: #fff;
-  container-type: inline-size;
   --section: clamp(2.4rem, 6vw, 4.8rem);
   font-size: 1rem;
   overflow-wrap: anywhere;
@@ -29,52 +28,67 @@
   background-color: #0055ad;
 }
 .demo-note {
-  border-bottom: 1px solid #e8ebee;
-  color: #114878;
+  background: #eff6ff;
+  color: #354e6b;
   font-size: 0.83rem;
-  padding: 8px 5%;
+  line-height: 1.4;
+  padding: 9px 16px;
   text-align: center;
   text-wrap: balance;
 }
+.landing .orders-link {
+  color: var(--blue);
+  font-weight: 550;
+  white-space: nowrap;
+}
+.landing .appbar .orders-link {
+  margin-left: 16px;
+}
 .localnav {
-  position: sticky;
-  top: 0;
-  background: #fff;
+  position: fixed;
+  inset: 0 0 auto;
+  background: var(--paper);
   z-index: 5;
   border-bottom: 1px solid var(--line);
+  padding-top: env(safe-area-inset-top);
+  container-type: inline-size;
+}
+.localnav[inert] {
+  visibility: hidden;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(-100%);
 }
 .localnav .row {
-  justify-content: center;
-  gap: 12px;
+  justify-content: space-between;
+  gap: 8px;
   padding: 6px 0;
+  max-width: 720px;
 }
-.localnav b {
-  display: none;
+.localnav .orders-link {
+  font-size: 0.9rem;
 }
-.localnav .orders-link,
 .localnav .btn {
   justify-content: center;
-  font-size: 0.88rem;
   font-weight: 550;
   padding: 8px clamp(12px, 4vw, 21px);
   line-height: 1.24;
   text-align: center;
 }
-.orders-link {
-  border-radius: var(--pill);
-  color: var(--ink);
-  border: 1px solid var(--steel);
-}
-:where([data-mouse]) .orders-link:hover {
-  background: var(--mist);
-  text-decoration: none;
+@media (prefers-reduced-motion: no-preference) {
+  .localnav {
+    transition:
+      opacity var(--fast) ease-out,
+      transform var(--fast) ease-out,
+      visibility var(--fast);
+  }
 }
 .hero,
 .closing {
   text-align: center;
 }
 .hero {
-  padding: clamp(26px, 5vh, 54px) 4% 0;
+  padding: clamp(28px, 5svh, 56px) 4% 18px;
 }
 .route-label {
   display: flex;
@@ -83,6 +97,9 @@
   gap: 0.55em;
   font-weight: 600;
   font-size: clamp(1rem, 2vw, 1.24rem);
+}
+.route-label svg {
+  color: var(--blue);
 }
 .landing h1 {
   font-size: clamp(1.65rem, 8.6vw, 2.45rem);
@@ -107,11 +124,11 @@
 }
 .hero .ride-film,
 .closing .ride-film {
-  width: min(100%, 880px, 92svh);
-  margin-block: 10px 14px;
+  width: min(100%, 850px, 93svh);
 }
 .closing .ride-film {
   max-width: 720px;
+  margin-block: 10px 14px;
 }
 .ride-film img,
 .ride-film video {
@@ -154,28 +171,19 @@
     linear-gradient(to right, var(--fade)),
     linear-gradient(to bottom, var(--fade));
 }
-.hero-action,
-.anchors {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  align-items: center;
-  gap: 8px 24px;
-}
 .hero-action {
-  padding-top: 4px;
+  position: relative;
+  z-index: 1;
+  display: flex;
+  justify-content: center;
+  padding-top: 24px;
 }
-.hero-action b {
-  font-size: 0.94rem;
-  font-weight: 500;
-}
-.anchors {
-  gap: 0 clamp(12px, 4vw, 48px);
-  margin-block: 14px 20px;
-  font-size: 0.83rem;
-}
-.anchors a {
-  color: var(--ink);
+.hero-action .btn {
+  font-size: 1rem;
+  font-weight: 550;
+  min-height: 50px;
+  gap: 10px;
+  padding-inline: 28px;
 }
 .landing footer {
   background: var(--paper);
@@ -200,6 +208,9 @@
 #crew .band,
 .closing {
   border-top: 1px solid #e7e8eb;
+}
+.landing main > #ride {
+  padding-top: clamp(32px, 4vw, 40px);
 }
 #ride > h2 {
   text-align: center;
@@ -366,9 +377,6 @@
   .hero p {
     max-width: 35em;
   }
-  .anchors {
-    font-size: 1rem;
-  }
   #crew .band {
     grid-template-columns: 1fr 1fr;
     gap: 6%;
@@ -382,21 +390,61 @@
     margin-top: auto;
   }
 }
-@container (min-width: 36rem) {
-  .localnav b {
+@media (max-width: 820px) {
+  .landing .appbar .orders-link {
+    margin-left: auto;
+    margin-right: 8px;
+  }
+  .demo-note {
+    padding: 8px;
+  }
+  .demo-note strong {
     display: block;
-    margin-right: auto;
-    font-size: 1.06rem;
+  }
+  .hero {
+    padding-block: 36px 24px;
+  }
+  .hero-action {
+    padding-top: 22px;
+  }
+  .hero-action .btn {
+    min-height: 48px;
   }
 }
-/* Keep large text out of the way of fragment targets and keyboard focus. */
-@container (width < 18rem) {
-  .localnav {
-    position: static;
+@media (max-width: 374px) {
+  .landing .appbar .brand span {
+    display: none;
   }
-  .localnav .row {
-    flex-wrap: wrap;
+}
+@container (width < 19rem) {
+  .localnav .orders-link {
+    display: none;
   }
+  .localnav .btn {
+    margin-inline: auto;
+  }
+}
+@media (max-height: 460px) and (orientation: landscape) {
+  .demo-note {
+    padding-block: 5px;
+  }
+  .demo-note strong {
+    display: inline;
+  }
+  .hero {
+    padding-top: 14px;
+  }
+  .landing h1 {
+    font-size: clamp(1.5rem, 4.5vw, 2rem);
+  }
+  .hero p {
+    max-width: 35em;
+  }
+  .hero-action {
+    padding-top: 14px;
+  }
+}
+@media (max-width: 300px) {
   .route-label {
     flex-direction: column;
     gap: 4px;
@@ -411,9 +459,6 @@
   }
 }
 @media (min-width: 821px) {
-  .landing .appbar nav a[href="/app/orders"] {
-    display: none;
-  }
   .landing footer .row {
     justify-content: space-between;
   }
@@ -435,6 +480,9 @@
   }
   [data-motion="true"] .hero p {
     animation: mr-lift 540ms 70ms var(--settle) backwards;
+  }
+  [data-motion="true"] .hero-action {
+    animation: mr-lift 420ms 110ms var(--settle) backwards;
   }
   [data-motion="true"] .questions [open] p {
     animation: mr-lift 260ms var(--settle);

@@ -116,6 +116,17 @@
   grid-template-columns: minmax(0, 1fr);
   gap: 16px;
 }
+@media (prefers-reduced-motion: no-preference) {
+  .admin .ad-content,
+  .admin .ad-expand[open] > :not(summary) {
+    animation: ad-appear var(--fast) ease-out;
+  }
+}
+@keyframes ad-appear {
+  from {
+    opacity: 0;
+  }
+}
 .ad-head,
 .ad-meta,
 .ad-plan {

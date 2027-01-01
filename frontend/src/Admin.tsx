@@ -132,11 +132,11 @@ export function Admin() {
         </button>
       </aside>
       {menu && (
-        <Sheet title="Разделы платформы" close={() => open(false)}>
+        <Sheet title="Разделы платформы" animate close={() => open(false)}>
           {nav}
         </Sheet>
       )}
-      <section className="ad-content">
+      <section className="ad-content" key={page.key}>
         <header className="ad-head">
           <h2>{page.title}</h2>
           <button
@@ -166,7 +166,7 @@ export function Admin() {
             Нет связи. Показаны последние полученные данные.
           </p>
         )}
-        <page.Page d={d} key={page.key} />
+        <page.Page d={d} />
         {total[page.key] > limit && (
           <div className="ad-more">
             <small>Фильтры действуют на загруженные записи.</small>
@@ -266,7 +266,7 @@ function Carrier({ x, close }: { x: Data; close: () => void }) {
     rejected: ["active"],
   };
   return (
-    <Sheet title="Карточка перевозчика" close={close}>
+    <Sheet title="Карточка перевозчика" animate busy={a.busy} close={close}>
       <div className="ad-card stack">
         <h3>{x.name}</h3>
         <Meta>

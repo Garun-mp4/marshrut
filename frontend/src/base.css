@@ -1273,7 +1273,9 @@ details[open] summary {
   }
 }
 html:has(.landing) {
-  scroll-padding-top: 60px;
+  scroll-padding-top: calc(
+    max(60px, 1.17rem + 32px) + env(safe-area-inset-top)
+  );
 }
 html:has(.work) {
   scroll-padding: 76px 0;
@@ -1285,11 +1287,9 @@ html:has(.work) {
 }
 @media (max-height: 460px) {
   .work .work-next,
-  .work .work-tabs,
-  .landing .localnav {
+  .work .work-tabs {
     position: static;
   }
-  html:has(.landing),
   html:has(.work) {
     scroll-padding: 8px;
   }

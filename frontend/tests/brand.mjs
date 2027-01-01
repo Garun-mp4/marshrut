@@ -54,7 +54,9 @@ async function headerLayout(page) {
       const font = getComputedStyle(link);
       return {
         bar: bounds(bar),
-        logo: bounds(bar.querySelector(".brand")),
+        logo: bounds(
+          bar.querySelector(innerWidth < 375 ? ".brand img" : ".brand"),
+        ),
         content: bounds(bar.querySelector(".wrap")),
         color: getComputedStyle(bar).backgroundColor,
         font: [font.fontSize, font.fontWeight, font.lineHeight],
@@ -81,7 +83,7 @@ for (const engine of [chromium, webkit]) {
     await checkBrand(page, "light");
     await checkBrand(page, "dark");
     const landing = await headerLayout(page);
-    await page.locator(".localnav .btn").click();
+    await page.locator(".hero-action .btn").click();
     await page.locator(".landing").waitFor({ state: "detached" });
     await page.locator(".appbar .brand").waitFor();
     await checkBrand(page, "dark");
