@@ -48,6 +48,8 @@ for (const engine of [chromium, webkit, firefox]) {
     const user = {
       id: 1,
       name: "Руслан",
+      email: "anna@example.test",
+      verified: true,
       phone: "70000000000",
       prefs: {},
       roles: [],
@@ -255,13 +257,68 @@ for (const engine of [chromium, webkit, firefox]) {
       base + "/app/invite#demo-test",
     );
     await button("Готово").click();
+    user.phone = "";
     await p.locator('a[href="/app/security"]').click();
-    await button("Телефон для связи").click();
+    await p.reload();
+    await button("Добавить телефон").waitFor();
+    await p.getByRole("img", { name: "Почта подтверждена" }).waitFor();
+    await p.getByText("Не указан", { exact: true }).waitFor();
+    for (const width of [320, 390, 1280]) {
+      await p.setViewportSize({ width, height: 844 });
+      await shot("security" + width);
+      assert(
+        await p
+          .locator(".security-list button")
+          .evaluateAll(
+            (buttons) =>
+              buttons.length === 5 &&
+              buttons.every(
+                (b) =>
+                  b.offsetHeight >= 44 && b.scrollWidth <= b.clientWidth + 1,
+              ),
+          ),
+      );
+    }
+    await p.setViewportSize({ width: 390, height: 844 });
+    await button("Добавить телефон").click();
     await p.getByLabel("Телефон", { exact: true }).fill("+7 000 000-00-03");
     await p.getByLabel("Текущий пароль", { exact: true }).fill("fixture");
     await button("Сохранить телефон").click();
     await p.getByText("Телефон сохранён.").waitFor();
     assert.equal(user.phone, "+7 000 000-00-03");
+    await p.getByText(user.phone, { exact: true }).waitFor();
+    await button("Изменить телефон").click();
+    assert.equal(
+      await p.getByLabel("Телефон", { exact: true }).inputValue(),
+      user.phone,
+    );
+    await p.locator("form").getByRole("button", { name: "Назад" }).click();
+    assert(
+      await button("Изменить телефон").evaluate(
+        (el) => el === document.activeElement,
+      ),
+    );
+    const others = "Выйти на других устройствах";
+    let attempts = 0;
+    await p.route("**/api/v1/auth/sessions", (r) =>
+      ++attempts === 1 ? r.abort() : r.fulfill({ json: {} }),
+    );
+    await button(others).click();
+    await button("Отмена").click();
+    assert.equal(attempts, 0);
+    await button(others).click();
+    await acceptDecision(p, others);
+    await p
+      .getByRole("alert")
+      .filter({ hasText: "Не удалось выйти" })
+      .waitFor();
+    await button(others).click();
+    await acceptDecision(p, others);
+    await p.getByText(/Вы остались в аккаунте/).waitFor();
+    assert.equal(attempts, 2);
+    await button("Выйти на этом устройстве").click();
+    await button("Остаться").click();
+    await button("Изменить почту").waitFor();
     await button("Назад").click();
     orders = [];
     personal.cases = [

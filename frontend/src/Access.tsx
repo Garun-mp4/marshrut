@@ -8,7 +8,7 @@ import {
 } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { Check, KeyRound, MailCheck, ShieldCheck } from "lucide-react";
+import { Check, KeyRound, Laptop, LogOut, MailCheck } from "lucide-react";
 import {
   Button,
   Entry,
@@ -18,9 +18,11 @@ import {
   Feedback,
   Panel,
   Title,
+  useDecision,
 } from "./design";
 import { rules } from "./design/password";
 import { api, type Data } from "./net";
+import { phoneLabel } from "./profileTools";
 import { Session, useLogout } from "./ui";
 import "./access.css";
 
@@ -380,7 +382,7 @@ function AccessForm({
           {expired ? "Начать заново" : "Исправить адрес"}
         </Button>
         {personal ? (
-          <Button variant="plain" onClick={() => exit?.("")}>
+          <Button variant="plain" disabled={busy} onClick={() => exit?.("")}>
             Назад
           </Button>
         ) : (
@@ -586,42 +588,95 @@ export function AccessLink() {
 export function Security() {
   const u = useContext(Session),
     loc = useLocation(),
+    decide = useDecision(),
     logout = useLogout();
   const [mode, select] = useState<"email" | "password" | "contact">();
   const [notice, say] = useState(loc.state?.accessNotice || "");
-  const [error, fail] = useState(""),
-    [busy, wait] = useState(false);
-  async function finish(all: boolean) {
+  const [sessionFeedback, setSessionFeedback] = useState<{
+    notice?: string;
+    error?: string;
+  }>({});
+  const [busy, wait] = useState<"here" | "others">();
+  const trigger = useRef<HTMLButtonElement | null>(null);
+  useLayoutEffect(() => {
+    if (!mode && !busy) trigger.current?.focus();
+  }, [mode, busy]);
+  async function finish(target: "here" | "others", button: HTMLButtonElement) {
     if (busy) return;
-    wait(true);
-    fail("");
+    if (
+      target === "others" &&
+      !(await decide({
+        title: "Выйти на других устройствах?",
+        message:
+          "Здесь вы останетесь в аккаунте. На остальных устройствах потребуется войти заново.",
+        accept: "Выйти на других устройствах",
+        cancel: "Отмена",
+        danger: true,
+      }))
+    )
+      return;
+    trigger.current = button;
+    wait(target);
+    setSessionFeedback({});
     say("");
     try {
-      if (all) await logout();
+      if (target === "here") await logout();
       else {
         await api("auth/sessions", {});
-        say("Все остальные сеансы завершены. Вы остались в аккаунте.");
+        setSessionFeedback({
+          notice: "Все остальные сеансы завершены. Вы остались в аккаунте.",
+        });
       }
     } catch {
-      fail("Не удалось завершить сеанс. Проверьте сеть и повторите попытку.");
+      setSessionFeedback({
+        error: "Не удалось выйти. Проверьте сеть и повторите попытку.",
+      });
     } finally {
-      wait(false);
+      wait(undefined);
     }
   }
+  const email = (
+    <div className="security-email">
+      <span>{u.email || "Не указана"}</span>
+      {u.email && u.verified && (
+        <span
+          className="security-verified"
+          role="img"
+          aria-label="Почта подтверждена"
+          title="Почта подтверждена"
+        >
+          <Check size={12} strokeWidth={3} aria-hidden />
+        </span>
+      )}
+      {u.email && !u.verified && <small>Почта не подтверждена</small>}
+    </div>
+  );
+  const settings = [
+    {
+      key: "email",
+      label: "Почта",
+      action: "Изменить почту",
+      value: email,
+    },
+    {
+      key: "password",
+      label: "Пароль",
+      action: "Изменить пароль",
+      value: <span aria-hidden>••••••••</span>,
+    },
+    {
+      key: "contact",
+      label: "Телефон",
+      action: u.phone ? "Изменить телефон" : "Добавить телефон",
+      value: u.phone ? phoneLabel(u.phone) : "Не указан",
+    },
+  ] as const;
   return (
-    <div className="narrow">
+    <div className="narrow security">
       <Title back="/app/profile">Безопасность</Title>
-      <Panel>
-        <div className="row">
-          <div>
-            <b>{u.email}</b>
-            <small>
-              {u.verified ? "Почта подтверждена" : "Почта не подтверждена"}
-            </small>
-          </div>
-          <ShieldCheck aria-hidden />
-        </div>
-        {mode ? (
+      {mode && (
+        <Panel>
+          {email}
           <AccessForm
             key={mode}
             initial={mode}
@@ -630,36 +685,56 @@ export function Security() {
               say(message);
             }}
           />
-        ) : (
-          <>
-            <Feedback notice={notice} error={error} />
-            {(["email", "password", "contact"] as const).map((key, i) => (
+        </Panel>
+      )}
+      <div hidden={!!mode}>
+        <Feedback notice={notice} />
+        <Panel className="security-list" aria-label="Данные аккаунта">
+          {settings.map(({ key, label, value, action }) => (
+            <div className="security-row" key={key}>
+              <span className="security-label">{label}</span>
+              <div className="security-value">{value}</div>
               <Button
-                key={key}
-                disabled={busy}
                 variant="soft"
-                onClick={() => {
+                aria-label={action}
+                disabled={!!busy}
+                onClick={(event) => {
+                  trigger.current = event.currentTarget;
                   select(key);
-                  fail("");
+                  setSessionFeedback({});
                   say("");
                 }}
               >
-                {["Изменить почту", "Изменить пароль", "Телефон для связи"][i]}
+                {key === "contact" && !u.phone ? "Добавить" : "Изменить"}
               </Button>
-            ))}
-            <Button pending={busy} onClick={() => finish(false)}>
-              Завершить другие сеансы
-            </Button>
-            <Button
-              variant="plain"
-              disabled={busy}
-              onClick={() => finish(true)}
-            >
-              Выйти
-            </Button>
-          </>
-        )}
-      </Panel>
+            </div>
+          ))}
+        </Panel>
+        <h2 id="sessions-title">Сеансы</h2>
+        <Feedback {...sessionFeedback} />
+        <Panel className="security-list" aria-labelledby="sessions-title">
+          <Button
+            variant="plain"
+            disabled={!!busy}
+            pending={busy === "others"}
+            onClick={(event) => finish("others", event.currentTarget)}
+          >
+            <Laptop size={30} strokeWidth={1.6} aria-hidden />
+            {busy === "others"
+              ? "Завершаем другие сеансы…"
+              : "Выйти на других устройствах"}
+          </Button>
+          <Button
+            variant="plain"
+            disabled={!!busy}
+            pending={busy === "here"}
+            onClick={(event) => finish("here", event.currentTarget)}
+          >
+            <LogOut size={28} strokeWidth={1.6} aria-hidden />
+            {busy === "here" ? "Выходим…" : "Выйти на этом устройстве"}
+          </Button>
+        </Panel>
+      </div>
     </div>
   );
 }

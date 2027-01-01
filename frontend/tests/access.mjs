@@ -124,9 +124,11 @@ async function layout(p, stage, shot) {
       await p.evaluate(
         () =>
           document.documentElement.scrollWidth <= innerWidth + 1 &&
-          [...document.querySelectorAll(".auth-form button")].every(
-            (b) => b.scrollWidth <= b.clientWidth + 1,
-          ),
+          [
+            ...document.querySelectorAll(
+              ".auth-form button, .security-list button",
+            ),
+          ].every((b) => b.scrollWidth <= b.clientWidth + 1),
       ),
       stage + " " + width,
     );
@@ -265,7 +267,11 @@ for (const [i, engine] of [chromium, firefox, webkit].entries()) {
     await login(other, email, password);
     await see(other, booked);
     await q.goto(base + "/app/security");
-    await click(q, "Завершить другие сеансы");
+    const others = "Выйти на других устройствах";
+    await btn(q, others).waitFor();
+    await layout(q, "security", !i);
+    await click(q, others);
+    await acceptDecision(q, others);
     await q.getByText(/Вы остались/).waitFor();
     await other.reload();
     await field(other, "Электронная почта").waitFor();
@@ -334,7 +340,8 @@ for (const [i, engine] of [chromium, firefox, webkit].entries()) {
       await guest.close();
       await other.goto(base + "/app/profile");
     }
-    await click(other, "Выйти");
+    await other.goto(base + "/app/security");
+    await click(other, "Выйти на этом устройстве");
     await acceptDecision(other, "Выйти");
     await other.waitForURL(base + "/app");
     assert(
