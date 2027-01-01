@@ -57,6 +57,12 @@ export function decisionFor(
   const question = describe(path, d, context);
   if (!question) return null;
   const op = path.split("/").at(-1)!;
+  if (op === "pay" && d.reconcile)
+    return {
+      ...question,
+      input: "Основание и подтверждение поступления",
+      inputKey: "reason",
+    };
   if (Object.hasOwn(reasons, op) && !d.reason)
     return { ...question, input: reasons[op], inputKey: "reason" };
   if (op === "reply" && !d.text)
@@ -655,22 +661,46 @@ function describe(
         "Сотрудник " + record + " потеряет доступ к этому кабинету.",
         true,
       );
-    case "plan":
-      return ask(
-        "Сохранить новый тариф?",
-        "Сохранить",
-        amount(d.price) +
-          " за слот в месяц. Пробный период — " +
-          d.days +
-          " дн.",
-      );
     case "invoice":
       return ask(
-        "Выставить учебный счёт?",
-        "Выставить счёт",
-        "Количество слотов · " + d.slots + "\nК оплате · " + amount(d.total),
+        d.total ? "Выставить учебный счёт?" : "Подтвердить переход?",
+        d.total ? "Выставить счёт" : "Подтвердить",
+        d.description || "К оплате · " + amount(d.total),
+        false,
+        d.reason,
+      );
+    case "trial":
+      return ask(
+        "Начать пробный период?",
+        "Начать",
+        d.description + " · отсчёт начнётся сразу.",
+      );
+    case "adjust":
+      return ask(
+        "Применить изменения подписки?",
+        "Применить",
+        d.description,
+        true,
+      );
+    case "void":
+      return ask(
+        "Отменить счёт № " + d.id + "?",
+        "Отменить счёт",
+        "Убедитесь, что платёж не внесён. Резерв баланса освободится.",
+        true,
       );
     case "pay":
+      if (d.reconcile)
+        return ask(
+          "Поступление проверено?",
+          "Зачислить на баланс",
+          "Счёт № " +
+            d.id +
+            " · " +
+            amount(d.amount) +
+            ". Деньги поступят на баланс подписки компании. Тариф и срок останутся прежними.",
+          true,
+        );
       return ask(
         "Платёж получен?",
         "Подтвердить платёж",

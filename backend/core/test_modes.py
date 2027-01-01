@@ -135,12 +135,24 @@ def test_platform_case_and_journal(env):
     assert event["info"]["reason"] == "Проверено"
 
     assert post("plan", price=0, days=14).status_code == 409
-    assert post("plan", price=150050, days=0).status_code == 200
+    cat = data["catalogue"]
+    doc = cat["published"]
+    doc["plans"][0]["extra"] = 150050
+    doc["trial"]["days"] = 0
+    draft = post("plan", action="save", document=doc, revision=cat["revision"])
+    assert draft.status_code == 200
+    assert (
+        post("plan", action="publish", revision=draft.json()["revision"]).status_code
+        == 200
+    )
     stop = dict(city="Кизляр", address="Площадь", landmark="", zone="Europe/Moscow")
     assert post("stop", **stop, coords="91,45").status_code == 409
     assert post("stop", **stop, coords="43.845,46.714").status_code == 200
     data = client.get(url).json()
-    assert data["price"] == 150050 and data["days"] == 0
+    assert (
+        data["plans"][0]["extra"] == 150050
+        and data["catalogue"]["published"]["trial"]["days"] == 0
+    )
     assert any(x["detail"]["address"] == "Площадь" for x in data["stops"])
 
 

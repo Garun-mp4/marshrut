@@ -4,6 +4,7 @@ from datetime import timedelta
 from django.contrib.auth.hashers import make_password
 from django.utils.timezone import now
 
+from . import billing, catalogue
 from .auth import invitations, recipient
 from .booking import change, expire, finalize, identity, reserve, sale_queue
 from .booking_reads import lock_trip
@@ -13,18 +14,17 @@ from .models import (
     Case,
     Directory,
     Invite,
-    Invoice,
     Job,
     Member,
     Order,
     Pattern,
-    Plan,
     Review,
     Seat,
     Trip,
 )
 from .operations import dispatch
 from .schedule import generate, publish, validate_pattern, vehicle
+from .subscriptions import need
 
 
 def command(path, u, d, e):
@@ -42,6 +42,16 @@ def command(path, u, d, e):
         from .checkout import handle
 
         return handle(u, path, d, e)
+    if path in (
+        "company/trial",
+        "company/invoice",
+        "company/void",
+        "admin/adjust",
+        "admin/invoice",
+        "admin/void",
+        "admin/pay",
+    ):
+        return billing.handle(path, u, d, e)
     if path == "shifts":
         from .shifts import reconcile
 
@@ -128,7 +138,9 @@ def command(path, u, d, e):
             "Заявка на эту компанию уже на проверке",
         )
         c = Carrier.objects.create(
-            name=name, config={"application": seal(details), "owner": u.pk}
+            name=name,
+            billing={"kind": "ready"},
+            config={"application": seal(details), "owner": u.pk},
         )
         e.carrier = c
         return {"id": c.id}
@@ -160,6 +172,10 @@ def command(path, u, d, e):
         elif inv.role == "companion":
             inv.detail["identity"] = seal(identity(d["identity"]))
         else:
+            if inv.role in ("owner", "dispatch"):
+                need(
+                    Carrier.objects.select_for_update().get(pk=inv.carrier_id), inv.role
+                )
             if not u.has_staff_pin:
                 check("pin" in d, "Задайте личный PIN")
             if "pin" in d:
@@ -182,10 +198,12 @@ def command(path, u, d, e):
     if path in ("invite", "companion"):
         c = None
         if path == "invite":
-            c = Carrier.objects.get(pk=d["carrier"])
+            c = Carrier.objects.select_for_update().get(pk=d["carrier"])
             require(
                 member(u, c, "owner") and d["role"] in ("driver", "dispatch", "owner")
             )
+            if d["role"] != "driver":
+                need(c, d["role"])
             e.carrier = c
         inv = Invite.objects.create(
             **recipient(d["email"]),
@@ -237,13 +255,8 @@ def command(path, u, d, e):
         if "id" in d:
             e.info["record"] = d["id"]
         if op == "plan":
-            check(
-                type(d["price"]) is int
-                and type(d["days"]) is int
-                and 0 < d["price"] <= 2147483647
-                and 0 <= d["days"] <= 36500
-            )
-            Plan.objects.create(price=d["price"], days=d["days"])
+            e.kind = "catalogue/" + d.get("action", "")
+            return catalogue.edit(d, e)
         elif op == "stop":
             from zoneinfo import ZoneInfo
 
@@ -279,21 +292,6 @@ def command(path, u, d, e):
             c = Carrier.objects.get(pk=d["id"])
             e.carrier = c
             return {"inspected": c.pk}
-        elif op == "pay":
-            bill = Invoice.objects.select_for_update().get(pk=d["id"], paid=None)
-            c = Carrier.objects.select_for_update().get(pk=bill.carrier_id)
-            check(
-                not Trip.objects.filter(
-                    carrier=c, end__gt=now(), slot__gt=bill.slots
-                ).exists(),
-                "Лимит ниже числа назначенных слотов",
-            )
-            c.slots = bill.slots
-            c.until = max(c.until or now(), now()) + timedelta(days=30)
-            c.save()
-            bill.paid = now()
-            bill.save()
-            e.carrier = c
         elif op == "moderate":
             r = Review.objects.select_for_update().get(pk=d["id"])
             check(d["reason"].strip())
@@ -336,6 +334,7 @@ def command(path, u, d, e):
             spec.pop("seed", None)
             spec.pop("edit", None)
             if spec.get("days"):
+                need(c, "schedule")
                 validate_pattern(c, spec)
                 p = Pattern.objects.create(carrier=c, spec=spec)
                 generate(p)
@@ -348,6 +347,8 @@ def command(path, u, d, e):
                 "Шаблон изменился. Откройте его заново или сохраните свою копию.",
                 "STALE_PATTERN",
             )
+        if op == "revise" or (op == "pause" and not d.get("paused")):
+            need(c, "schedule")
         if op == "revise":
             spec = d["spec"].copy()
             spec.pop("seed", None)
@@ -424,11 +425,6 @@ def command(path, u, d, e):
                             trip, u, "Передача смены", reason="Отозван доступ водителя"
                         )
                         bump(trip)
-            elif op == "invoice":
-                check(type(d["slots"]) is int and 1 <= d["slots"] <= 100)
-                total = Plan.objects.latest("id").price * d["slots"]
-                check(total == d["total"], "Цена изменилась")
-                Invoice.objects.create(carrier=c, price=total, slots=d["slots"])
             elif op == "settings":
                 c.config.update(
                     {

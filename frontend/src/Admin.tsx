@@ -1,3 +1,6 @@
+import type { Rate } from "./Tariffs";
+import { TariffBoard } from "./TariffBoard";
+import { ManageSubscription, BillActions, invoiceState } from "./Subscription";
 import { useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
@@ -74,7 +77,8 @@ export function Admin() {
   const counts: Record<string, number> = {
     carriers: d.carriers.filter((x: Data) => x.state === "pending").length,
     cases: d.openCaseCount ?? d.cases.filter((x: Data) => !x.closed).length,
-    billing: d.invoices.filter((x: Data) => !x.paid).length,
+    billing: d.invoices.filter((x: Data) => invoiceState(x) === "pending")
+      .length,
     reviews: d.reviews.filter((x: Data) => reviewState(x) === "pending").length,
     delivery: d.failures,
   };
@@ -247,11 +251,21 @@ function Carriers({ d }: PageProps) {
           </button>
         )}
       />
-      {current && <Carrier x={current} close={() => choose(0)} />}
+      {current && (
+        <Carrier plans={d.plans} x={current} close={() => choose(0)} />
+      )}
     </>
   );
 }
-function Carrier({ x, close }: { x: Data; close: () => void }) {
+function Carrier({
+  x,
+  close,
+  plans,
+}: {
+  x: Data;
+  plans: Rate[];
+  close: () => void;
+}) {
   const a = useAction({ label: x.name });
   const [details, show] = useState("");
   const actions: Record<string, string> = {
@@ -276,6 +290,9 @@ function Carrier({ x, close }: { x: Data; close: () => void }) {
           Один слот позволяет выпускать на линию один автомобиль одновременно.
         </small>
         {x.until && <p>Подписка до {stamp(x.until)}</p>}
+        {x.subscription && x.state === "active" && (
+          <ManageSubscription key={x.id} x={x} plans={plans} />
+        )}
         {details ? (
           <div className="ad-inset">
             <b>Сведения из заявки</b>
@@ -384,60 +401,26 @@ function Directory({ d }: PageProps) {
   );
 }
 function Billing({ d }: PageProps) {
-  const [plan, show] = useState(false);
   return (
     <>
-      <div className="ad-plan">
-        <div>
-          <small>Текущий тариф</small>
-          <b>
-            {rub(d.price)} <span>за слот в месяц</span>
-          </b>
-          <p>
-            {d.days
-              ? "Бесплатных дней с первого реального выезда · " + d.days
-              : "Без пробного периода"}
-          </p>
-        </div>
-        <button onClick={() => show(true)}>Изменить тариф</button>
-      </div>
-      {plan && (
-        <EditSheet
-          title="Новый тариф"
-          path="admin/plan"
-          close={() => show(false)}
-          payload={(v) => ({
-            price: Math.round(+v.price.replace(",", ".") * 100),
-            days: +v.days,
-          })}
-          fields={[
-            {
-              key: "price",
-              label: "Цена за слот в месяц, ₽",
-              value: d.price / 100,
-              pattern: "[0-9]+([.,][0-9]{1,2})?",
-              hint: "Укажите сумму больше нуля с точностью до копеек.",
-            },
-            {
-              key: "days",
-              label: "Бесплатных дней",
-              value: d.days,
-              max: 36500,
-            },
-          ]}
-        />
-      )}
+      <TariffBoard cat={d.catalogue} carriers={d.carriers} />
       <h3>Счета</h3>
       <SearchList
         items={d.invoices}
-        search={(x) => [company(d, x.carrier_id), rub(x.price)]}
+        search={(x) => [
+          company(d, x.carrier_id),
+          x.id,
+          rub(x.price),
+          x.detail?.plan?.name,
+        ]}
         placeholder="Компания или номер счёта"
         options={{
           "": "Все счета",
           pending: "Ожидают оплаты",
           paid: "Оплаченные",
+          closed: "Закрытые",
         }}
-        filter={(x) => (x.paid ? "paid" : "pending")}
+        filter={invoiceState}
         empty="Выставленных счетов пока нет"
         render={(x) => <Invoice x={x} name={company(d, x.carrier_id)} />}
       />
@@ -445,21 +428,31 @@ function Billing({ d }: PageProps) {
   );
 }
 function Invoice({ x, name }: { x: Data; name: string }) {
-  const a = useAction({ label: name + " · " + rub(x.price) });
+  const a = useAction({
+    label: [name, x.detail?.plan?.name, slots(x.slots), rub(x.price)]
+      .filter(Boolean)
+      .join(" · "),
+  });
   return (
     <div className="ad-record">
       <Meta>
         <b>{name}</b>
         <Tag state={x.paid ? "active" : "pending"}>
-          {x.paid ? "Оплачен" : "Ожидает оплаты"}
+          {x.paid
+            ? "Оплачен"
+            : invoiceState(x) === "closed"
+              ? "Закрыт"
+              : "Ожидает оплаты"}
         </Tag>
       </Meta>
       <small>
         Счёт № {x.id} · {stamp(x.created)} · {slots(x.slots)}
       </small>
+      <BillActions x={x} admin />
       <Meta>
         <strong>{rub(x.price)}</strong>
-        {x.paid ? (
+        {invoiceState(x) === "closed" ||
+        (!x.paid && x.detail && !x.detail.plan) ? null : x.paid ? (
           <small>Оплата · {stamp(x.paid)}</small>
         ) : (
           <button
@@ -826,6 +819,7 @@ function Fallback({ carrier, id }: { carrier: number; id: number }) {
 }
 
 const groups: Record<string, string> = {
+  billing: "Подписка",
   admin: "Администрирование",
   company: "Перевозчики",
   sales: "Бронирование",
@@ -833,6 +827,7 @@ const groups: Record<string, string> = {
   profile: "Аккаунты",
 };
 const symbols: Record<string, LucideIcon> = {
+  billing: WalletCards,
   admin: Settings2,
   company: Building2,
   sales: ReceiptText,
@@ -908,6 +903,24 @@ export function Journal({ d }: PageProps) {
                   <small>Запись № {x.info.record}</small>
                 )}
                 {typeof x.info.reason === "string" && <p>{x.info.reason}</p>}
+                {x.info.action === "reconcile" && (
+                  <p>Поступление после сверки · {rub(x.info.amount)}</p>
+                )}
+                {x.info.changed?.length > 0 && (
+                  <p>Тарифы · {x.info.changed.join(", ")}</p>
+                )}
+                {[x.info.before, x.info.after].map(
+                  (v, i) =>
+                    v && (
+                      <p key={i}>
+                        {i ? "Стало" : "Было"} · {v.name} · слотов {v.slots} ·
+                        баланс {rub(v.balance)} · скидка {v.discount}%{" "}
+                        {v.discountEnd && "до " + v.discountEnd}
+                        {v.until && " · доступ до " + stamp(v.until)}
+                        {v.next && " · следующий период с " + stamp(v.next)}
+                      </p>
+                    ),
+                )}
                 {typeof x.info.minutes === "number" && (
                   <p>Задержка · {x.info.minutes} мин</p>
                 )}

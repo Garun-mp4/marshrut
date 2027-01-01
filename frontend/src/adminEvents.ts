@@ -43,6 +43,11 @@ const events: Record<string, string> = {
   extend: "Продление",
   settings: "Настройки",
   invoice: "Счёт",
+  adjust: "Изменение подписки",
+  trial: "Начало пробного периода",
+  void: "Отмена счёта",
+  transition: "Переход на тариф",
+  timeout: "Срок счёта истёк",
   reviews: "Отзыв",
   profile: "Профиль",
   plan: "Обновление тарифа",
@@ -81,6 +86,11 @@ const events: Record<string, string> = {
   waitlist: "Лист ожидания",
 };
 export function eventGroup(kind: string) {
+  if (
+    /^(catalogue|subscription)\//.test(kind) ||
+    /^(admin|company)\/(invoice|adjust|pay|trial|void)$/.test(kind)
+  )
+    return "billing";
   if (kind.startsWith("admin/")) return "admin";
   if (kind.startsWith("company/")) return "company";
   if (
@@ -121,6 +131,12 @@ export function eventGroup(kind: string) {
   return "travel";
 }
 export function eventName(kind: string) {
+  if (kind.startsWith("catalogue/"))
+    return kind === "catalogue/publish"
+      ? "Публикация витрины"
+      : kind === "catalogue/save"
+        ? "Сохранение черновика"
+        : "Отмена черновика";
   const key = kind.split("/").at(-1)!;
   return events[key] || key;
 }

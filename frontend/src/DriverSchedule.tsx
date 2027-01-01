@@ -457,7 +457,35 @@ export function DriverSchedule({ c, user, d, vehicle, backRef, section }: any) {
             </>
           ) : (
             <>
-              <PlanDates {...{ s, change, days }} />
+              {d.features && !d.features.includes("schedule") ? (
+                <>
+                  <label>
+                    Дата
+                    <input
+                      type="date"
+                      min={today()}
+                      value={s.from}
+                      onChange={(e) =>
+                        change({ from: e.target.value, days: [] })
+                      }
+                    />
+                  </label>
+                  <small>Регулярные рейсы недоступны на текущем тарифе.</small>
+                  {repeating && (
+                    <button
+                      className="soft"
+                      onClick={() => change({ days: [], edit: undefined })}
+                    >
+                      Сделать разовым
+                    </button>
+                  )}
+                </>
+              ) : (
+                <PlanDates {...{ s, change, days }} />
+              )}
+              {d.canPublish === false && (
+                <small>Для публикации активируйте подписку.</small>
+              )}
               {skippedToday && (
                 <small role="status">
                   Время выезда сегодня уже прошло. Сегодняшняя дата пропущена.
@@ -522,7 +550,15 @@ export function DriverSchedule({ c, user, d, vehicle, backRef, section }: any) {
             </button>
           )}
           <button
-            disabled={!!problem || action.busy}
+            disabled={
+              !!problem ||
+              action.busy ||
+              (stage === 2 &&
+                (d.canPublish === false ||
+                  (repeating &&
+                    d.features &&
+                    !d.features.includes("schedule"))))
+            }
             onClick={() => (stage < 2 ? jump(stage + 1) : publish())}
           >
             {stage === 0

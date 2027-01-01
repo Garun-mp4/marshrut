@@ -433,7 +433,9 @@ def test_trial_and_real_rating(env):
     )
     other = publish(c, spec, t.day + timedelta(days=1), demo=False)
     c.refresh_from_db()
-    assert c.until - c.trial == timedelta(days=60)
+    assert (
+        c.until is None and c.trial is None
+    )  # Only an explicit trial activation starts the clock.
     start = c.trial
     publish(c, spec, t.day + timedelta(days=2), demo=False)
     c.refresh_from_db()

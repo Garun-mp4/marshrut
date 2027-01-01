@@ -5,7 +5,8 @@ from django.db import transaction
 from django.utils.timezone import localdate, now
 
 from .common import Fault, check, message
-from .models import Carrier, Directory, Member, Plan, Resource, Trip, Vehicle
+from .models import Carrier, Directory, Member, Resource, Trip, Vehicle
+from .subscriptions import access, features, moment, window_limit
 
 
 def seats(bus):
@@ -39,11 +40,7 @@ def vehicle(c, d):
 
 
 def live(c):
-    return (
-        c.state == "active"
-        and (not c.until or c.until > now())
-        and not c.config.get("suspended")
-    )
+    return c.state == "active" and access(c) and not c.config.get("suspended")
 
 
 def vehicle_key(v):
@@ -74,7 +71,9 @@ def resources(t):
             "Водитель или автобус уже на линии. Учтите 30 минут на оборот",
         )
         Resource.objects.create(trip=t, key=key, period=period)
-    for i in range(1, max(t.slot, t.carrier.slots) + 1):
+    carrier = Carrier.objects.select_for_update().get(pk=t.carrier_id)
+    limit = window_limit(carrier, *period)
+    for i in range(1, limit + 1):
         key = f"slot:{t.carrier_id}:{i}"
         if not Resource.objects.filter(key=key, period__overlap=period).exists():
             Resource.objects.create(trip=t, key=key, period=period)
@@ -142,6 +141,8 @@ def validate_pattern(c, spec):
 def publish(c, d, day, pattern=None, demo=True):
     c = Carrier.objects.select_for_update().get(pk=c.pk)
     if pattern:
+        if "schedule" not in features(c):
+            return
         # A worker can have read the pattern before a concurrent pause or edit.
         # All schedule changes take the same carrier lock first.
         if not c.pattern_set.filter(pk=pattern.pk, paused=False, spec=d).exists():
@@ -150,14 +151,18 @@ def publish(c, d, day, pattern=None, demo=True):
             return
     check(live(c), "Публикации приостановлены")
     v, driver, stops, start, dt = prepare(c, d, day)
+    future = c.billing.get("next")
+    if (
+        pattern
+        and future
+        and start >= moment(future["start"])
+        and "schedule" not in future["plan"]["features"]
+    ):
+        return
     if pattern and start <= now():
         return
     if demo and pattern is None and not d.get("seed"):
         check(start > now(), "Выберите будущее время отправления")
-    if not demo and not c.trial:
-        c.trial = now()
-        c.until = c.trial + timedelta(days=Plan.objects.latest("id").days)
-        c.save()
     t = Trip.objects.create(
         day=day,
         pattern=pattern,

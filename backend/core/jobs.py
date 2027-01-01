@@ -346,7 +346,10 @@ def tick():
             if trip:
                 expire(trip)
                 distribute(trip)
-    for c in Carrier.objects.filter(until__gt=now()):
+    from .subscriptions import tick as settle_subscriptions
+
+    settle_subscriptions()
+    for c in Carrier.objects.filter(until__gt=now()).exclude(billing__has_key="next"):
         for n in [7, 3, 1]:
             if (c.until.date() - now().date()).days == n:
                 Job.objects.get_or_create(

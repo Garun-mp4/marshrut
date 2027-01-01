@@ -1,3 +1,4 @@
+import { OwnerSubscription, BillActions, invoiceState } from "./Subscription";
 import { useParams, useSearchParams } from "react-router-dom";
 import {
   Ticket as TicketIcon,
@@ -67,7 +68,7 @@ export function Company() {
     q = useData(
       "company?id=" + id + (limit > 80 ? "&limit=" + limit : ""),
       5000,
-      true,
+      false,
     ),
     [menu, open] = useState(false),
     [trip, I] = useState(0),
@@ -87,7 +88,15 @@ export function Company() {
         "Смены",
         "Расписание",
         "Автопарк",
-        ...(owner ? ["Сотрудники", "Подписка", "Показатели"] : []),
+        ...(owner
+          ? [
+              "Сотрудники",
+              "Подписка",
+              ...(!d.features || d.features.includes("stats")
+                ? ["Показатели"]
+                : []),
+            ]
+          : []),
         "Отзывы",
         "Обращения",
         "Доставка",
@@ -677,85 +686,99 @@ function Schedule({ d, c }: any) {
           type="date"
           on={(from: string) => change({ from })}
         />
-        <h3>Повторять по дням</h3>
-        <small>
-          {s.days.length
-            ? "Выберите дни выезда. Выходные можно пропустить."
-            : "Без повторений · один выезд"}
-        </small>
-        <div className="actions">
-          {["По будням", "Ежедневно", "Один раз"].map((x, i) => (
-            <button
-              key={x}
-              className="soft"
-              onClick={() =>
-                change({
-                  days:
-                    i === 2
-                      ? []
-                      : Array.from({ length: i ? 7 : 5 }, (_, k) => k),
-                })
-              }
-            >
-              {x}
-            </button>
-          ))}
-        </div>
-        <div className="actions">
-          {["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"].map((k, i) => (
-            <button
-              key={k}
-              aria-pressed={s.days.includes(i)}
-              className={s.days.includes(i) ? "dark" : "soft"}
-              onClick={() =>
-                change({
-                  days: s.days.includes(i)
-                    ? s.days.filter((n: number) => n !== i)
-                    : [...s.days, i],
-                })
-              }
-            >
-              {k}
-            </button>
-          ))}
-        </div>
-        {!!s.days.length && (
+        {d.features && !d.features.includes("schedule") ? (
+          <small>Регулярные рейсы недоступны на текущем тарифе.</small>
+        ) : (
           <>
-            <Field
-              label="До"
-              value={s.to}
-              type="date"
-              on={(to: string) => change({ to })}
-            />
-            <Field
-              label="Пропустить дату"
-              type="date"
-              min={s.from}
-              max={s.to}
-              value=""
-              on={(v: string) =>
-                v && change({ except: [...new Set([...(s.except || []), v])] })
-              }
-            />
+            <h3>Повторять по дням</h3>
+            <small>
+              {s.days.length
+                ? "Выберите дни выезда. Выходные можно пропустить."
+                : "Без повторений · один выезд"}
+            </small>
             <div className="actions">
-              {s.except?.map((day: string) => (
+              {["По будням", "Ежедневно", "Один раз"].map((x, i) => (
                 <button
+                  key={x}
                   className="soft"
-                  key={day}
                   onClick={() =>
                     change({
-                      except: s.except.filter((v: string) => v !== day),
+                      days:
+                        i === 2
+                          ? []
+                          : Array.from({ length: i ? 7 : 5 }, (_, k) => k),
                     })
                   }
                 >
-                  {day} ×
+                  {x}
                 </button>
               ))}
             </div>
+            <div className="actions">
+              {["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"].map((k, i) => (
+                <button
+                  key={k}
+                  aria-pressed={s.days.includes(i)}
+                  className={s.days.includes(i) ? "dark" : "soft"}
+                  onClick={() =>
+                    change({
+                      days: s.days.includes(i)
+                        ? s.days.filter((n: number) => n !== i)
+                        : [...s.days, i],
+                    })
+                  }
+                >
+                  {k}
+                </button>
+              ))}
+            </div>
+            {!!s.days.length && (
+              <>
+                <Field
+                  label="До"
+                  value={s.to}
+                  type="date"
+                  on={(to: string) => change({ to })}
+                />
+                <Field
+                  label="Пропустить дату"
+                  type="date"
+                  min={s.from}
+                  max={s.to}
+                  value=""
+                  on={(v: string) =>
+                    v &&
+                    change({ except: [...new Set([...(s.except || []), v])] })
+                  }
+                />
+                <div className="actions">
+                  {s.except?.map((day: string) => (
+                    <button
+                      className="soft"
+                      key={day}
+                      onClick={() =>
+                        change({
+                          except: s.except.filter((v: string) => v !== day),
+                        })
+                      }
+                    >
+                      {day} ×
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
           </>
+        )}
+        {d.canPublish === false && (
+          <small>Для публикации активируйте подписку.</small>
         )}
         <button
           disabled={
+            d.canPublish === false ||
+            (s.days.length > 0 &&
+              d.features &&
+              !d.features.includes("schedule")) ||
             a.busy ||
             !s.driver ||
             !s.vehicle ||
@@ -794,26 +817,32 @@ function Schedule({ d, c }: any) {
       {d.patterns.map((p: Data) => (
         <div className="panel row" key={p.id}>
           {p.spec.from} — {p.spec.to}
-          <button
-            className="plain"
-            onClick={() => {
-              S({ ...p.spec, edit: p.id, revision: p.revision });
-              window.scrollTo(0, 0);
-            }}
-          >
-            Изменить
-          </button>
-          <CommandButton
-            path="company/pause"
-            body={{
-              carrier: c,
-              id: p.id,
-              paused: !p.paused,
-              revision: p.revision,
-            }}
-          >
-            {p.paused ? "Возобновить" : "Пауза"}
-          </CommandButton>
+          {d.features && !d.features.includes("schedule") ? (
+            <small>На паузе</small>
+          ) : (
+            <>
+              <button
+                className="plain"
+                onClick={() => {
+                  S({ ...p.spec, edit: p.id, revision: p.revision });
+                  window.scrollTo(0, 0);
+                }}
+              >
+                Изменить
+              </button>
+              <CommandButton
+                path="company/pause"
+                body={{
+                  carrier: c,
+                  id: p.id,
+                  paused: !p.paused,
+                  revision: p.revision,
+                }}
+              >
+                {p.paused ? "Возобновить" : "Пауза"}
+              </CommandButton>
+            </>
+          )}
         </div>
       ))}
     </>
@@ -924,7 +953,9 @@ function Team({ d, c }: Pick<CompanyProps, "d" | "c">) {
         }
         render={(x) => <Staff x={x} c={c} me={user.id === x.user_id} />}
       />
-      {show && <InviteStaff c={c} close={() => open(false)} />}
+      {show && (
+        <InviteStaff features={d.features} c={c} close={() => open(false)} />
+      )}
     </>
   );
 }
@@ -968,7 +999,15 @@ function Staff({ x, c, me }: { x: Data; c: number; me: boolean }) {
     </div>
   );
 }
-function InviteStaff({ c, close }: { c: number; close: () => void }) {
+function InviteStaff({
+  c,
+  close,
+  features,
+}: {
+  c: number;
+  features?: string[];
+  close: () => void;
+}) {
   const [role, setRole] = useState("driver"),
     [email, setEmail] = useState(""),
     [editor, allow] = useState(false),
@@ -1018,7 +1057,10 @@ function InviteStaff({ c, close }: { c: number; close: () => void }) {
               ["driver", "Водитель"],
               ["dispatch", "Диспетчер"],
               ["owner", "Владелец"],
-            ]}
+            ].filter(
+              ([key]) =>
+                key === "driver" || !features || features.includes(key),
+            )}
             value={role}
             on={setRole}
           />
@@ -1058,58 +1100,12 @@ function InviteStaff({ c, close }: { c: number; close: () => void }) {
   );
 }
 function Subscription({ d, c }: Pick<CompanyProps, "d" | "c">) {
-  const a = useAction(),
-    settings = useAction();
-  const [slots, setSlots] = useState(d.slots);
+  const settings = useAction();
   const [contact, changeContact] = useState(d.config.contact || "");
   const [payments, changePayments] = useState(d.config.payments || "");
-  const valid = Number.isInteger(slots) && slots >= 1 && slots <= 100;
   return (
     <>
-      <div className="ad-plan">
-        <div>
-          <small>Доступно слотов · {d.slots}</small>
-          <b>
-            {rub(d.price)} <span>за слот в месяц</span>
-          </b>
-          <p>
-            {d.until
-              ? "Подписка до " + stamp(d.until)
-              : d.days
-                ? "Бесплатных дней с первого реального выезда · " + d.days
-                : "Без пробного периода"}
-          </p>
-        </div>
-      </div>
-      <section className="co-box stack">
-        <h3>Выставить счёт</h3>
-        <small>
-          Один слот позволяет выпускать на линию один автомобиль одновременно.
-        </small>
-        <Field
-          label="Одновременно на линии"
-          type="number"
-          min={1}
-          max={100}
-          value={slots || ""}
-          on={setSlots}
-        />
-        <button
-          disabled={!valid || a.busy}
-          onClick={() =>
-            a.run("company/invoice", {
-              carrier: c,
-              slots,
-              total: slots * d.price,
-            })
-          }
-        >
-          {valid
-            ? "Согласен · счёт на " + rub(slots * d.price)
-            : "Укажите от 1 до 100 слотов"}
-        </button>
-        {a.feedback}
-      </section>
+      {d.subscription && <OwnerSubscription d={d} key={c} />}
       <details className="co-box">
         <summary>Контакты и способы оплаты</summary>
         <div className="stack">
@@ -1143,12 +1139,17 @@ function Subscription({ d, c }: Pick<CompanyProps, "d" | "c">) {
               <div className="ad-meta">
                 <strong>{rub(x.price)}</strong>
                 <Tag state={x.paid ? "active" : "pending"}>
-                  {x.paid ? "Оплачен" : "Ожидает оплаты"}
+                  {x.paid
+                    ? "Оплачен"
+                    : invoiceState(x) === "closed"
+                      ? "Закрыт"
+                      : "Ожидает оплаты"}
                 </Tag>
               </div>
               <small>
                 № {x.id} · {stamp(x.created)} · слотов {x.slots}
               </small>
+              <BillActions x={x} />
             </div>
           ))}
         </div>

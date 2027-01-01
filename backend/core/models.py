@@ -84,6 +84,9 @@ class Carrier(m.Model):
     slots = m.PositiveIntegerField(default=1)
     until = m.DateTimeField(null=True)
     trial = m.DateTimeField(null=True)
+    billing = data()
+    balance = m.PositiveBigIntegerField(default=0)
+    billing_revision = m.PositiveBigIntegerField(default=0)
 
 
 class Member(m.Model):
@@ -255,10 +258,34 @@ class Plan(m.Model):
     days = m.PositiveIntegerField(default=60)
 
 
+class Catalogue(m.Model):
+    """Single published document and a separately saved work in progress."""
+
+    published = data()
+    draft = data()
+    revision = m.PositiveBigIntegerField(default=0)
+    generation = m.PositiveBigIntegerField(default=0)
+
+
+class TariffVersion(m.Model):
+    tariff = m.CharField(db_index=True)
+    generation = m.PositiveBigIntegerField()
+    terms = data()
+    created = m.DateTimeField(default=now)
+
+    class Meta:
+        constraints = [
+            m.UniqueConstraint(fields=["tariff", "generation"], name="tariff_version")
+        ]
+
+
 class Invoice(m.Model):
     carrier = fk(Carrier)
     slots = m.PositiveIntegerField()
-    price = m.PositiveIntegerField()
+    price = m.PositiveBigIntegerField()
+    detail = data()
+    expires = m.DateTimeField(null=True)
+    cancelled = m.DateTimeField(null=True)
     created = m.DateTimeField(default=now)
     paid = m.DateTimeField(null=True)
 

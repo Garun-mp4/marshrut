@@ -48,8 +48,9 @@ const data = () => ({
       },
     },
   ],
-  price: 150000,
-  days: 14,
+  catalogue:{revision:1,generation:1,draft:null,published:{
+  plans:[{id:"original",version:1,name:"Основной",description:"",included:0,limit:100,level:1,features:["stats","schedule","owner","dispatch"],archive:"",base:0,extra:150000,mode:"renew",start:""}],
+  featured:"",trial:{plan:"original",days:14,slots:1}}},
   invoices: [
     { id: 42, carrier_id: 1, price: 300000, slots: 2, created },
     { id: 41, carrier_id: 4, price: 600000, slots: 4, created, paid: created },
@@ -193,6 +194,11 @@ for (const engine of [chromium, webkit]) {
         if (r.request().method() === "POST") {
           const body = r.request().postDataJSON();
           writes.push([path, body]);
+          if(path==="admin/plan"){
+            d.catalogue.revision++
+            d.catalogue.draft=body.document
+            return r.fulfill({json:{revision:d.catalogue.revision,generation:1}})
+          }
           if (path === "admin/resolve") {
             d.cases[0].closed = true;
             d.cases[0].detail.resolution = body.reason;
@@ -297,10 +303,10 @@ for (const engine of [chromium, webkit]) {
               p.locator("dialog[open] [name=" + name + "]");
             if (key === "billing") {
               await field("price").fill("0");
-              await button(p, "Продолжить").click();
+              await button(p, "Сохранить в черновик").click();
               await p.getByText(/Цена должна быть/).waitFor();
               await field("price").fill("1500,50");
-              await field("days").fill("0");
+
             } else {
               await field("city").fill("Кизляр");
               await field("address").fill("Площадь");
@@ -309,14 +315,19 @@ for (const engine of [chromium, webkit]) {
               await p.getByText(/Укажите широту/).waitFor();
               await field("coords").fill("43.845,46.714");
             }
-            await button(p, "Продолжить").click();
-            await acceptDecision(p);
+            if(key==="billing"){
+              await button(p,"Сохранить в черновик").click()
+              await p.getByText("Черновик сохранён").waitFor()
+            }else{
+              await button(p,"Продолжить").click()
+              await acceptDecision(p)
+            }
             await p.locator("dialog[open]").waitFor({ state: "detached" });
             assert.equal(writes.length, 1);
             const [path, body] = writes.pop();
             if (key === "billing") {
               assert.equal(path, "admin/plan");
-              assert.deepEqual(body, { price: 150050, days: 0 });
+              assert.equal(body.action,"save");assert.equal(body.document.plans[0].extra,150050);assert.equal(d.catalogue.published.plans[0].extra,150000);
             } else {
               assert.equal(path, "admin/stop");
               assert.equal(body.city, "Кизляр");

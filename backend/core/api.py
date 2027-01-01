@@ -115,6 +115,10 @@ def execute(r, path):
         from .auth import throttle
 
         throttle(["withdraw", u.pk], 8)
+    if path == "subscription/quote":
+        from .billing import quote
+
+        return quote(u, d)
     if path == "invite-preview":
         # The token stays in the POST body. Preview never consumes the invitation.
         invite = invitations(u).select_related("carrier").filter(pk=d["token"]).first()

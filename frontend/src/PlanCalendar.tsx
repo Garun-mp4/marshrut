@@ -289,7 +289,9 @@ export function Patterns({
               {new Date(s.from).toLocaleDateString("ru", { timeZone: "UTC" })} —{" "}
               {new Date(s.to).toLocaleDateString("ru", { timeZone: "UTC" })}
             </small>
-            <PatternControls {...{ c, p, edit, route }} />
+            {(!d.features || d.features.includes("schedule")) && (
+              <PatternControls {...{ c, p, edit, route }} />
+            )}
           </section>
         );
       })}

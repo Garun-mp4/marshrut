@@ -16,7 +16,6 @@ from .models import (
     Job,
     Member,
     Order,
-    Plan,
     Review,
     Seat,
     Trip,
@@ -111,6 +110,7 @@ def search(d, pk):
         "carrier__config",
         "carrier__state",
         "carrier__until",
+        "carrier__billing",
     )
     if not pk:
         # Reject unrelated routes before fetching seats. The exact ordered
@@ -484,14 +484,33 @@ def query(path, d, u):
             .order_by("-id")
             .values("id", "name", "state")
         )
-    plan = Plan.objects.latest("id")
-    out = dict(price=plan.price, days=plan.days, stops=list(Directory.objects.values()))
+    from .catalogue import catalogue
+    from .subscriptions import access, features, public_plans, summary
+
+    cat = catalogue()
+    out = dict(stops=list(Directory.objects.values()))
     if path == "platform":
         require(u.admin)
         out.update(
-            carriers=list(
-                Carrier.objects.values("id", "name", "state", "slots", "until")
-            )
+            catalogue=dict(
+                revision=cat.revision,
+                generation=cat.generation,
+                published=cat.published,
+                draft=cat.draft or None,
+            ),
+            plans=public_plans(cat),
+            carriers=[
+                dict(
+                    id=x.pk,
+                    name=x.name,
+                    state=x.state,
+                    slots=b["slots"],
+                    until=b["until"],
+                    subscription=None if x.config.get("independent") else b,
+                )
+                for x in Carrier.objects.all()
+                for b in [summary(x, cat)]
+            ],
         )
         scope = {}
     elif path == "company":
@@ -505,6 +524,8 @@ def query(path, d, u):
         )
         trips = c.trip_set.select_related("carrier", "driver").order_by("start")
         out.update(
+            features=features(c),
+            canPublish=access(c),
             vehicles=list(c.vehicle_set.values()),
             members=list(
                 c.member_set.filter(active=True).values(
@@ -526,18 +547,45 @@ def query(path, d, u):
             config={
                 k: v for k, v in c.config.items() if k not in ["application", "owner"]
             },
-            stats=ratings(c),
-            orders=c.trip_set.filter(order__status="confirmed").values("order").count(),
-            web=Order.objects.filter(
-                trip__carrier=c, source="web", status="confirmed"
-            ).count(),
-            missed=Seat.objects.filter(trip__carrier=c, state__absent=True).count(),
         )
+        owner = member(u, c, "owner")
+        if owner:
+            sub = summary(c, cat)
+            out.update(
+                plans=public_plans(cat, sub),
+                subscription=sub,
+                featured=cat.published["featured"],
+                slots=sub["slots"],
+                until=sub["until"],
+            )
+        if owner and "stats" in out["features"]:
+            out.update(
+                stats=ratings(c),
+                orders=c.trip_set.filter(order__status="confirmed")
+                .values("order")
+                .count(),
+                web=Order.objects.filter(
+                    trip__carrier=c, source="web", status="confirmed"
+                ).count(),
+                missed=Seat.objects.filter(trip__carrier=c, state__absent=True).count(),
+            )
     else:
         raise Fault()
     admin = path == "platform"
     limit = min(1000, max(80, int(d.get("limit", 80))))
     events = Event.objects.filter(**scope).order_by("-id")
+    if not admin and not owner:
+        events = events.exclude(
+            kind__in=[
+                "company/invoice",
+                "company/trial",
+                "company/void",
+                "admin/adjust",
+                "admin/invoice",
+                "admin/pay",
+                "admin/void",
+            ]
+        ).exclude(kind__startswith="subscription/")
     reviews = Review.objects.filter(**({"seat__trip__carrier": c} if scope else {}))
     cases = Case.objects.filter(**scope)
     jobs = Job.objects.filter(**scope)
@@ -549,7 +597,9 @@ def query(path, d, u):
         receiptCount=jobs.filter(state__in=["done", "backup"]).count(),
     )
     out.update(
-        invoices=list(Invoice.objects.filter(**scope).order_by("-id").values()),
+        invoices=list(Invoice.objects.filter(**scope).order_by("-id").values())
+        if admin or owner
+        else [],
         cases=list(cases.order_by("closed", "-id").values()[:limit]),
         events=list(
             events.values(
@@ -619,4 +669,8 @@ def query(path, d, u):
             )[:limit]
         ),
     )
+    if not admin:
+        for record in out["events"]:
+            if record["kind"].startswith("admin/"):
+                record["info"].pop("reason", None)
     return out

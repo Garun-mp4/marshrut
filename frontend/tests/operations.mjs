@@ -166,7 +166,7 @@ try {
   await click(owner, "Подписка");
 
   await owner.getByLabel("Одновременно на линии").fill("5");
-  await owner.getByText(/Согласен · счёт/).click();
+  await click(owner, "Выбрать тариф");
   await acceptDecision(owner);
   await owner
     .getByText(/Ожидает/)
