@@ -3,10 +3,7 @@ import { useEffect } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
   Armchair,
-  CalendarDays,
-  CheckCircle2,
   ChevronRight,
-  CircleMinus,
   Clock3,
   Search,
   Ticket,
@@ -15,7 +12,8 @@ import {
 import { type Data } from "./net";
 import { localDate, rub, stamp, time, TripName } from "./ui";
 import { splitOrders, type OrderLeg } from "./currentOrder";
-import { Times } from "./Times";
+import { tripDuration } from "./Times";
+import { Tag } from "./design/controls";
 import { ReplyLinks } from "./ReplyLinks";
 import "./orderList.css";
 
@@ -38,131 +36,132 @@ function departureLabel({ order, departure }: OrderLeg, now: number) {
 }
 
 function orderStatus({ order, boarded, active, seats }: OrderLeg) {
-  if (order.status === "hold") return "Удержание";
-  if (order.status === "waiting") return "На проверке";
+  if (order.status === "hold") return <Tag state="pending">Удержание</Tag>;
+  if (order.status === "waiting") return <Tag state="pending" />;
   if (active) {
-    if (boarded) return order.trip.phase === "road" ? "В пути" : "В салоне";
-    if (order.trip.delay) return "Задержка " + order.trip.delay + " мин";
-    return seats.some((p) => p.ticket) ? "Билет выдан" : "Подтверждена";
+    if (boarded)
+      return (
+        <Tag state="active">
+          {order.trip.phase === "road" ? "В пути" : "В салоне"}
+        </Tag>
+      );
+    if (order.trip.delay)
+      return <Tag state="pending">Задержка {order.trip.delay} мин</Tag>;
+    return (
+      <Tag state="active">
+        {seats.some((p) => p.ticket) ? "Билет выдан" : "Подтверждена"}
+      </Tag>
+    );
   }
   if (
     order.status === "cancelled" ||
     order.people.every((p: Data) => p.cancelled)
   )
-    return "Отменена";
+    return <Tag state="rejected">Отменена</Tag>;
   if (
     order.status === "absent" ||
     order.people.every((p: Data) => p.absent || p.cancelled)
   )
-    return "Неявка";
-  if (order.people.some((p: Data) => p.returning)) return "Возврат";
-  return "Завершена";
+    return <Tag state="rejected">Неявка</Tag>;
+  if (order.people.some((p: Data) => p.returning))
+    return <Tag state="pending">Возврат</Tag>;
+  return <Tag state="done">Завершена</Tag>;
 }
 
 function TripLink({
   leg,
   featured = false,
+  archived = false,
   now,
 }: {
   leg: OrderLeg;
   featured?: boolean;
+  archived?: boolean;
   now: number;
 }) {
   const { order: o, seats, active } = leg;
   const t = { ...o.trip, a: o.a, b: o.b };
-  const issued = seats.some((p) => p.ticket);
-  const numbers = (seats.length ? seats : o.people).map((p: Data) => p.seat);
-  const status = orderStatus(leg);
-  const attention = !active || t.delay > 0;
-  return (
-    <Link
-      className={"journey" + (featured ? " featured" : "")}
-      to={"/app/orders/" + o.id}
-    >
-      <div className={featured ? "pass-route" : "journey-route"}>
-        <div className="row journey-date">
-          <b>
-            <CalendarDays size={16} />
-            {departureLabel(leg, now)}
-          </b>
-          <span className={attention ? "warning" : ""}>
-            {attention ? <Clock3 size={14} /> : <CheckCircle2 size={14} />}
-            {status}
-          </span>
-        </div>
-        <Times t={t} compact={!featured} />
-      </div>
-      <div className="row journey-seats">
-        <span>
-          <Armchair size={18} />
-          {numbers.length === 1 ? "Место" : "Места"} № {numbers.join(", ")}
-        </span>
-        <strong>{rub(o.total)}</strong>
-      </div>
-      <div className="row journey-foot">
-        <small>
-          {t.carrier}
-          {o.code && " · " + o.code}
-        </small>
-        <b>
-          {active ? (issued ? "Открыть билет" : "Открыть бронь") : "Подробнее"}
-          <ChevronRight size={17} />
-        </b>
-      </div>
-    </Link>
-  );
-}
-
-function HistoryItem({ leg }: { leg: OrderLeg }) {
-  const { order: o } = leg;
-  const t = { ...o.trip, a: o.a, b: o.b },
-    from = t.stops[o.a],
-    to = t.stops[o.b];
-  const status = orderStatus(leg),
-    complete = status === "Завершена";
+  const from = t.stops[t.a],
+    to = t.stops[t.b];
   const date = localDate(from, t.delay),
     arrival = localDate(to, t.delay);
-  const seats = o.people.filter((p: Data) => !p.cancelled && !p.absent);
+  const passengers = archived
+    ? o.people.filter((p: Data) => !p.cancelled && !p.absent)
+    : seats.length
+      ? seats
+      : o.people;
+  const action = active
+    ? seats.some((p) => p.ticket)
+      ? "Открыть билет"
+      : "Открыть бронь"
+    : archived && o.code
+      ? null
+      : "Подробнее";
   return (
     <Link
-      className="past-trip"
+      className={
+        "trip-pass " +
+        (archived ? "past-trip" : featured ? "journey featured" : "journey")
+      }
       to={"/app/orders/" + o.id}
-      state={{ list: "history" }}
+      state={archived ? { list: "history" } : undefined}
     >
-      <div className="row past-date">
-        <b>{date}</b>
-        <span className={complete ? "" : "cancelled"}>
-          {complete ? <CheckCircle2 size={15} /> : <CircleMinus size={15} />}
-          {status}
-        </span>
-      </div>
-      <div className="row">
+      <div className="trip-pass-body">
+        <div className="row trip-pass-date">
+          <b>{archived ? date : departureLabel(leg, now)}</b>
+          {orderStatus(leg)}
+        </div>
         <h3>
           <TripName t={t} />
         </h3>
-        <ChevronRight size={20} />
-      </div>
-      <small>
-        {time(from, t.delay)} – {time(to, t.delay)}
-        {date !== arrival && ", " + arrival}
-        {seats.length > 0 &&
-          " · " +
-            (seats.length === 1 ? "Место" : "Места") +
-            " № " +
-            seats.map((p: Data) => p.seat).join(", ")}
-      </small>
-      <div className="row past-foot">
-        <small>
-          {t.carrier}
-          {o.code && " · " + o.code}
+        <small className="trip-pass-time">
+          <Clock3 size={16} aria-hidden />
+          <span>
+            {time(from, t.delay)} – {time(to, t.delay)}
+            {date !== arrival && (
+              <span className="arrival-day">, {arrival}</span>
+            )}
+          </span>
+          {!archived && <span>· {tripDuration(from, to)}</span>}
         </small>
-        {o.total > 0 && <b>{rub(o.total)}</b>}
+        {featured && (
+          <small className="trip-pass-stops">
+            <span>{from.address}</span>
+            <span>→ {to.address}</span>
+          </small>
+        )}
+        <small>{t.carrier}</small>
+        {(passengers.length > 0 || o.total > 0) && (
+          <div className="row trip-pass-fare">
+            {passengers.length > 0 && (
+              <span>
+                <Armchair size={17} aria-hidden />
+                {passengers.length === 1 ? "Место" : "Места"} №{" "}
+                {passengers.map((p: Data) => p.seat).join(", ")}
+              </span>
+            )}
+            {(!archived || o.total > 0) && <strong>{rub(o.total)}</strong>}
+          </div>
+        )}
+      </div>
+      <div className="trip-stub">
+        <Ticket size={24} aria-hidden />
+        {o.code && (
+          <div className="trip-stub-code">
+            <small>Код брони</small>
+            <b>{o.code}</b>
+          </div>
+        )}
+        <span className="trip-stub-action">
+          {action}
+          <ChevronRight size={19} aria-hidden />
+        </span>
       </div>
     </Link>
   );
 }
 
-function History({ items }: { items: OrderLeg[] }) {
+function History({ items, now }: { items: OrderLeg[]; now: number }) {
   const groups = new Map<string, OrderLeg[]>();
   for (const leg of items) {
     const { trip, a } = leg.order;
@@ -179,7 +178,7 @@ function History({ items }: { items: OrderLeg[] }) {
       <h2>{title}</h2>
       <div>
         {legs.map((leg) => (
-          <HistoryItem leg={leg} key={leg.order.id} />
+          <TripLink leg={leg} archived now={now} key={leg.order.id} />
         ))}
       </div>
     </section>
@@ -257,7 +256,7 @@ export function OrderList({
           )}
         </div>
       ) : archived ? (
-        <History items={history} />
+        <History items={history} now={now} />
       ) : (
         <>
           {active.map((leg, i) => (

@@ -94,31 +94,80 @@ for (const engine of [chromium, webkit, firefox]) {
           () => document.documentElement.scrollWidth <= innerWidth + 1,
         ),
       );
+      const cards = p.locator(".trip-pass");
+      assert((await cards.count()) > 0);
+      for (const card of await cards.all()) {
+        const body = await card.locator(".trip-pass-body").boundingBox();
+        const stub = await card.locator(".trip-stub").boundingBox();
+        assert(
+          width <= 600
+            ? stub.y >= body.y + body.height - 1
+            : stub.x >= body.x + body.width - 1,
+        );
+        assert(
+          await card.evaluate((el) => {
+            const box = el.getBoundingClientRect();
+            return [...el.querySelectorAll("*")].every((child) => {
+              const rect = child.getBoundingClientRect();
+              return (
+                rect.left >= box.left - 1 &&
+                rect.right <= box.right + 1 &&
+                rect.top >= box.top - 1 &&
+                rect.bottom <= box.bottom + 1
+              );
+            });
+          }),
+          "All ticket details must fit inside the card",
+        );
+      }
       if (output)
         await p.screenshot({
           path: output + "/orders-" + engine.name() + width + name + ".png",
+          animations: "disabled",
         });
     };
-    for (const width of [320, 390, 1280]) {
+    for (const width of [320, 390, 600, 601, 700, 701, 820, 821, 1280]) {
       await p.setViewportSize({ width, height: 844 });
       await p.goto(base + "/app/orders");
       const first = p.locator(".journey.featured");
       assert.equal(await first.getAttribute("href"), "/app/orders/1");
       assert.equal(
+        await first.locator(".trip-stub-code b").innerText(),
+        "B458F1",
+      );
+      assert.match(await first.innerText(), /Открыть билет/);
+      assert.match(await first.innerText(), /4 ч 50 мин/);
+      assert.equal(
         await p.locator(".reply-link").getAttribute("href"),
         "/app/orders/3#replacement",
       );
-      assert.match(await p.locator(".journey").last().innerText(), /12, 14/);
+      const delayed = await p.locator(".journey").last().innerText();
+      assert.match(delayed, /12, 14/);
+      assert.doesNotMatch(delayed, /14, 15/);
+      assert.match(delayed, /Задержка 30 мин/);
+      assert.match(delayed, /Открыть бронь/);
       await view(width, "active");
+      if (width === 390) {
+        await first.locator(".trip-stub").tap();
+        await p.locator(".ticket-tools h1 a").click();
+        await first.waitFor();
+      }
       await p.getByRole("link", { name: /^История/ }).click();
       await p.locator(".past-trip").first().waitFor();
       assert.equal(await p.locator(".past-trip").count(), 3);
+      const cancelled = p.locator('.past-trip[href="/app/orders/4"]');
+      assert.match(await cancelled.innerText(), /Отменена/);
+      assert.equal(
+        await cancelled.locator(".trip-stub-code b").innerText(),
+        "B458F4",
+      );
+      assert.equal(await cancelled.locator(".trip-pass-fare").count(), 0);
       assert.equal(
         await p.locator(".past-trip").first().getAttribute("href"),
         "/app/orders/2",
       );
       await view(width, "past");
-      await p.locator(".past-trip").first().click();
+      await p.locator(".past-trip").first().locator(".trip-stub").click();
       await p.locator(".ticket-tools h1 a").click();
       await p.locator(".past-trip").first().waitFor();
     }
@@ -136,6 +185,15 @@ for (const engine of [chromium, webkit, firefox]) {
     await p.goto(base + "/app/orders");
     await p.locator(".journey .arrival-day").waitFor();
     await view(320, "overnight");
+    const hold = make(7, 2, "hold");
+    hold.code = "";
+    list = [hold];
+    await p.goto(base + "/app/orders");
+    const pending = p.locator(".journey");
+    assert.match(await pending.innerText(), /Удержание/);
+    assert.match(await pending.innerText(), /Подробнее/);
+    assert.equal(await pending.locator(".trip-stub-code").count(), 0);
+    await view(320, "pending");
     list = [];
     await p.goto(base + "/app/orders");
     await p.getByText("Активных поездок нет").waitFor();
