@@ -52,7 +52,8 @@
   height: 18px;
   border-radius: 50%;
 }
-.security-row .soft {
+/* Keep the 44px hit area and the smaller painted pill in every state. */
+.security-row button.soft {
   min-width: 108px;
   padding: 6px 16px;
   border-block: 6px solid transparent;
@@ -64,19 +65,66 @@
   font-size: 24px;
   font-weight: 700;
 }
-.security-list .plain {
+.security-list button.plain {
+  position: relative;
+  isolation: isolate;
+  margin-inline: -8px;
   justify-content: flex-start;
   text-align: left;
   gap: 20px;
   font-size: inherit;
   font-weight: 550;
   min-height: 62px;
-  padding: 12px 4px;
+  padding: 12px;
   border-radius: 0;
 }
 .security-list .plain svg {
   width: 30px;
   color: var(--gray);
+  transition: color var(--fast);
+}
+.security-list .plain::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 4px 0;
+  border-radius: var(--control-radius);
+  background-color: var(--soft);
+  opacity: 0;
+  transition: opacity var(--fast);
+  pointer-events: none;
+}
+.security button.soft {
+  background-color: var(--soft);
+}
+.security button:is(.soft, .plain) {
+  transition-property: background-color, color, opacity;
+  transform: none;
+  text-decoration: none;
+}
+@media (hover: hover) {
+  .security button:is(.soft, .plain):enabled:hover {
+    color: color-mix(in srgb, var(--blue) 82%, var(--ink));
+  }
+  .security button.soft:enabled:hover,
+  .security .secret-toggle:enabled:hover {
+    background-color: color-mix(in srgb, var(--soft) 92%, var(--blue));
+  }
+  .security-list .plain:enabled:hover::before {
+    opacity: 0.65;
+  }
+  .security-list .plain:enabled:hover svg {
+    color: currentColor;
+  }
+}
+.security button:is(.soft, .plain):enabled:active {
+  color: color-mix(in srgb, var(--blue) 65%, var(--ink));
+}
+.security button.soft:enabled:active {
+  background-color: color-mix(in srgb, var(--soft) 84%, var(--blue));
+}
+.security-list .plain:enabled:active::before {
+  opacity: 1;
 }
 @media (max-width: 600px) {
   .security-row {
@@ -87,16 +135,16 @@
   .security-label {
     font-size: 14px;
   }
-  .security-row .soft {
+  .security-row button.soft {
     grid-column: 2;
     grid-row: 1 / 3;
     min-width: 96px;
     padding-inline: 12px;
   }
-  .security-list .plain {
+  .security-list button.plain {
     min-height: 56px;
     gap: 12px;
-    padding-inline: 0;
+    padding-inline: 8px;
   }
   .security-list .plain svg {
     width: 24px;
@@ -111,13 +159,13 @@
     padding-block: 4px 12px;
     row-gap: 0;
   }
-  .security-row .soft {
+  .security-row button.soft {
     grid-row: 1;
   }
   .security-value {
     grid-column: 1 / -1;
   }
-  .security-list .plain {
+  .security-list button.plain {
     font-size: 15px;
     gap: 8px;
   }

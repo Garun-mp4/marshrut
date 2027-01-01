@@ -141,6 +141,41 @@ async function layout(p, stage, shot) {
   }
   await p.setViewportSize({ width: 390, height: 844 });
 }
+async function securityHover(page) {
+  const buttons = page.locator(".security button");
+  const geometry = () =>
+    buttons.evaluateAll((items) =>
+      items.map((button) => {
+        const { x, y, width, height } = button.getBoundingClientRect();
+        const { padding, backgroundClip, textDecorationLine } =
+          getComputedStyle(button);
+        return {
+          x,
+          y,
+          width,
+          height,
+          padding,
+          backgroundClip,
+          textDecorationLine,
+        };
+      }),
+    );
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  for (const width of [1280, 320, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.mouse.move(0, 0);
+    const before = await geometry();
+    assert.equal(before.length, 6);
+    for (const [i, button] of (await buttons.all()).entries()) {
+      await button.hover();
+      assert(await button.evaluate((el) => el.matches(":hover")));
+      assert.deepEqual(await geometry(), before, `Hover ${i} at ${width}px`);
+    }
+    await page.mouse.move(0, 0);
+    assert.deepEqual(await geometry(), before);
+  }
+  await page.emulateMedia({ reducedMotion: "reduce" });
+}
 for (const [i, engine] of [chromium, firefox, webkit].entries()) {
   const registrationBrowser = await engine.launch();
   try {
@@ -270,6 +305,7 @@ for (const [i, engine] of [chromium, firefox, webkit].entries()) {
     const others = "Выйти на других устройствах";
     await btn(q, others).waitFor();
     await layout(q, "security", !i);
+    await securityHover(q);
     await click(q, others);
     await acceptDecision(q, others);
     await q.getByText(/Вы остались/).waitFor();
