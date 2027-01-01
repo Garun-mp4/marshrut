@@ -1,14 +1,23 @@
 """Round-trip a local demo backup to a separate disposable PostgreSQL database."""
 
+import argparse
 import json
 import os
 import subprocess
+import sys
 from pathlib import Path
 from time import perf_counter
 from uuid import uuid4
 
 from cryptography.fernet import Fernet
 
+parser = argparse.ArgumentParser()
+parser.add_argument(
+    "--cutover-preview",
+    action="store_true",
+    help="Rehearse prepaid migration on restored DB only",
+)
+args = parser.parse_args()
 base = Path(__file__).resolve().parents[1]
 os.chdir(base)
 local = base / ".local"
@@ -65,7 +74,7 @@ def report(db):
         "core_proposal",
     } <= set(tables)
     query = " UNION ALL ".join(
-        f"SELECT '{name}',count(*),md5(string_agg(to_jsonb(r)::text,',' ORDER BY id)) FROM {name} r"
+        f"SELECT '{name}',count(*),md5(string_agg(to_jsonb(r)::text,',' ORDER BY {'key' if name == 'core_cutover' else 'id'})) FROM {name} r"
         for name in tables
     )
     result["tables"] = pg(
@@ -101,5 +110,29 @@ try:
         "seconds",
         round(perf_counter() - start, 2),
     )
+    if args.cutover_preview:
+
+        def manage(*command):
+            env = dict(
+                os.environ,
+                MR_DB=target,
+                MR_PG_PORT="55437",
+                MR_PG_HOST="127.0.0.1",
+                MR_LOCAL=str(local / "compose-state"),
+                MR_CHECKOUT="local",
+            )
+            return subprocess.check_output(
+                [sys.executable, "backend/manage.py", *command], env=env, text=True
+            )
+
+        manage("migrate", "--noinput")
+        preview = json.loads(manage("prepay_cutover"))
+        actual = json.loads(manage("prepay_cutover", "--apply"))
+        assert {k: v for k, v in preview.items() if k != "at"} == {
+            k: v for k, v in actual.items() if k != "at"
+        }
+        assert json.loads(manage("prepay_cutover", "--apply")) == {"already": True}
+        print("Rehearsed", actual)
+    print("Encrypted backup", backup.name)
 finally:
     pg("dropdb", "-U", "postgres", target)

@@ -9,7 +9,9 @@ export function manifestRows(m: Data) {
     .sort((p, q) => p.seat - q.seat || p.a - q.a);
   const passengers = all.filter((p) => p.status === "confirmed");
   const aboard = passengers.filter((p) => p.board && !p.exit);
-  const due = passengers.filter((p) => p.board && !p.paid && !p.returning);
+  const due = passengers.filter(
+    (p) => p.board && !p.paid && !p.online && !p.returning,
+  );
   const exit = passengers.filter((p) => p.b === i && p.board);
   const enter = all.filter((p) => p.a === i && p.status !== "block");
   // Match the departure checks, including a passenger with a dispute

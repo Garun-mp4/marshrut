@@ -24,6 +24,9 @@ ENV = dict(
     COMPOSE_PROJECT_NAME=NAME,
     MR_DB="marshrut_demo",
     MR_FIXTURES="1",
+    MR_CHECKOUT="local",
+    MR_SALES_PAUSED="0",
+    MR_PAYOUTS_PAUSED="0",
     MR_ADMIN_EMAIL="platform@example.test",
     MR_EMAIL_HOST="127.0.0.1",
     MR_EMAIL_USER="",
@@ -209,6 +212,11 @@ def main():
         "--admin",
         action="store_true",
         help="Check admin layouts, decisions, moderation, billing and applications",
+    )
+    mode.add_argument(
+        "--checkout",
+        action="store_true",
+        help="Run purchase, refunds, wallet and mixed shift checks",
     )
     mode.add_argument("--demo", nargs="?", const="127.0.0.1", metavar="LAN_IP")
     parser.add_argument(
@@ -409,6 +417,17 @@ def main():
                 "features",
                 "access",
             )
+            if options.checkout:
+                cases = (
+                    "features",
+                    "checkoutRecovery",
+                    "decisions",
+                    "e2e landing",
+                    "operations",
+                    "road",
+                    "management history",
+                    "access",
+                )
             if options.admin:
                 cases = (
                     "admin",

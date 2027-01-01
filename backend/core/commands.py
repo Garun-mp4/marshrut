@@ -37,6 +37,11 @@ def command(path, u, d, e):
     }
     if op in ("decision", "manual-decision"):
         e.info["accept"] = d["accept"]
+    if path.startswith("finance/") or op in ("payments", "refunds"):
+        e.info = {}
+        from .checkout import handle
+
+        return handle(u, path, d, e)
     if path == "shifts":
         from .shifts import reconcile
 
@@ -101,7 +106,9 @@ def command(path, u, d, e):
         if not u.name or u.name == "Пассажир":
             u.name = name
             u.save(update_fields=["name"])
-        c = Carrier.objects.create(name=name, state="active")
+        c = Carrier.objects.create(
+            name=name, state="active", config={"independent": u.pk}
+        )
         Member.objects.create(
             carrier=c,
             user=u,
@@ -504,5 +511,17 @@ def resolve(u, d, c=None):
     case.detail.update(
         resolution=d["reason"], by=u.id, confirmed=bool(d.get("confirmed"))
     )
+    if case.kind == "Сверка" and case.trip_id and case.detail.get("seatId"):
+        from .ledger import settle
+
+        t = lock_trip(case.trip_id)
+        s = Seat.objects.get(pk=case.detail["seatId"], trip=t)
+        if s.state.get("online"):
+            s.state.pop("dispute", None)
+            if t.state.get("phase") == "done" and not s.state.get("board"):
+                s.state["absent"] = True
+            s.save()
+            settle(t)
+            bump(t)
     case.closed = True
     case.save()

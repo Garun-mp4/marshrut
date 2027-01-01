@@ -77,3 +77,23 @@ it("отправляет введённые данные в нужном пол�
   expect(decisionFor("company/reply", { id: 1 })?.inputKey).toBe("text");
   expect(decisionFor("traveler-link", { seatId: 1 })?.inputKey).toBe("email");
 });
+
+it("показывает сумму и маску карты без PIN или токена", () => {
+  const view = decisionFor(
+    "finance/payouts",
+    { amount: 12000, last4: "4477", pin: "5839", token: "secret-token" },
+    { label: "Перевозчик" },
+  );
+  expect(view?.message).toContain("120 ₽");
+  expect(view?.message).toContain("4477");
+  expect(view?.detail).toContain("Перевозчик");
+  expect(JSON.stringify(view)).not.toMatch(/5839|secret-token/);
+});
+
+it("различает обращение и автоматический возврат", () => {
+  const path = "orders/17/refunds";
+  expect(decisionFor(path, { manual: true })?.accept).toBe("Отправить");
+  expect(decisionFor(path, { manual: false })?.accept).toBe(
+    "Подтвердить возврат",
+  );
+});

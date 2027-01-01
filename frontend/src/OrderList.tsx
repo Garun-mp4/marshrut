@@ -36,6 +36,7 @@ function departureLabel({ order, departure }: OrderLeg, now: number) {
 }
 
 function orderStatus({ order, boarded, active, seats }: OrderLeg) {
+  if (order.awaiting) return <Tag state="pending">Ожидает оплаты</Tag>;
   if (order.status === "hold") return <Tag state="pending">Удержание</Tag>;
   if (order.status === "waiting") return <Tag state="pending" />;
   if (active) {
@@ -49,7 +50,11 @@ function orderStatus({ order, boarded, active, seats }: OrderLeg) {
       return <Tag state="pending">Задержка {order.trip.delay} мин</Tag>;
     return (
       <Tag state="active">
-        {seats.some((p) => p.ticket) ? "Билет выдан" : "Подтверждена"}
+        {order.online
+          ? "Оплачено"
+          : seats.some((p) => p.ticket)
+            ? "Билет выдан"
+            : "Подтверждена"}
       </Tag>
     );
   }

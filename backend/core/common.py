@@ -136,7 +136,7 @@ def logged_as(uid, epoch, key, op, d, fn):
     # Keep personal PINs out of persisted registration and invitation fingerprints.
     payload = (
         {k: v for k, v in d.items() if k != "pin"}
-        if op in ("driver/register", "accept")
+        if op in ("driver/register", "accept", "finance/payouts")
         else d
     )
     h = digest([op, payload])

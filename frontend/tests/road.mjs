@@ -45,15 +45,23 @@ try {
     (await page.request.get(url + path)).json();
   const order = (id) => read(p, "orders/" + id);
   const manifest = () => read(dispatch, "trips/" + trip + "/manifest");
-  async function buy(seat) {
-    const h = await post(p, "holds", {
+  async function waitOrder(id, status, page = p) {
+    for (let i = 0; i < 60; i++) {
+      const x = await read(page, "orders/" + id);
+      if (x.status === status) return x;
+      await page.waitForTimeout(250);
+    }
+    throw Error("No " + status + " for " + id);
+  }
+  async function buy(seat, page = p) {
+    const h = await post(page, "holds", {
       trip,
       a: 1,
       b: 3,
       items: [{ seat }],
       price: 135000,
     });
-    return post(p, "orders", {
+    await post(page, "orders", {
       trip,
       order: h.id,
       people: [
@@ -69,6 +77,8 @@ try {
         },
       ],
     });
+    await post(page, "orders/" + h.id + "/payments", { amount: h.total });
+    return waitOrder(h.id, seat === 7 ? "confirmed" : "waiting", page);
   }
   const original = await buy(7);
   assert.equal(original.status, "confirmed");
@@ -92,7 +102,8 @@ try {
     .waitFor();
   assert.equal((await manifest()).state.phase, "road");
   await d.context().setOffline(true);
-  const a = await buy(3),
+  const second = await login("71110000007");
+  const a = await buy(3, second),
     b = await buy(4);
   assert.equal(a.status, "waiting");
   assert.equal(b.status, "waiting");
@@ -104,8 +115,11 @@ try {
   );
   await d.context().setOffline(false);
   await done;
-  assert.equal((await order(a.id)).status, "confirmed");
-  assert.equal((await order(b.id)).status, "confirmed");
+  assert.equal(
+    (await waitOrder(a.id, "confirmed", second)).status,
+    "confirmed",
+  );
+  assert.equal((await waitOrder(b.id, "confirmed")).status, "confirmed");
   await d
     .getByText((await order(b.id)).people[0].code, { exact: false })
     .first()
@@ -165,6 +179,7 @@ try {
     .filter(
       (x) =>
         x.stops[0].city === "Астрахань" &&
+        !x.rehearsal &&
         x.phase === "ready" &&
         x.bus.name.startsWith("Стандарт"),
     )
@@ -193,6 +208,8 @@ try {
       },
     ],
   });
+  await post(p, "orders/" + h.id + "/payments", { amount: h.total });
+  await waitOrder(h.id, "confirmed");
   await p.goto(base + "/app/orders/" + h.id);
   await dispatch.goto(base + "/app/company/1");
   await dispatch.getByLabel("Календарь").fill(direct.day);

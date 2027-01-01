@@ -53,7 +53,13 @@ def act(user, t, op, key=None, **data):
 
 
 @pytest.fixture
-def env():
+def env(settings):
+    # Existing postpaid bookings remain valid for the migration and staff workflows.
+    settings.PREPAY = False
+    return make_env()
+
+
+def make_env():
     c = Carrier.objects.create(name="Тест", state="active")
     Plan.objects.create()
     users = [

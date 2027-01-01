@@ -134,6 +134,13 @@ def workspace(r, u, d):
         .filter(user=u, role="driver", active=True, carrier_id=d["carrier"])
         .first()
     )
+    if not m and r.method == "POST" and d.get("op") == "pin":
+        require(
+            Member.objects.filter(
+                user=u, active=True, carrier_id=d["carrier"], role="owner"
+            ).exists()
+        )
+        return security(r, u, d)
     if not m and r.method == "POST" and d.get("op") == "photo":
         m = Member.objects.filter(
             user=u, active=True, carrier_id=d["carrier"], role__in=["owner", "dispatch"]

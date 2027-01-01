@@ -55,6 +55,8 @@ def movement(c, u, kind, method, amount, reason, source, **detail):
 
 
 def record(t, u, s, d, duty):
+    if s.state.get("online"):
+        return
     kind = d["kind"]
     if kind not in ("board", "absent", "paid", "dispute", "undo"):
         return

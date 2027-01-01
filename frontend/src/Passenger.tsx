@@ -1,3 +1,4 @@
+import { Checkout, Refunds } from "./Checkout";
 import { Empty } from "./Entry";
 import { Button, Feedback } from "./design";
 import { BookingReview, luggage } from "./BookingReview";
@@ -614,15 +615,10 @@ export function Booking({ items, offer }: { items: Data[]; offer?: Data }) {
   }
   const terms = (
     <small className="trip-terms">
-      {t.payment}.{" "}
-      {bus.cancelMinutes
-        ? "Самостоятельная отмена не позднее чем за " +
-          bus.cancelMinutes +
-          " мин до посадки."
-        : "До посадки можно отменить поездку."}{" "}
+      Оплата онлайн. За 2 часа и раньше вернём 95%, позже до отправления — 85%.{" "}
       {bus.limit && <>До {bus.limit} мест в заказе. </>}
-      {!!bus.cutoff && <>Бронь закрывается за {bus.cutoff} мин. </>}При выданном
-      билете потребуется подтверждение перевозчика.
+      {!!bus.cutoff && <>Бронь закрывается за {bus.cutoff} мин. </>}После
+      отправления возвраты рассматривает перевозчик.
     </small>
   );
   const conflict = invalid && (
@@ -1040,7 +1036,9 @@ export function Booking({ items, offer }: { items: Data[]; offer?: Data }) {
                           : "Проверьте выбранные места и стоимость перед оформлением."}
                       </p>
                     )}
-                    <button onClick={reserve}>Удержать места на 5 минут</button>
+                    <button onClick={reserve}>
+                      Удержать места на 10 минут
+                    </button>
                   </>
                 )
               )}
@@ -1126,7 +1124,7 @@ export function Booking({ items, offer }: { items: Data[]; offer?: Data }) {
                 </div>
               ))}
               <div className="row">
-                <b>При посадке</b>
+                <b>К оплате</b>
                 <h2>{rub(hold.total)}</h2>
               </div>
               {terms}
@@ -1141,7 +1139,7 @@ export function Booking({ items, offer }: { items: Data[]; offer?: Data }) {
 
 export function Orders() {
   const { id } = useParams(),
-    q = useData(id ? "orders/" + id : "orders?summary=1", id ? 5000 : 15000),
+    q = useData(id ? "orders/" + id : "orders?summary=1", id ? 2000 : 15000),
     [copy, C] = useState<any>();
   // A running demo server may predate the compact needsReply field.
   const legacy =
@@ -1186,7 +1184,20 @@ export function Orders() {
       if (q.data && !q.isError)
         await d.put(
           "local",
-          { owner, key, data: q.data, at: q.dataUpdatedAt },
+          {
+            owner,
+            key,
+            data: q.data.checkout
+              ? {
+                  ...q.data,
+                  people: q.data.people.map(
+                    ({ name, ...person }: Data) => person,
+                  ),
+                  checkout: { ...q.data.checkout, link: null },
+                }
+              : q.data,
+            at: q.dataUpdatedAt,
+          },
           key,
         );
       else {
@@ -1213,7 +1224,7 @@ export function Orders() {
   return (
     <div className="narrow">
       {id ? (
-        <Card key={x.id} o={x} cachedAt={stale} />
+        <Card updated={q.dataUpdatedAt} key={x.id} o={x} cachedAt={stale} />
       ) : (
         <OrderList
           orders={x}
@@ -1224,7 +1235,15 @@ export function Orders() {
     </div>
   );
 }
-function Card({ o, cachedAt }: { o: Data; cachedAt?: number }) {
+function Card({
+  o,
+  cachedAt,
+  updated,
+}: {
+  updated: number;
+  o: Data;
+  cachedAt?: number;
+}) {
   const a = useAction({ hold: o.status === "hold" }),
     t = { ...o.trip, a: o.a, b: o.b };
   const { hash, state } = useLocation();
@@ -1261,6 +1280,8 @@ function Card({ o, cachedAt }: { o: Data; cachedAt?: number }) {
     const handle = requestAnimationFrame(focusOffer);
     return () => cancelAnimationFrame(handle);
   }, [hash, reply]);
+  if (o.checkout?.ready && !o.checkout.paid && o.owner)
+    return <Checkout updated={updated} offline={!!cachedAt} o={o} />;
   return (
     <div className="ticket-page">
       {notice?.resolution && notice.order_id === o.id && (
@@ -1300,6 +1321,7 @@ function Card({ o, cachedAt }: { o: Data; cachedAt?: number }) {
       >
         <Times t={t} />
       </Ticket>
+      {o.checkout?.paid && <Refunds o={o} offline={!!cachedAt} />}
       <div className="ticket-actions stack">
         {cachedAt ? (
           <p className="note">
@@ -1370,18 +1392,20 @@ function Attendance({ o, p }: { o: Data; p: Data }) {
         >
           Да, поеду
         </button>
-        <button
-          className="plain"
-          disabled={a.busy}
-          onClick={() =>
-            a.run("orders/" + o.id + "/cancel", {
-              seatId: p.id,
-              reason: "Пассажир отменил поездку",
-            })
-          }
-        >
-          {p.ticket ? "Запросить возврат" : "Отменить бронь"}
-        </button>
+        {!o.checkout && (
+          <button
+            className="plain"
+            disabled={a.busy}
+            onClick={() =>
+              a.run("orders/" + o.id + "/cancel", {
+                seatId: p.id,
+                reason: "Пассажир отменил поездку",
+              })
+            }
+          >
+            {p.ticket ? "Запросить возврат" : "Отменить бронь"}
+          </button>
+        )}
       </div>
       {a.feedback}
     </section>
@@ -1411,6 +1435,7 @@ function Participant({ o, p }: any) {
       )}
       {o.status === "confirmed" &&
         o.trip.phase !== "done" &&
+        !o.checkout &&
         !p.offer &&
         p.active &&
         !p.board &&

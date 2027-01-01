@@ -257,6 +257,7 @@ export function Roster({
             </span>
             <b className={unpaid ? "owed" : p.paid ? "success" : ""}>
               {p.paid && <CircleCheck size={15} />}
+              {p.online && "Оплачено онлайн · "}
               {rub(p.fare)}
             </b>
           </div>
@@ -291,6 +292,7 @@ export function Roster({
               stopOpen &&
               action("board", "Сел", p.board)}
             {p.a <= i &&
+              !p.online &&
               (!out || !p.paid) &&
               action("paid", p.paid ? "Оплачено" : "Принять оплату", p.paid)}
             {entering &&

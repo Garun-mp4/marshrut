@@ -136,7 +136,7 @@ for (const engine of [chromium, webkit, firefox]) {
     await button("Заполнить пример").click();
     assert.match(await page.getByRole("timer").first().innerText(), /4:\d\d/);
     await button("Забронировать").click();
-    await button("Подтвердить бронь").click();
+    await button("Перейти к оплате").click();
     await button("Повторить подтверждение").click();
     await button("Повторить подтверждение").click();
     await page.waitForURL("**/app/orders/test-order");

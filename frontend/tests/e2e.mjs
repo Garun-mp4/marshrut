@@ -129,10 +129,17 @@ try {
   await reviewSheet.getByText("К правкам").click();
   assert.equal(await p.getByLabel(/Фамилия/).inputValue(), "Руслан Примеров");
   await click(p, "Забронировать");
-  await acceptDecision(p, "Подтвердить бронь");
-  const confirmation = await (await booked).json();
-  const ticketPath = "/app/orders/" + confirmation.id;
+  await acceptDecision(p, "Перейти к оплате");
+  await p.getByRole("button", { name: /^Оплатить / }).click();
+  const unpaid = await (await booked).json();
+  assert.equal(unpaid.status, "hold");
+  assert.equal(unpaid.code, "");
+  const ticketPath = "/app/orders/" + unpaid.id;
   await p.getByText("Бронь подтверждена", { exact: true }).waitFor();
+  const confirmation = await (
+    await p.request.get(base + "/api/v1/orders/" + unpaid.id)
+  ).json();
+  assert(confirmation.checkout.paid);
   assert.equal(new URL(p.url()).pathname, ticketPath);
   await p.getByRole("heading", { name: "Мои поездки" }).waitFor();
   assert.equal(
@@ -250,20 +257,15 @@ try {
     .getByText(/Не отправлено 2/)
     .first()
     .waitFor();
-  await person(offline).getByText("Принять оплату", { exact: true }).click();
-  await acceptDecision(offline);
-  await offline
-    .getByText(/Не отправлено 3/)
-    .first()
-    .waitFor();
+  assert.equal(await person(offline).getByText("Принять оплату").count(), 0);
   await offline.close();
   offline = await reopen();
   await offline
-    .getByText(/Не отправлено 3/)
+    .getByText(/Не отправлено 2/)
     .first()
     .waitFor();
   await shot(offline, "offline");
-  // Deliver the payment to Django, then lose the HTTP response and retry.
+  // Deliver the boarding mark to Django, then lose the HTTP response and retry.
   // Let the session refresh arrive while a driver decision is open.
   let resumeSession;
   const session = new Promise((resolve) => {
@@ -275,7 +277,7 @@ try {
   });
   let lost = false;
   await ctx.route("**/api/v1/sync", async (route) => {
-    if (!lost && route.request().postDataJSON().kind === "paid") {
+    if (!lost && route.request().postDataJSON().kind === "board") {
       const response = await route.fetch();
       assert.equal(response.status(), 200);
       lost = true;
@@ -285,7 +287,7 @@ try {
   });
   const loss = offline.waitForEvent(
     "requestfailed",
-    (req) => req.url().endsWith("/sync") && req.postDataJSON().kind === "paid",
+    (req) => req.url().endsWith("/sync") && req.postDataJSON().kind === "board",
   );
   await ctx.setOffline(false);
   await loss;
@@ -299,7 +301,7 @@ try {
     .first()
     .waitFor();
   await person(offline)
-    .getByText(/✓ Оплачено/)
+    .getByText(/Оплачено онлайн/)
     .waitFor();
   const receipt = await (
     await disp.request.get(base + "/api/v1/trips/" + tripId + "/manifest")
@@ -310,7 +312,7 @@ try {
     ).length,
     1,
   );
-  console.log("offline OK, paid answer lost then replayed");
+  console.log("offline OK, boarding answer lost then replayed");
   const order = await (
     await p.request.get(
       base + "/api/v1/orders/" + new URL(p.url()).pathname.split("/").at(-1),
@@ -423,13 +425,20 @@ try {
     .first()
     .waitFor();
   await click(p, "Забронировать");
-  await acceptDecision(p, "Подтвердить бронь");
+  await acceptDecision(p, "Перейти к оплате");
+  await p.getByRole("button", { name: /^Оплатить / }).click();
   await p.getByText("Бронь подтверждена", { exact: true }).waitFor();
 
-  await p.getByText("Отменить", { exact: true }).last().click();
-  await acceptDecision(p, "Отменить бронь");
+  await p.getByText("Вернуть билет", { exact: true }).click();
+  await p
+    .getByRole("checkbox", { name: /Место №/ })
+    .last()
+    .check();
+  await p.getByRole("button", { name: /^Вернуть / }).click();
+  await acceptDecision(p);
+  await p.getByText(/Возвращено ·/).waitFor();
   await p.getByText("Отменено", { exact: true }).first().waitFor();
-  assert.equal(await p.getByText("Отменить", { exact: true }).count(), 1);
+  assert.equal(await p.getByRole("checkbox", { name: /Место №/ }).count(), 1);
   console.log("group partial cancellation OK");
 } catch (err) {
   console.error(err.message);

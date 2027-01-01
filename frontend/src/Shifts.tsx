@@ -183,6 +183,11 @@ export function Shifts({
           </button>
         )}
       </div>
+      {u.finances?.some((c: Data) => c.id === carrier) && (
+        <Link className="btn soft" to={"/app/finance?carrier=" + carrier}>
+          Финансы
+        </Link>
+      )}
       {driverCarrier && !current && <p>Оплаты, возвраты и отчёты по сменам</p>}
       {cacheError && !company && !denied && (
         <small role="alert">
@@ -250,7 +255,7 @@ export function Shifts({
                   По ведомости № {m.id} ·{" "}
                   {rub(
                     m.people
-                      .filter((p: Data) => p.paid)
+                      .filter((p: Data) => p.paid && !p.online)
                       .reduce(
                         (v: number, p: Data) => v + p.fare - (p.refunded || 0),
                         queuedMoney([m]).delta,

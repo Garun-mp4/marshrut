@@ -3,6 +3,7 @@ import secrets
 from collections import namedtuple
 from datetime import timedelta
 
+from django.conf import settings
 from django.db import connection
 from django.utils.timezone import now
 
@@ -16,6 +17,10 @@ TicketPrice = namedtuple("TicketPrice", "pk fare")
 
 
 def release(o, status):
+    if o.detail.get("prepay"):
+        from .checkout import released
+
+        released(o, status)
     o.status = status
     o.expires = None
     o.save()
@@ -48,6 +53,16 @@ def expire(t, city=None, all_holds=False):
                 if o.expires <= now()
                 else "Изменились условия рейса. Проверьте выезд заново.",
             )
+            if o.detail.get("prepay"):
+                o.detail["expiry"] = (
+                    "timeout"
+                    if o.status == "hold"
+                    and not o.detail.get("capturing")
+                    and o.expires <= now()
+                    and not all_holds
+                    and city is None
+                    else "closed"
+                )
             release(o, "expired")
             Event.objects.create(kind="expired", trip=t, carrier=t.carrier)
             message(t, "expired", order=o.id)
@@ -84,7 +99,7 @@ def visit_start(t, i):
     return i
 
 
-def allowed(t, a, web=True, extension=False):
+def allowed(t, a, web=True, extension=False, awaiting_device=False):
     x = t.state
     check(
         live(t.carrier)
@@ -120,7 +135,7 @@ def allowed(t, a, web=True, extension=False):
             "Уточняем время прибытия",
             "STALE",
         )
-    if x.get("checked") and web:
+    if x.get("checked") and web and not awaiting_device:
         check(
             t.seen
             and t.seen > now() - timedelta(seconds=20)
@@ -155,6 +170,12 @@ def cost(t, a, b):
 
 def reserve(t, u, d, source):
     web = source == "web"
+    if web:
+        check(
+            not settings.SALES_PAUSED,
+            "Онлайн-продажи временно приостановлены",
+            "SALES_STOP",
+        )
     if not web:
         staff(u, t)
         if d.get("device"):
@@ -201,6 +222,14 @@ def reserve(t, u, d, source):
         "SEAT_TAKEN",
     )
     if web:
+        if settings.PREPAY:
+            from .checkout import blocked
+
+            check(
+                not blocked(t, u.pk),
+                "На этот рейс уже есть заказ или действует пауза 15 минут. Проверьте «Мои поездки».",
+                "ORDER_LIMIT",
+            )
         check(held < 3, "Завершите предыдущее оформление")
     units, mass = capacity(t, a, b, loads=loads)
     calc = []
@@ -238,6 +267,8 @@ def reserve(t, u, d, source):
         )
     status = {"web": "hold", "phone": "confirmed", "block": "block"}[source]
     detail = dict(a=a, b=b, price=price, assignment=t.assignment)
+    if web and settings.PREPAY:
+        detail["prepay"] = True
     if d.get("linked"):
         require(Order.objects.filter(id=d["linked"], buyer=u).exists())
         detail["linked"] = d["linked"]
@@ -253,9 +284,18 @@ def reserve(t, u, d, source):
         source=source,
         expires=None
         if source == "phone"
-        else now() + timedelta(minutes=d["minutes"] if source == "block" else 5),
+        else now()
+        + timedelta(
+            minutes=d["minutes"]
+            if source == "block"
+            else (10 if settings.PREPAY else 5)
+        ),
         detail=detail,
     )
+    if web and settings.PREPAY:
+        from .waitlist import window
+
+        o.expires = min(o.expires, window(t, a))
     parts = insert_booking(o, calc)
     if source == "phone":
         confirm(o)
@@ -386,6 +426,10 @@ def finalize(t, u, d, receipt):
     else:
         require(o.buyer_id == u.pk)
         check(o.status == "hold", "Удержание завершено")
+    check(
+        not settings.PREPAY or o.source != "web" or o.detail.get("prepay"),
+        "Начните новый заказ с оплатой",
+    )
     check(o.expires > now(), "Время истекло")
     a, b = o.detail["a"], o.detail["b"]
     allowed(t, a)
@@ -394,7 +438,19 @@ def finalize(t, u, d, receipt):
         "Квота изменилась. Выберите другое место",
     )
     check(cost(t, a, b) == o.detail["price"], "Цена изменилась", "PRICE_CHANGED")
+    if receipt and o.detail.get("prepay"):
+        from .checkout import receipt_received
+
+        return receipt_received(t, o)
     if not receipt:
+        if o.detail.get("prepay"):
+            check(
+                not o.detail.get("ready"), "Заказ уже оформлен. Откройте «Мои поездки»."
+            )
+            check(
+                not o.detail.get("request") or o.detail.get("accepted"),
+                "Примите предложение из листа ожидания",
+            )
         if o.detail.get("request"):
             from .models import Proposal
             from .waitlist import end_hold
@@ -462,6 +518,11 @@ def finalize(t, u, d, receipt):
                     [s.person_id for s in parts],
                 ],
             )
+    if o.detail.get("prepay"):
+        o.detail["ready"] = True
+        o.save(update_fields=["detail"])
+        bump(t, state_only=True)
+        return outcome(o, parts)
     if waiting:
         o.status = "waiting"
         o.expires = min(o.expires, now() + timedelta(seconds=60))
@@ -484,12 +545,22 @@ def change(t, u, d, op):
         staff(u, t)
     else:
         require(u in [s.person, o.buyer])
+    if o.detail.get("prepay") and op in ("cancel", "return-ticket"):
+        require(o.buyer_id == u.pk and op == "cancel")
+        check(
+            o.status == "hold" and not o.detail.get("capturing"),
+            "Откройте билет и выберите возврат",
+        )
+        if d.get("holdOnly"):
+            check(not o.detail.get("ready"), "Оформление уже завершено")
     if op == "cancel" and d.get("holdOnly"):
         # A late Back action must not cancel an order already submitted.
         check(o.status == "hold", "Удержание уже завершено")
     if op == "cancel" and o.status in ("hold", "waiting"):
         check(
-            not o.detail.get("request") or o.status == "waiting",
+            not o.detail.get("request")
+            or o.detail.get("ready")
+            or o.status == "waiting",
             "Откажитесь от предложения в листе ожидания",
         )
         release(o, "cancelled")

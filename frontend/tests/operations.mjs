@@ -110,7 +110,8 @@ try {
   await guest.locator(".review-person button").first().click();
   await guest.getByText("Пассажир 1 из 2").waitFor();
   await click(guest, "Забронировать");
-  await acceptDecision(guest, "Подтвердить бронь");
+  await acceptDecision(guest, "Перейти к оплате");
+  await guest.getByRole("button", { name: /^Оплатить / }).click();
   await guest.getByText("Бронь подтверждена", { exact: true }).waitFor();
   const orderPath =
     base + "/api/v1/orders/" + new URL(guest.url()).pathname.split("/").at(-1);
@@ -130,8 +131,14 @@ try {
     group.total,
   );
 
-  await guest.getByText("Отменить", { exact: true }).last().click();
+  await guest.getByText("Вернуть билет", { exact: true }).click();
+  await guest
+    .getByRole("checkbox", { name: /Место №/ })
+    .last()
+    .check();
+  await guest.getByRole("button", { name: /^Вернуть / }).click();
   await acceptDecision(guest);
+  await guest.getByText(/Возвращено ·/).waitFor();
   await guest.getByText("Отменено", { exact: true }).first().waitFor();
   assert.equal(
     (await guest.request.get(orderPath).then((r) => r.json())).total,

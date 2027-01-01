@@ -78,10 +78,25 @@ EMAIL_HOST_PASSWORD = os.getenv("MR_EMAIL_PASSWORD", "")
 EMAIL_USE_TLS = os.getenv("MR_EMAIL_TLS") == "1"
 EMAIL_USE_SSL = os.getenv("MR_EMAIL_SSL") == "1"
 if EMAIL_USE_TLS and EMAIL_USE_SSL:
-    raise ImproperlyConfigured("Выберите один режим SMTP: MR_EMAIL_TLS или MR_EMAIL_SSL")
+    raise ImproperlyConfigured(
+        "Выберите один режим SMTP: MR_EMAIL_TLS или MR_EMAIL_SSL"
+    )
 EMAIL_TIMEOUT = 5
 DEFAULT_FROM_EMAIL = os.getenv("MR_EMAIL_FROM", "MARSHRUT <mail@marshrut.test>")
 PASSWORD_HASHERS = [
     "django.contrib.auth.hashers.Argon2PasswordHasher",
     "django.contrib.auth.hashers.PBKDF2PasswordHasher",
 ]
+
+# Only sandbox credentials are accepted. Local simulation never calls a bank.
+CHECKOUT = os.getenv("MR_CHECKOUT", "local")
+if CHECKOUT not in ("local", "yookassa"):
+    raise ImproperlyConfigured("MR_CHECKOUT: local или yookassa")
+PREPAY = True
+YOO_SHOP_ID = os.getenv("MR_YOO_SHOP_ID", "")
+YOO_SHOP_KEY = os.getenv("MR_YOO_SHOP_KEY", "")
+YOO_AGENT_ID = os.getenv("MR_YOO_AGENT_ID", "")
+YOO_AGENT_KEY = os.getenv("MR_YOO_AGENT_KEY", "")
+TEST_RESERVE = int(os.getenv("MR_TEST_RESERVE_KOPECKS", "10000000"))
+SALES_PAUSED = os.getenv("MR_SALES_PAUSED") == "1"
+PAYOUTS_PAUSED = os.getenv("MR_PAYOUTS_PAUSED") == "1"

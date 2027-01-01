@@ -54,6 +54,7 @@ for (const engine of [chromium, webkit, firefox]) {
       company: 1,
       day: "2031-01-03",
       rev: 12,
+      paymentVersion: 1,
       phase: "arrived",
       state: { phase: "arrived", index: 0, seq: 0 },
       bus,

@@ -301,6 +301,9 @@ def dispatch(t, u, d, op):
                 )
                 expire(t, all_holds=True)
                 message(t, "withdraw")
+                from .checkout import withdraw
+
+                withdraw(t, u)
                 for seat in rows(t):
                     seat.active = False
                     seat.state["cancelled"] = True
@@ -311,6 +314,10 @@ def dispatch(t, u, d, op):
                     status="cancelled", expires=None
                 )
             check(not rows(t).exists(), "На рейсе есть обязательства")
+            if not d.get("cancelBookings"):
+                from .checkout import withdraw
+
+                withdraw(t, u)
             from .shifts import finish
 
             finish(t)

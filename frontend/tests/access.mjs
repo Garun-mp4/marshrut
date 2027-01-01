@@ -287,11 +287,12 @@ for (const [i, engine] of [chromium, firefox, webkit].entries()) {
     }
     await inputCode.fill(code.slice(0, 3) + " " + code.slice(3));
     await q.getByRole("link", { name: "Продолжить бронирование" }).click();
-    await btn(q, "Удержать места на 5 минут").waitFor();
-    await click(q, "Удержать места на 5 минут");
+    await btn(q, "Удержать места на 10 минут").waitFor();
+    await click(q, "Удержать места на 10 минут");
     await click(q, "Заполнить пример");
     await click(q, "Забронировать");
-    await acceptDecision(q, "Подтвердить бронь");
+    await acceptDecision(q, "Перейти к оплате");
+    await q.getByRole("button", { name: /^Оплатить / }).click();
     const booked = "Бронь подтверждена";
     await see(q, booked);
     const ticket = q.url();

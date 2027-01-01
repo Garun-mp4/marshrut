@@ -3,6 +3,14 @@ x-backend: &backend
   restart: unless-stopped
   environment:
     MR_PG_HOST: db
+    MR_CHECKOUT: ${MR_CHECKOUT:-local}
+    MR_YOO_SHOP_ID: ${MR_YOO_SHOP_ID:-}
+    MR_YOO_SHOP_KEY: ${MR_YOO_SHOP_KEY:-}
+    MR_YOO_AGENT_ID: ${MR_YOO_AGENT_ID:-}
+    MR_YOO_AGENT_KEY: ${MR_YOO_AGENT_KEY:-}
+    MR_TEST_RESERVE_KOPECKS: ${MR_TEST_RESERVE_KOPECKS:-10000000}
+    MR_SALES_PAUSED: ${MR_SALES_PAUSED:-}
+    MR_PAYOUTS_PAUSED: ${MR_PAYOUTS_PAUSED:-}
     MR_PG_PORT: "5432"
     PGPASSWORD: ${PGPASSWORD:-local-demo-only}
     MR_LOCAL: /state

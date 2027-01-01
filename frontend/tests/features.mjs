@@ -1,4 +1,4 @@
-import { signIn } from "./login.mjs";
+import { signIn, fixture } from "./login.mjs";
 import { localHttp } from "./localHttp.mjs";
 import assert from "node:assert/strict";
 import { chromium, webkit, firefox } from "playwright";
@@ -54,7 +54,12 @@ async function login(n, path) {
 }
 const action = async (p, text) => {
   last = p;
-  await click(p, text);
+  if (text === "Вышел" || text === "Сел")
+    await p
+      .getByRole("button", { name: text, exact: true, disabled: false })
+      .first()
+      .click();
+  else await click(p, text);
   await acceptDecision(p);
 };
 async function shot(p, name) {
@@ -74,7 +79,7 @@ async function shot(p, name) {
   );
 }
 async function matrix(p, name) {
-  for (const w of [320, 390, 768, 1440]) {
+  for (const w of [320, 390, 700, 701, 820, 821, 1280]) {
     await p.setViewportSize({ width: w, height: 844 });
     await shot(p, name + w);
   }
@@ -174,11 +179,44 @@ try {
   await click(p, "Заполнить пример");
   await click(p, "Забронировать");
   await acceptDecision(p);
+  await p.getByRole("button", { name: /^Оплатить / }).waitFor();
+  await matrix(p, "checkout");
+  await click(p, "Проверить отказ банка");
+  await p.getByText(/Оплата не прошла/).waitFor();
+  await p.reload();
+  await p.getByText(/Оплата не прошла/).waitFor();
+  await p.getByRole("button", { name: /^Оплатить / }).click();
   await p.locator(".stub-qr").waitFor();
+  // Add a phone booking so cash reconciliation covers both sources on this trip.
+  const csrf = (await manager.context().cookies(base)).find(
+    (c) => c.name === "mr_csrf",
+  ).value;
+  const phone = await manager.request.post(
+    base + "/api/v1/trips/" + ride.id + "/phone-orders",
+    {
+      data: {
+        a: 0,
+        b: 1,
+        items: [{ seat: 8 }],
+        name: "Тест",
+        phone: "70000000000",
+      },
+      headers: { "X-CSRFToken": csrf, "Idempotency-Key": crypto.randomUUID() },
+    },
+  );
+  assert(phone.ok());
   assert.equal((await get(p, "notices?filter=reply")).items.length, 0);
   const booking = await get(p, "orders/" + offered.offer.id);
   assert.equal(booking.status, "confirmed");
   assert.equal(booking.total, 145000);
+  await click(p, "Вернуть билет");
+  const choice = p.getByRole("checkbox", { name: /Место №/ });
+  await choice.focus();
+  await p.keyboard.press("Space");
+  await p.getByText(/К возврату ·/).waitFor();
+  await matrix(p, "refund");
+  await p.keyboard.press("Space");
+  await click(p, "Вернуть билет");
   await p.locator(".stub-qr").click();
   const buffer = await p.locator(".large-qr svg").screenshot();
   await p.keyboard.press("Escape");
@@ -196,12 +234,14 @@ try {
   await driver.context().setOffline(true);
   await action(driver, "На посадке");
   await action(driver, "Сел");
+  await driver.getByLabel(/Номер места,/).fill("");
+  await action(driver, "Сел");
   await click(driver, "Принять оплату");
   await click(driver, "Карта");
   await shot(driver, "pay");
   await acceptDecision(driver);
   await driver
-    .getByText(/Не отправлено 3/)
+    .getByText(/Не отправлено 4/)
     .first()
     .waitFor();
   let lost = false;
@@ -219,13 +259,15 @@ try {
     .waitFor({ timeout: 24000 });
   assert(lost);
   const manifest = await get(manager, "trips/" + ride.id + "/manifest");
-  assert.equal(manifest.people.length, 1);
-  assert(manifest.people[0].board && manifest.people[0].method === "Карта");
+  assert.equal(manifest.people.length, 2);
+  assert(manifest.people.some((p) => p.board && p.online));
+  assert(manifest.people.some((p) => p.board && p.method === "Карта"));
   console.log("Scan, offline payment, lost response, replay OK");
   for (const label of [
     "Закрыть посадку",
     "Выехал",
     "Прибыл",
+    "Вышел",
     "Вышел",
     "Закрыть посадку",
     "Завершить рейс",
@@ -236,6 +278,38 @@ try {
     .first()
     .waitFor();
   await driver.getByRole("button", { name: /Очередь пуста/ }).waitFor();
+  const owner = await page(b);
+  await owner.goto(base + "/app/finance?carrier=" + ride.company);
+  await signIn(owner, 4);
+  await owner.getByLabel("Текущий пароль").fill(fixture(4).password);
+  await owner.getByLabel("Новый PIN").fill("8237");
+  await owner.getByLabel("Повторите PIN").fill("8237");
+  await action(owner, "Сменить PIN");
+  await click(owner, "Вывести деньги");
+  await owner.getByLabel("Сумма, ₽").fill("1000");
+  await matrix(owner, "wallet");
+  await owner.addStyleTag({ content: "html {font-size: 150%}" });
+  await shot(owner, "wallet-large");
+  await owner.getByLabel("Рабочий PIN", { exact: true }).fill("8237");
+  const before = await get(owner, "finance?carrier=" + ride.company);
+  assert(before.owner && before.balance.available >= 145000);
+  await owner.getByRole("button", { name: /^Вывести 1/ }).click();
+  await acceptDecision(owner);
+  await owner.getByText("Заявка на вывод принята").waitFor();
+  await owner
+    .locator("section")
+    .filter({ hasText: "Тестовая карта" })
+    .first()
+    .waitFor();
+  for (let n = 0; n < 40; n++) {
+    const result = await get(owner, "finance?carrier=" + ride.company);
+    if (result.balance.paidOut === before.balance.paidOut + 100000) break;
+    await owner.waitForTimeout(250);
+  }
+  const after = await get(owner, "finance?carrier=" + ride.company);
+  assert.equal(after.balance.paidOut, before.balance.paidOut + 100000);
+  assert.equal(after.balance.available, before.balance.available - 100000);
+  console.log("Wallet, PIN and automatic withdrawal OK");
   const shifts = "/app/shifts?carrier=" + ride.company;
   await driver.addInitScript(() => {
     const write = Storage.prototype.setItem;
@@ -321,7 +395,7 @@ try {
     }
   }
   assert.deepEqual(errors, []);
-  console.log("New screens, four widths OK");
+  console.log("New screens, seven widths OK");
 } catch (e) {
   console.error(errors);
 

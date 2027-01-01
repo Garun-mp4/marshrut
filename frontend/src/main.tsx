@@ -24,6 +24,7 @@ import { DecisionProvider } from "./Decision";
 import "./base.css";
 import "./service.css";
 import { Waitlist } from "./Waitlist";
+import { Finance } from "./Finance";
 import { DriverShifts } from "./Shifts";
 import { Notices } from "./Notices";
 import { AccessLink, RegistrationSuccess, Security } from "./Access";
@@ -153,6 +154,14 @@ function App() {
               element={
                 <Gate>
                   <Waitlist key={pathname + location.search} />
+                </Gate>
+              }
+            />
+            <Route
+              path="/app/finance"
+              element={
+                <Gate>
+                  <Finance key={location.search + q.data?.id} />
                 </Gate>
               }
             />

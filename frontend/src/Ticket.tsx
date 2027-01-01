@@ -198,7 +198,13 @@ export function Ticket({
         ))}
         <div className="pass-total">
           <div className="row">
-            <b>{d.confirmed ? "К оплате при посадке" : "Стоимость"}</b>
+            <b>
+              {d.online
+                ? "Оплачено онлайн"
+                : d.confirmed
+                  ? "К оплате при посадке"
+                  : "Стоимость"}
+            </b>
             <strong>{rub(d.due)}</strong>
           </div>
           {d.due !== d.total && (

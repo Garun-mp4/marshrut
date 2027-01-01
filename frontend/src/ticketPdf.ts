@@ -192,10 +192,12 @@ function page(d: TicketData, p: TicketSeat, i: number): Content {
       {
         columns: [
           {
-            text: d.confirmed
-              ? "К оплате при посадке" +
-                (d.seats.length > 1 ? " за весь заказ" : "")
-              : "Стоимость заказа",
+            text: d.online
+              ? "Оплачено онлайн"
+              : d.confirmed
+                ? "К оплате при посадке" +
+                  (d.seats.length > 1 ? " за весь заказ" : "")
+                : "Стоимость заказа",
             bold: true,
             marginTop: 4,
           },

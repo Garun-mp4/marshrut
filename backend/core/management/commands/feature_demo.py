@@ -13,6 +13,7 @@ from core.schedule import publish
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
+from django.test import override_settings
 from django.utils.timezone import localdate, now
 
 
@@ -99,6 +100,7 @@ class Command(BaseCommand):
         self.stdout.write(json.dumps(dict(id=t.id, date=str(t.day), company=c.id)))
 
 
+@override_settings(PREPAY=False)  # historical cash-shift fixtures
 def examples(ride):
     """Use the normal transitions so sample totals can be traced to each seat."""
     from core.driver import mark

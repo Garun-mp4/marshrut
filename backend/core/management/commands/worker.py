@@ -1,5 +1,6 @@
 import time
 
+from core import ledger, money_worker
 from core.jobs import tick, work
 from core.models import AuthLimit, MailAction, now
 from django.core.management.base import BaseCommand
@@ -16,7 +17,12 @@ class Command(BaseCommand):
                     AuthLimit.objects.filter(until__lte=now()).delete()
                     MailAction.objects.filter(expires__lte=now()).delete()
                     tick()
+                    ledger.maturity()
                     last = time.monotonic()
+                money_worker.release_timeouts()
+                for _ in range(20):
+                    if not money_worker.work():
+                        break
                 for _ in range(200):
                     if not work():
                         break

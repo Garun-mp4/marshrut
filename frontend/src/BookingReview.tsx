@@ -63,7 +63,7 @@ export function BookingReview({
               disabled={!seconds || !valid}
               onClick={confirm}
             >
-              Подтвердить бронь
+              Перейти к оплате
             </button>
           </div>
         </div>
@@ -130,7 +130,7 @@ export function BookingReview({
           Данные пассажиров изменились. Вернитесь к форме и проверьте их.
         </p>
       )}
-      <small>Оплата при посадке. {trip.payment}</small>
+      <small>Билеты появятся после оплаты. Успейте до окончания таймера.</small>
     </Sheet>
   );
 }

@@ -159,8 +159,18 @@ def test_sales_http(http_server):
             headers[i], "orders", dict(trip=t.id, order=h["id"], people=[person])
         )
 
+    from .money_worker import work
+
+    def checkout(i, x):
+        assert "id" in http(
+            headers[i], "orders/" + x["id"] + "/payments", {"amount": x["total"]}
+        )
+
+    orders = {}
+
     def sale(i):
         x = buy(i, trips[i // 10], [1, 2, 4, 6, 7, 8, 9, 10, 11, 13][i % 10])
+        orders[i] = x
         return x.get("status", x.get("code")) if isinstance(x, dict) else x
 
     def compete(i):
@@ -175,9 +185,14 @@ def test_sales_http(http_server):
     conflicts = wave("POST holds #7", compete)
     assert (
         search == {"2": 50}
-        and sales == {"confirmed": 50}
+        and sales == {"hold": 50}
         and conflicts == {"hold": 1, "SEAT_TAKEN": 49}
     )
+    assert not Order.objects.filter(buyer__in=users, status="confirmed").exists()
+    for i, x in orders.items():
+        checkout(i, x)
+    while work():
+        pass
     assert Order.objects.filter(buyer__in=users, status="confirmed").count() == 50
     assert Event.objects.filter(actor__in=users, kind="holds").count() == 51
     t = Trip.objects.filter(spec__stops__0__city="Махачкала").order_by("start")[1]
@@ -194,7 +209,9 @@ def test_sales_http(http_server):
     http(driver, path)
     start = perf_counter()
     x = buy(0, t, 7, 1, 3)
-    assert x["status"] == "waiting"
+    checkout(0, x)
+    assert work()
+    assert http(headers[0], "orders/" + x["id"])["status"] == "waiting"
     m = http(driver, path)
     assert x["id"] in m["state"]["waiting"]
     http(
@@ -208,6 +225,7 @@ def test_sales_http(http_server):
             order=x["id"],
         ),
     )
+    assert work()
     assert http(headers[0], "orders/" + x["id"])["status"] == "confirmed"
     print("road HTTP, immediate receipt", round(perf_counter() - start, 3))
     if os.getenv("MR_CHECK_P95") == "1":

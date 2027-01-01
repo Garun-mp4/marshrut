@@ -59,3 +59,10 @@ it("не включает черновики, возврат, блокировк
   expect(list.due).toEqual([arrival]);
   expect(stop([{ ...next, dispute: true }]).remaining).toHaveLength(0);
 });
+
+it("не включает онлайн-билет в долг водителю даже при неполной отметке", () => {
+  const cash = { ...arrival, id: 8, seat: 8, fare: 80000 };
+  const rows = stop([{ ...arrival, online: true }, cash]);
+  expect(rows.due).toEqual([cash]);
+  expect(rows.amount).toBe(80000);
+});

@@ -622,11 +622,7 @@ export function Garage({
               <small>
                 До {s.limit} мест в заказе. Бронь ·{" "}
                 {s.cutoff ? "за " + s.cutoff + " мин" : "до отправления"}.
-                Отмена ·{" "}
-                {s.cancelMinutes
-                  ? "за " + s.cancelMinutes + " мин"
-                  : "до посадки"}
-                .
+                Онлайн-возврат до отправления .
               </small>
               <p>
                 {rub(s.bagPrice)} за единицу багажа · {s.mass / 1000} кг
@@ -752,7 +748,7 @@ export function Garage({
                     value={s.limit}
                     on={(v: string) => edit({ limit: +v })}
                   />
-                  {["cutoff", "cancelMinutes"].map((k, i) => (
+                  {["cutoff"].map((k, i) => (
                     <Field
                       key={k}
                       label={
@@ -820,11 +816,7 @@ export function Garage({
                   <small>
                     Бронь ·{" "}
                     {s.cutoff ? "за " + s.cutoff + " мин" : "до отправления"}.
-                    Отмена ·{" "}
-                    {s.cancelMinutes
-                      ? "за " + s.cancelMinutes + " мин"
-                      : "до посадки"}
-                    .
+                    Онлайн-возврат до отправления .
                   </small>
                 </>
               )}

@@ -286,6 +286,26 @@ export function ProfileHome({
               />
             </ProfileGroup>
           )}
+          {(!!u.finances?.length || u.admin) && (
+            <ProfileGroup title="Финансы">
+              {u.finances?.map((c: Data) => (
+                <ProfileRow
+                  key={c.id}
+                  title={c.name}
+                  hint={c.reviewOnly ? "Заявки на возврат" : "Баланс и вывод"}
+                  icon={Building2}
+                  to={"/app/finance?carrier=" + c.id}
+                />
+              ))}
+              {u.admin && (
+                <ProfileRow
+                  title="Сверка платежей"
+                  icon={ShieldCheck}
+                  to="/app/finance"
+                />
+              )}
+            </ProfileGroup>
+          )}
           {!driver && (extra.length > 0 || u.admin) && (
             <ProfileGroup title="Рабочие кабинеты">
               {extra.map((r) => (

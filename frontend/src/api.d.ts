@@ -184,6 +184,7 @@ export interface paths {
                                     }[];
                                     numbers?: number[];
                                     prices?: number[];
+                                    accepted?: boolean;
                                 };
                                 estimate?: number;
                                 stop?: string;
@@ -250,7 +251,9 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            id?: number;
+                            id?: number | string;
+                            /** Format: date-time */
+                            until?: string;
                         };
                     };
                 };
@@ -4893,6 +4896,413 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orders/{id}/payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    "X-CSRFToken": string;
+                    "Idempotency-Key": string;
+                };
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        amount: number;
+                        decline?: boolean;
+                    } & {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            responses: {
+                /** @description Успех */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            id?: string;
+                        };
+                    };
+                };
+                /** @description Ошибка */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orders/{id}/refunds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    "X-CSRFToken": string;
+                    "Idempotency-Key": string;
+                };
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        seats: number[];
+                        amount: number;
+                        manual: boolean;
+                        reason?: string;
+                        exception?: boolean;
+                    } & {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            responses: {
+                /** @description Успех */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            id?: string;
+                        };
+                    };
+                };
+                /** @description Ошибка */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/finance/payouts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    "X-CSRFToken": string;
+                    "Idempotency-Key": string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        carrier: number;
+                        amount: number;
+                        token: string;
+                        last4: string;
+                        pin: string;
+                    } & {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            responses: {
+                /** @description Успех */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            id?: string;
+                        };
+                    };
+                };
+                /** @description Ошибка */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/finance/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    "X-CSRFToken": string;
+                    "Idempotency-Key": string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        id: string;
+                        action: string;
+                        reason: string;
+                        basis?: string;
+                    } & {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            responses: {
+                /** @description Успех */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            id?: string;
+                        };
+                    };
+                };
+                /** @description Ошибка */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/finance/recheck": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    "X-CSRFToken": string;
+                    "Idempotency-Key": string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        id: string;
+                        retry?: boolean;
+                    } & {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            responses: {
+                /** @description Успех */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            id?: string;
+                        };
+                    };
+                };
+                /** @description Ошибка */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/finance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    carrier?: string;
+                    search?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Успех */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            name?: string;
+                            owner?: boolean;
+                            review?: boolean;
+                            /** @enum {string} */
+                            mode?: "local" | "yookassa";
+                            hasPin?: boolean;
+                            agent?: string;
+                            canPay?: boolean;
+                            saved?: ({
+                                token?: string;
+                                last4?: string;
+                            } & {
+                                [key: string]: unknown;
+                            }) | null;
+                            reserve?: number | null;
+                            balance?: ({
+                                available?: number;
+                                disputed?: number;
+                                pending?: number;
+                                reserve?: number;
+                                debt?: number;
+                                outgoing?: number;
+                                paidOut?: number;
+                            } & {
+                                [key: string]: unknown;
+                            }) | null;
+                            items?: ({
+                                id?: string;
+                                amount?: number;
+                                kind?: string;
+                                status?: string;
+                                carrier?: number;
+                                trip?: number | null;
+                                /** Format: date-time */
+                                at?: string;
+                                reason?: string | null;
+                                resolution?: string | null;
+                                canCheck?: boolean;
+                                exception?: boolean;
+                            } & {
+                                [key: string]: unknown;
+                            })[];
+                            journal?: ({
+                                /** Format: date-time */
+                                at?: string;
+                                carrier_id?: number;
+                                transfer_id?: string;
+                                seat_id?: number | null;
+                                reason?: string;
+                                amount?: number;
+                                debit?: string;
+                                credit?: string;
+                            } & {
+                                [key: string]: unknown;
+                            })[];
+                        } & {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+                /** @description Ошибка */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -5061,11 +5471,14 @@ export interface components {
                 units?: number;
                 code?: string;
                 status?: string;
+                online?: boolean;
+                paid?: boolean;
             } & {
                 [key: string]: unknown;
             })[];
             saved: number;
             driver: number;
+            paymentVersion?: number;
         } & {
             [key: string]: unknown;
         };
@@ -5081,6 +5494,43 @@ export interface components {
              */
             now?: string;
             first?: number;
+            checkout?: ({
+                paid?: boolean;
+                ready?: boolean;
+                /** Format: date-time */
+                now?: string;
+                /** @enum {string} */
+                mode?: "local" | "yookassa";
+                price?: number;
+                attempt?: string | null;
+                link?: string | null;
+                canPay?: boolean;
+                checks?: boolean;
+                status?: string;
+                quotes?: ({
+                    id?: number;
+                    seat?: number;
+                    fare?: number;
+                    amount?: number;
+                    manual?: boolean;
+                } & {
+                    [key: string]: unknown;
+                })[];
+                refunds?: ({
+                    id?: string;
+                    amount?: number;
+                    numbers?: number[];
+                    status?: string;
+                    reason?: string;
+                } & {
+                    [key: string]: unknown;
+                })[];
+                paused?: boolean;
+            } & {
+                [key: string]: unknown;
+            }) | null;
+            online?: boolean;
+            awaiting?: boolean;
         } & {
             [key: string]: unknown;
         };

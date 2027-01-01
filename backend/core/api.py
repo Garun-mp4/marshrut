@@ -28,6 +28,12 @@ def me(u):
         hasStaffPin=u.has_staff_pin,
         profile=read(u.profile),
         prefs=u.prefs,
+        finances=[
+            dict(id=m.carrier_id, name=m.carrier.name, reviewOnly=m.role == "dispatch")
+            for m in u.member_set.filter(active=True).select_related("carrier")
+            if m.role in ("owner", "dispatch")
+            or (m.role == "driver" and m.carrier.config.get("independent") == u.pk)
+        ],
         roles=list(
             u.member_set.filter(active=True).values(
                 "role", "carrier_id", "carrier__name", "editor"
@@ -101,6 +107,14 @@ def execute(r, path):
     ):
         raise Fault("Сеанс истёк. Войдите снова", "SESSION_EXPIRED", 401)
     require(u)
+    if path == "finance" and not post:
+        from .checkout import finance
+
+        return finance(u, d)
+    if path == "finance/payouts" and post:
+        from .auth import throttle
+
+        throttle(["withdraw", u.pk], 8)
     if path == "invite-preview":
         # The token stays in the POST body. Preview never consumes the invitation.
         invite = invitations(u).select_related("carrier").filter(pk=d["token"]).first()

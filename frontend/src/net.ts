@@ -168,6 +168,11 @@ export function projection(m: Data) {
   const copy = structuredClone(m);
   for (const d of copy.pending || []) {
     const person = copy.people.find((p: Data) => p.id === d.seatId);
+    if (
+      person?.online &&
+      (d.kind === "paid" || (d.kind === "undo" && d.field === "paid"))
+    )
+      continue;
     if (person) {
       if (d.kind === "undo") delete person[d.field];
       else person[d.kind] = true;
@@ -193,6 +198,15 @@ export async function queue(id: number, action: Data) {
       action.assignment !== m.assignment
     )
       throw Error("Список изменился. Сверьте остановку");
+    if (
+      action.kind === "paid" ||
+      (action.kind === "undo" && action.field === "paid")
+    ) {
+      if (!m.paymentVersion)
+        throw Error("Обновите ведомость перед отметкой оплаты");
+      if (m.people.find((p: Data) => p.id === action.seatId)?.online)
+        throw Error("Билет оплачен онлайн");
+    }
     const event = {
       ...(await protect(action)),
       device,

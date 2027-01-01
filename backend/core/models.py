@@ -396,3 +396,86 @@ class Movement(m.Model):
     at = m.DateTimeField(default=now, null=True)
     reason = m.CharField(default="")
     detail = data()
+
+
+class BookingLimit(m.Model):
+    trip = fk(Trip)
+    buyer = fk(Account)
+    missed = m.PositiveSmallIntegerField(default=0)
+    until = m.DateTimeField(null=True)
+
+    class Meta:
+        unique_together = [("trip", "buyer")]
+
+
+class Transfer(m.Model):
+    """Durable payment attempt, refund or withdrawal. A leased row is also the outbox."""
+
+    id = m.CharField(primary_key=True, default=uid)
+    carrier = fk(Carrier)
+    actor = fk(Account)
+    order = fk(Order, null=True)
+    kind = m.CharField()
+    amount = m.PositiveBigIntegerField()
+    mode = m.CharField()
+    status = m.CharField()
+    step = m.CharField(default="create")
+    external = m.CharField(default="")
+    detail = data()
+    created = m.DateTimeField(default=now)
+    sent = m.DateTimeField(null=True)
+    due = m.DateTimeField(default=now, db_index=True)
+    lease = m.CharField(default="")
+    updated = m.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            m.UniqueConstraint(
+                fields=["order"],
+                condition=m.Q(kind="pay", status="done"),
+                name="one_capture",
+            ),
+            m.UniqueConstraint(
+                fields=["order"],
+                condition=m.Q(
+                    kind="pay",
+                    status__in=["queued", "open", "waiting", "capture", "unknown"],
+                ),
+                name="one_payment_attempt",
+            ),
+            m.UniqueConstraint(
+                fields=["kind", "mode", "external"],
+                condition=~m.Q(external=""),
+                name="provider_reference",
+            ),
+            m.CheckConstraint(condition=m.Q(amount__gt=0), name="positive_transfer"),
+        ]
+
+
+class Posting(m.Model):
+    """Immutable pair of accounts. One row moves the same amount between both."""
+
+    key = m.CharField(unique=True)
+    carrier = fk(Carrier)
+    transfer = fk(Transfer)
+    seat = fk(Seat, null=True)
+    debit = m.CharField()
+    credit = m.CharField()
+    amount = m.PositiveBigIntegerField()
+    at = m.DateTimeField(default=now)
+    reason = m.CharField()
+
+    class Meta:
+        constraints = [
+            m.CheckConstraint(
+                condition=m.Q(amount__gt=0) & ~m.Q(debit=m.F("credit")),
+                name="valid_posting",
+            )
+        ]
+        indexes = [m.Index(fields=["carrier", "-id"])]
+
+
+class Cutover(m.Model):
+    key = m.CharField(primary_key=True)
+    at = m.DateTimeField(default=now)
+    counts = data()

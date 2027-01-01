@@ -112,28 +112,25 @@ function DriverOptions({ d }: { d: Data }) {
     </>
   );
 }
-function Security({ c }: { c: number }) {
-  const admin = useContext(Session).admin;
-  const q = useData("work?carrier=" + c + "&sessions=1"),
+export function StaffPin({ c, custom }: { c: number; custom: boolean }) {
+  const admin = useContext(Session).admin,
     a = useAction();
   const [old, O] = useState(""),
     [pin, P] = useState(""),
     [repeat, R] = useState("");
-  if (!q.data) return <Wait q={q} />;
   return (
-    <div className="panel stack">
-      <Link to="/app/security">Почта, пароль и телефон для связи</Link>
+    <div className="stack">
       <h2>PIN сотрудника</h2>
       <small>
-        {q.data.customPin
+        {custom
           ? "Установлен личный PIN"
           : "Для первого PIN подтвердите пароль аккаунта"}
         . Смена завершит остальные сеансы этого аккаунта.
       </small>
       <Field
-        label={q.data.customPin ? "Текущий PIN" : "Текущий пароль"}
+        label={custom ? "Текущий PIN" : "Текущий пароль"}
         type="password"
-        inputMode={q.data.customPin ? "numeric" : "text"}
+        inputMode={custom ? "numeric" : "text"}
         value={old}
         on={O}
       />
@@ -176,6 +173,17 @@ function Security({ c }: { c: number }) {
         Сменить PIN
       </button>
       {a.feedback}
+    </div>
+  );
+}
+function Security({ c }: { c: number }) {
+  const q = useData("work?carrier=" + c + "&sessions=1"),
+    a = useAction();
+  if (!q.data) return <Wait q={q} />;
+  return (
+    <div className="panel stack">
+      <Link to="/app/security">Почта, пароль и телефон для связи</Link>
+      <StaffPin c={c} custom={q.data.customPin} />
       <h3>Активные сеансы</h3>
       {q.data.sessions.map((x: Data, i: number) => (
         <div className="inset" key={i}>

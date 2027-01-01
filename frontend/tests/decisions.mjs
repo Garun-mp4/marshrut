@@ -180,7 +180,7 @@ for (const engine of [chromium, webkit, firefox]) {
     await dialog.waitFor({ state: "hidden" });
     assert.equal(posts.length, 1);
     await click("Забронировать");
-    await acceptDecision(p, "Подтвердить бронь");
+    await acceptDecision(p, "Перейти к оплате");
     await p.waitForURL(base + "/app/orders/8");
     assert.equal(posts.length, 2);
     assert.equal(posts[1].data.people[0].name, "Анна Примерова");

@@ -36,15 +36,20 @@ async function previousBookings(buyer) {
     return r.json();
   };
   const past = await get(buyer, "orders");
-  const paid = past.find((x) => x.people.length === 1 && x.people[0].paid);
+  const paid = past.find(
+    (x) => x.trip.phase === "done" && x.people.length === 1 && x.people[0].paid,
+  );
   const partial = past.find(
-    (x) => x.people.length === 2 && x.people[1].cancelled,
+    (x) =>
+      x.people.length === 2 && x.people[0].seat === 1 && x.people[1].cancelled,
   );
   assert.equal(paid.total, 160000);
   await buyer.goto(base + "/app/orders/" + paid.id);
-  await buyer.getByText("К оплате при посадке", { exact: true }).waitFor();
-  await buyer.getByText("0 ₽", { exact: true }).waitFor();
-  await buyer.getByText(/Стоимость поездки · 1\s600/).waitFor();
+  await buyer.getByText("Оплачено онлайн", { exact: true }).waitFor();
+  await buyer
+    .locator(".pass-total")
+    .getByText(/1\s600/)
+    .waitFor();
   await buyer.goto(base + "/app/orders/" + partial.id);
   await buyer.getByText("Отменено", { exact: true }).waitFor();
   assert.deepEqual(
@@ -55,7 +60,7 @@ async function previousBookings(buyer) {
     [1, 2],
   );
   console.log(
-    "Old paid ride total and due = 1600 and 0, partial cancellation ordered correctly",
+    "Online ride total = 1600, partial cancellation ordered correctly",
   );
   const dispatch = await sign(3, "company/1");
   await dispatch.getByLabel("Календарь").waitFor();
@@ -63,6 +68,7 @@ async function previousBookings(buyer) {
   const trip = company.trips
     .filter(
       (t) =>
+        !t.rehearsal &&
         t.phase === "ready" &&
         t.stops[0].city === "Астрахань" &&
         t.bus.name.startsWith("Стандарт"),
@@ -88,6 +94,7 @@ async function previousBookings(buyer) {
     .waitFor();
   await click(buyer, "Забронировать");
   await acceptDecision(buyer);
+  await buyer.getByRole("button", { name: /^Оплатить / }).click();
   await buyer.getByText("Бронь подтверждена", { exact: true }).waitFor();
   console.log("Autofill complete");
   const oid = buyer.url().split("/").at(-1);
@@ -105,15 +112,14 @@ async function previousBookings(buyer) {
   await buyer.reload();
   await buyer.getByText(/Билет перевозчика/).waitFor();
 
-  await click(buyer, "Отменить");
-  await acceptDecision(buyer, "Запросить возврат");
-  await buyer.getByText("Ожидает возврата").waitFor();
-  assert((await manifest()).people.find((p) => p.id === seatId).returning);
-  await post(dispatch, "return-ticket", {
-    trip: trip.id,
-    seatId,
-    reason: "Тестовый возврат",
-  });
+  await buyer.getByText("Вернуть билет", { exact: true }).click();
+  await buyer
+    .getByRole("checkbox", { name: /Место №/ })
+    .last()
+    .check();
+  await buyer.getByRole("button", { name: /^Вернуть / }).click();
+  await acceptDecision(buyer);
+  await buyer.getByText(/Возвращено ·/).waitFor();
   await buyer.getByText(/Билет перевозчика .*возвращён/).waitFor();
   assert(!(await manifest()).people.some((p) => p.id === seatId));
   console.log(

@@ -19,8 +19,11 @@ def _sms_text(t, o, action):
     if action == "assign":
         return f"Смена водителя. {t.driver.name}, {boarding}."
     return {
-        "confirmed": f"Бронь подтверждена. {boarding}. Оплата при посадке.",
-        "withdraw": "Рейс отменён. Выберите другой выезд.",
+        "confirmed": f"Бронь подтверждена. {boarding}. "
+        + ("Оплачено онлайн." if o.detail.get("payment") else "Оплата при посадке."),
+        "withdraw": "Рейс отменён. Полный возврат оформляется автоматически."
+        if o.detail.get("payment")
+        else "Рейс отменён. Выберите другой выезд.",
         "return-ticket": "Возврат билета одобрен.",
         "ticket": "Билет выдан. Проверьте поездку.",
         "cancel": "Статус отмены обновлён. Проверьте раздел «Мои поездки».",

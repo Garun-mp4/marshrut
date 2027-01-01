@@ -184,6 +184,10 @@ def distribute(t, buyer=None):
             continue
         if counts.get(r.user_id, 0) >= 3:
             continue
+        from .checkout import blocked
+
+        if settings.SALES_PAUSED or settings.PREPAY and blocked(t, r.user_id):
+            continue
         numbers = match(t, r, loads)
         if not numbers:
             continue
@@ -223,7 +227,7 @@ def distribute(t, buyer=None):
             t,
             r,
             "Освободились места",
-            f"№ {', '.join(map(str, numbers))} · {hold['total'] / 100:g} ₽. Оформите до {until:%d.%m %H:%M:%S} по месту посадки.",
+            f"№ {', '.join(map(str, numbers))} · {hold['total'] / 100:g} ₽. Примите до {until:%d.%m %H:%M:%S} по месту посадки.",
             True,
         )
 
@@ -236,7 +240,25 @@ def estimate(t, r):
 
 def request_change(t, u, d):
     action = d["action"]
-    check(action in ("join", "edit", "cancel", "decline"))
+    check(action in ("join", "edit", "cancel", "decline", "accept"))
+    if action == "accept":
+        r = Request.objects.select_related("proposal__order").get(
+            user=u, trip=t, pk=d["id"], state="offered"
+        )
+        p = r.proposal
+        o = p.order
+        check(
+            o.status == "hold" and p.until > now() and p.state == "open",
+            "Предложение истекло",
+        )
+        allowed(t, r.a)
+        if not o.detail.get("accepted"):
+            o.detail["accepted"] = True
+            o.expires = p.until = min(window(t, r.a), now() + timedelta(minutes=10))
+            o.save()
+            p.save()
+            bump(t)
+        return dict(id=o.pk, until=o.expires.isoformat())
     if action != "join":
         r = Request.objects.get(user=u, trip=t, pk=d["id"])
         check(
@@ -347,6 +369,7 @@ def listing(u, d):
             item["offer"] = dict(
                 **p.detail,
                 until=p.until,
+                accepted=bool(p.order.detail.get("accepted")),
                 id=p.order_id,
                 state=p.state,
                 status=p.order.status,

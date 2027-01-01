@@ -495,7 +495,16 @@ function Control({ t, d }: any) {
             onClick={() =>
               run("withdraw", {
                 cancelBookings: true,
-                summary: t.day + " · мест " + m.people.length,
+                summary:
+                  t.day +
+                  " · мест " +
+                  m.people.length +
+                  " · оплачено онлайн " +
+                  rub(
+                    m.people
+                      .filter((p: Data) => p.online)
+                      .reduce((sum: number, p: Data) => sum + p.fare, 0),
+                  ),
               })
             }
           >

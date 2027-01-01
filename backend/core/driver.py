@@ -36,6 +36,7 @@ def manifest(t, u, device):
         demand=demand(t)
         if not device and member(u, t.carrier, "owner", "dispatch")
         else [],
+        paymentVersion=1,
         methods=methods(t),
         company=t.carrier_id,
         id=t.id,
@@ -49,7 +50,7 @@ def manifest(t, u, device):
         state=t.state,
         people=[
             dict(
-                **line(s),
+                **{**line(s), "code": s.code if s.order.code else ""},
                 source=s.order.source,
                 reason=s.order.detail.get("reason", "")
                 if s.order.source == "block"
@@ -107,6 +108,12 @@ def mark(t, u, d, e):
         s = rows(t).get(pk=d["seatId"])
         check(s.order.status == "confirmed", "Сначала проверьте бронь")
         x = s.state
+        if x.get("online"):
+            check(
+                k != "paid" and not (k == "undo" and d.get("field") == "paid"),
+                "Билет оплачен онлайн",
+            )
+
         check(not x.get(k) or k in ("undo", "dispute"), "Действие уже выполнено")
         check(phase != "done", "Рейс завершён")
         if k == "board":
@@ -184,7 +191,7 @@ def mark(t, u, d, e):
             x.pop(field)
             e.info["field"] = field
         elif k == "dispute":
-            issue(t, u, "Сверка", seat=s.seat, reason=d["reason"])
+            issue(t, u, "Сверка", seat=s.seat, seatId=s.pk, reason=d["reason"])
         else:
             raise Fault()
         if k != "undo":
@@ -203,5 +210,8 @@ def mark(t, u, d, e):
 
         resolve(t, "Рейс завершён")
         finish(t)
+        from .ledger import settle
+
+        settle(t)
     bump(t)
     return {"rev": t.rev}

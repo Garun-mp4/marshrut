@@ -127,7 +127,7 @@ export function Waitlist() {
       time(start, r ? 0 : t.delay)
     : "";
   const live = r?.state === "offered" && remaining > 0;
-  if (params.has("checkout") && live && t && !t.error)
+  if (params.has("checkout") && offer?.accepted && live && t && !t.error)
     return (
       <Booking
         key={offer.id}
@@ -214,12 +214,24 @@ export function Waitlist() {
                 {new Date(offer.until).toLocaleString("ru", {
                   timeZone: r.zone,
                 })}{" "}
-                по месту посадки. Бронь появится после проверки данных.
+                по месту посадки. Билет появится после оплаты.
               </small>
               {t && !t.error && !q.isError && !q.isPaused ? (
-                <Link className="btn" to="?checkout=1">
+                <button
+                  disabled={a.busy}
+                  onClick={() =>
+                    offer.accepted
+                      ? nav("?checkout=1")
+                      : a.run(
+                          "waitlist",
+                          { action: "accept", id: r.id, trip },
+                          () => nav("?checkout=1"),
+                          "",
+                        )
+                  }
+                >
                   Перейти к оформлению
-                </Link>
+                </button>
               ) : (
                 <p>{t?.error || "Проверяем доступность и связь…"}</p>
               )}
@@ -391,9 +403,9 @@ function RequestForm({ t, r, done, cancel, summary }: any) {
       </div>
       <b>Ориентировочно {rub(estimate)}</b>
       <small>
-        Предложение действует до 5 минут, пока открыта продажа. Группу не
-        разделяем. Приоритет по времени среди подходящих заявок. Ожидание
-        бесплатно.
+        На ответ — до 5 минут, затем до 10 минут на оформление и оплату, пока
+        открыта продажа. Группу не разделяем. Приоритет по времени среди
+        подходящих заявок. Ожидание бесплатно.
       </small>
       {r && <p>Изменение перенесёт заявку в конец очереди.</p>}
       {a.feedback}

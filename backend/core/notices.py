@@ -80,6 +80,30 @@ def describe(t, s, kind, old, offer):
             "Автобус заменён",
             f"{old['name']} → {t.spec['bus']['name']}. Место № {old['numbers'][s.pk]} → № {s.seat}.",
         )
+    if s.state.get("online"):
+        if kind == "confirmed":
+            return "Бронь подтверждена", "Оплачено онлайн. Покажите билет при посадке."
+        if kind == "withdraw":
+            return "Рейс отменён", "Полный возврат оформляется автоматически."
+        if kind == "cancel":
+            if s.state.get("refunded") and s.state.get("claim") == "done":
+                return (
+                    "Деньги возвращены",
+                    f"Возвращено {s.state['refunded'] / 100:.2f} ₽.",
+                )
+            if s.state.get("claim") == "processing":
+                return "Билет отменён", "Возврат в обработке."
+            if s.state.get("claim") == "review":
+                return "Обращение принято", "Дождитесь решения перевозчика."
+            return (
+                "Решение по возврату",
+                "Откройте заказ и проверьте ответ перевозчика.",
+            )
+    if kind == "expired" and s.order.detail.get("prepay"):
+        return (
+            "Оформление завершено",
+            "Билет не выдан. Проверьте статус оплаты в заказе.",
+        )
     if kind == "cancel" and s.state.get("returning"):
         return (
             "Возврат запрошен",

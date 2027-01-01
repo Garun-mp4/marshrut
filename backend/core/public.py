@@ -266,6 +266,8 @@ def search(d, pk):
 
 
 def card(o, u):
+    from .checkout import checkout_card
+
     t = o.trip
     owner = o.buyer == u
     people = []
@@ -281,6 +283,10 @@ def card(o, u):
             active=s.active,
             reviewed=hasattr(s, "review"),
         )
+        if owner and o.detail.get("ready") and not o.code and s.identity:
+            from .common import read
+
+            p["name"] = read(s.identity).get("name", "")
         if not o.code:
             p["code"] = ""
         project = t.state.get("replacement")
@@ -306,6 +312,7 @@ def card(o, u):
             "total": sum(s["fare"] for s in people if s["active"]),
         },
         people=people,
+        checkout=checkout_card(o, owner),
         trip=overview(t),
         a=o.detail["a"],
         b=o.detail["b"],
@@ -359,6 +366,8 @@ def order_summaries(qs, user):
             {
                 "id": order.pk,
                 "status": order.status,
+                "online": bool(order.detail.get("payment")),
+                "awaiting": bool(order.detail.get("ready") and order.status == "hold"),
                 "code": order.code,
                 "expires": order.expires,
                 "total": sum(s.fare for s in visible if s.active),
