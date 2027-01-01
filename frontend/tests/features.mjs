@@ -210,13 +210,10 @@ try {
   assert.equal(booking.status, "confirmed");
   assert.equal(booking.total, 145000);
   await click(p, "Вернуть билет");
-  const choice = p.getByRole("checkbox", { name: /Место №/ });
-  await choice.focus();
-  await p.keyboard.press("Space");
-  await p.getByText(/К возврату ·/).waitFor();
+  await p.getByRole("dialog").getByText("К возврату").waitFor();
   await matrix(p, "refund");
-  await p.keyboard.press("Space");
-  await click(p, "Вернуть билет");
+  await p.keyboard.press("Escape");
+  await p.getByRole("dialog").waitFor({ state: "detached" });
   await p.locator(".stub-qr").click();
   const buffer = await p.locator(".large-qr svg").screenshot();
   await p.keyboard.press("Escape");

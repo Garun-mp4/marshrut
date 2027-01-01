@@ -1,0 +1,266 @@
+.refund-panel.panel {
+  gap: 0;
+  padding-block: 4px;
+}
+.refund-panel .refund-open {
+  gap: 12px;
+}
+.refund-open .driver-icon {
+  margin: 0;
+  width: 44px;
+  height: 44px;
+}
+.refund-open span:nth-child(2) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.refund-open small {
+  margin: 4px 0 0;
+}
+.refund-open > svg:last-child {
+  color: var(--blue);
+}
+.refund-history {
+  padding-block: 14px;
+}
+.refund-history:not(:first-child) {
+  border-top: 1px solid var(--line);
+}
+.refund-history small {
+  margin-top: 4px;
+}
+.refund-form,
+.refund-calculation,
+.refund-reason,
+.refund-footer,
+.refund-list,
+.refund-form .inset {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+}
+.refund-form {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font: inherit;
+}
+.refund-form .refund-select {
+  margin-top: -8px;
+  flex-wrap: wrap;
+  gap: 0 6px;
+}
+.refund-select button,
+.refund-form .tick {
+  min-height: var(--hit);
+}
+.refund-select button {
+  margin-left: auto;
+}
+.refund-list {
+  gap: 8px;
+}
+.refund-form .tick {
+  cursor: pointer;
+  color: var(--ink);
+  font-size: 15px;
+}
+.refund-form input[type="checkbox"] {
+  accent-color: var(--blue);
+  flex: none;
+  margin: 0;
+  cursor: pointer;
+}
+@media (forced-colors: none) {
+  .refund-list input[type="checkbox"] {
+    appearance: none;
+    background: var(--paper);
+    border: 1.5px solid var(--steel);
+    border-radius: 6px;
+    display: grid;
+    place-content: center;
+    padding: 0;
+    transition:
+      background var(--fast),
+      border-color var(--fast);
+  }
+  .refund-list input:checked {
+    background: var(--blue);
+    border-color: var(--blue);
+  }
+  .refund-list input::before {
+    content: "";
+    width: 10px;
+    height: 5px;
+    border: solid white;
+    border-width: 0 0 2px 2px;
+    transform: translateY(-1px) rotate(-45deg) scale(0);
+    transition: transform var(--press);
+  }
+  .refund-list input:checked::before {
+    transform: translateY(-1px) rotate(-45deg) scale(1);
+  }
+}
+.refund-list .tick {
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr) 1.3fr auto;
+  padding: 12px 14px;
+  border-radius: var(--control-radius);
+  box-shadow: inset 0 0 0 1px var(--line);
+  background: var(--frost);
+  transition:
+    background-color var(--fast),
+    box-shadow var(--fast),
+    transform var(--press);
+}
+.refund-list .tick input {
+  grid-column: 3;
+  grid-row: 1;
+}
+.refund-list .tick:has(:checked) {
+  background: var(--soft);
+  box-shadow: inset 0 0 0 1.5px var(--blue);
+}
+.refund-seat {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.refund-seat svg {
+  color: var(--blue);
+}
+.refund-single {
+  flex-wrap: wrap;
+}
+.refund-form .inset {
+  gap: 10px;
+  font-size: 16px;
+}
+.refund-form .inset .row {
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+.refund-form .inset .row > :last-child {
+  margin-left: auto;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.refund-total {
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.refund-total strong {
+  font-size: 25px;
+  line-height: 1.15;
+  letter-spacing: -0.04em;
+}
+.refund-calculation .refund-special {
+  justify-self: start;
+  min-height: var(--hit);
+  padding-inline: 0;
+  text-align: left;
+  justify-content: flex-start;
+}
+.refund-reason {
+  gap: 10px;
+}
+.refund-footer {
+  width: 100%;
+  gap: 10px;
+}
+.refund-footer button {
+  font-size: 16px;
+  font-weight: 600;
+  min-height: 48px;
+}
+.refund-footer .alert {
+  font-size: 14px;
+  padding: 10px 12px;
+}
+.refund-open b,
+.refund-open > svg:last-child {
+  transition:
+    color var(--fast),
+    transform var(--fast);
+}
+@media (hover: hover) and (pointer: fine) {
+  .refund-panel .refund-open:hover > svg:last-child {
+    transform: translateX(3px);
+  }
+  .refund-list .tick:not(:has(:disabled)):hover {
+    box-shadow: inset 0 0 0 1.5px var(--blue);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .refund-list .tick:not(:has(:disabled)):active {
+    transform: scale(0.975);
+  }
+  .refund-panel,
+  .refund-history,
+  .refund-calculation,
+  .refund-reason,
+  .refund-total strong,
+  .refund-footer .alert {
+    animation: refund-appear 180ms ease-out;
+  }
+}
+@keyframes refund-appear {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .refund-panel .refund-open:active,
+  .refund-panel .refund-open:hover > svg:last-child,
+  .trip-sheet:has(.refund-form) button:active {
+    transform: none;
+  }
+}
+@media (max-width: 380px) {
+  .refund-list .tick {
+    grid-template-columns: 1fr auto;
+    gap: 4px 8px;
+    padding: 12px;
+  }
+  .refund-list .tick input {
+    grid-column: 2;
+    grid-row: 1/3;
+  }
+  .refund-list .tick span:last-child {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 6px;
+    align-items: center;
+  }
+  .refund-list .tick span:last-child small {
+    font-size: 13px;
+  }
+  .refund-total strong {
+    font-size: 22px;
+  }
+  .refund-select b {
+    font-size: 15px;
+  }
+  .refund-select button {
+    font-size: 14px;
+  }
+}
+@media (max-height: 500px) and (min-width: 550px) {
+  .trip-sheet:has(.refund-form) .sheet-layout {
+    max-height: calc(100dvh - 12px - env(safe-area-inset-bottom));
+  }
+  .refund-footer {
+    display: flex;
+    align-items: center;
+  }
+  .refund-footer button.full {
+    width: auto;
+    flex: none;
+  }
+  .refund-footer small {
+    font-size: 13px;
+  }
+}

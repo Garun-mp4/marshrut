@@ -136,7 +136,10 @@ try {
     .getByRole("checkbox", { name: /Место №/ })
     .last()
     .check();
-  await guest.getByRole("button", { name: /^Вернуть / }).click();
+  await guest
+    .getByRole("dialog")
+    .getByRole("button", { name: /^Вернуть / })
+    .click();
   await acceptDecision(guest);
   await guest.getByText(/Возвращено ·/).waitFor();
   await guest.getByText("Отменено", { exact: true }).first().waitFor();

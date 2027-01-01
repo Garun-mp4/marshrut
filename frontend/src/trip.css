@@ -447,6 +447,44 @@ html:has(.trip-sheet[open]) {
   background: #0d152759;
   backdrop-filter: blur(4px);
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .sheet-animated[open] {
+    animation: sheet-enter 200ms ease-out;
+  }
+  .sheet-animated[open]::backdrop {
+    animation: sheet-dim 180ms ease-out;
+  }
+  .sheet-animated.sheet-leaving {
+    animation: sheet-exit 150ms ease-in forwards;
+  }
+  .sheet-animated.sheet-leaving::backdrop {
+    animation: sheet-undim 150ms ease-in forwards;
+  }
+}
+@keyframes sheet-enter {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+}
+@keyframes sheet-exit {
+  to {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+}
+@keyframes sheet-dim {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes sheet-undim {
+  to {
+    opacity: 0;
+  }
+}
+
 .sheet-layout {
   display: flex;
   flex-direction: column;

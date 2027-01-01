@@ -1,4 +1,5 @@
-import { Checkout, Refunds } from "./Checkout";
+import { Checkout } from "./Checkout";
+import { Refunds } from "./Refunds";
 import { Empty } from "./Entry";
 import { Button, Feedback } from "./design";
 import { BookingReview, luggage } from "./BookingReview";

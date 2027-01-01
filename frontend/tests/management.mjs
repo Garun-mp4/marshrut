@@ -114,10 +114,9 @@ async function previousBookings(buyer) {
 
   await buyer.getByText("Вернуть билет", { exact: true }).click();
   await buyer
-    .getByRole("checkbox", { name: /Место №/ })
-    .last()
-    .check();
-  await buyer.getByRole("button", { name: /^Вернуть / }).click();
+    .getByRole("dialog")
+    .getByRole("button", { name: /^Вернуть / })
+    .click();
   await acceptDecision(buyer);
   await buyer.getByText(/Возвращено ·/).waitFor();
   await buyer.getByText(/Билет перевозчика .*возвращён/).waitFor();

@@ -434,11 +434,17 @@ try {
     .getByRole("checkbox", { name: /Место №/ })
     .last()
     .check();
-  await p.getByRole("button", { name: /^Вернуть / }).click();
+  await p
+    .getByRole("dialog")
+    .getByRole("button", { name: /^Вернуть / })
+    .click();
   await acceptDecision(p);
   await p.getByText(/Возвращено ·/).waitFor();
   await p.getByText("Отменено", { exact: true }).first().waitFor();
-  assert.equal(await p.getByRole("checkbox", { name: /Место №/ }).count(), 1);
+  await p.locator(".refund-open").click();
+  await p.getByRole("dialog").locator(".refund-single").waitFor();
+  await p.keyboard.press("Escape");
+  await p.getByRole("dialog").waitFor({ state: "detached" });
   console.log("group partial cancellation OK");
 } catch (err) {
   console.error(err.message);
