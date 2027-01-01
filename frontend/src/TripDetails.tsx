@@ -188,7 +188,7 @@ export function CheckoutTrip({
           )}
         </div>
         <div className="checkout-price">
-          <small>При посадке</small>
+          <small>К оплате</small>
           <strong>{rub(total)}</strong>
         </div>
       </div>

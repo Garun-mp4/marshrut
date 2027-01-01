@@ -920,7 +920,7 @@ export function Booking({ items, offer }: { items: Data[]; offer?: Data }) {
                 <small>
                   {chosen.length ? (
                     <>
-                      <span className="desktop-payment">При посадке</span>
+                      <span className="desktop-payment">К оплате</span>
                       <span className="mobile-count">
                         {chosen.length === 1
                           ? "Место № " + chosen[0].seat
@@ -961,7 +961,7 @@ export function Booking({ items, offer }: { items: Data[]; offer?: Data }) {
               footer={
                 <>
                   <div aria-live="polite">
-                    <small>При посадке</small>
+                    <small>К оплате</small>
                     <h3>{rub(total)}</h3>
                   </div>
                   <button onClick={() => showBags(false)}>
