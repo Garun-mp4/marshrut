@@ -19,7 +19,8 @@ import {
 import { type Data } from "./net";
 import { Session, useLogout, useData } from "./ui";
 import { CurrentTrip } from "./CurrentTrip";
-import { driverScore, formatScore, jpeg } from "./DriverCard";
+import { driverScore, formatScore } from "./DriverCard";
+import { ProfileAvatar } from "./design";
 import { phoneLabel, yearsLabel } from "./profileTools";
 import {
   PassengerData,
@@ -126,13 +127,6 @@ export function ProfileHome({
   const drives = roles.some((r) => r.role === "driver");
   const extra = roles.filter((r) => r.role !== "driver");
   const who = driver?.public.name || u.name || "Пассажир";
-  const initials = who
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((s: string) => s[0])
-    .join("")
-    .toUpperCase();
   const job = driver
     ? "Водитель"
     : drives
@@ -177,13 +171,7 @@ export function ProfileHome({
       <div className="account-grid">
         <div className="profile-column">
           <section className="profile-identity">
-            <div className="profile-avatar" aria-hidden>
-              {driver?.public.avatar ? (
-                <img alt="" src={jpeg(driver.public.avatar)} />
-              ) : (
-                initials
-              )}
-            </div>
+            <ProfileAvatar name={who} photo={driver?.public.avatar} />
             <div className="profile-name">
               {(who !== job || role) && (
                 <small>

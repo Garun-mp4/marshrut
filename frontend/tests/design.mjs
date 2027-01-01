@@ -149,8 +149,14 @@ for (const engine of [chromium, webkit, firefox]) {
     await demo.getByRole("combobox").selectOption("Пассажир");
     await demo.getByText(/Переключатель скрыт/).waitFor();
     await go("navigation");
+    await demo.getByRole("link", { name: "Профиль, Руслан" }).click();
+    await demo.getByText("Мой профиль").waitFor();
     await demo.getByRole("link", { name: "Панель водителя" }).click();
     await demo.getByText(/Рейсы и смены/).waitFor();
+    await demo
+      .getByRole("link", { name: "Настройки водителя, Руслан" })
+      .click();
+    await demo.getByText("Настройки водителя", { exact: true }).waitFor();
     await go("passwords");
     for (const [label, level] of [
       ["Слабый", 1],

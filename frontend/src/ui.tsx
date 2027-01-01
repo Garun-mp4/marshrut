@@ -13,13 +13,13 @@ import {
 } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { Feedback, Field } from "./design/forms";
-import { Navigation, SiteHeader } from "./design/shell";
+import { Navigation, ProfileLink, SiteHeader } from "./design/shell";
 import {
   keepPreviousData,
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { ArrowRight, LockKeyhole, Bell, CircleUserRound } from "lucide-react";
+import { ArrowRight, LockKeyhole, Bell } from "lucide-react";
 import { api, db, purgeCopies, requestId, type Data } from "./net";
 
 // Preserve existing imports while screens migrate to the design library.
@@ -134,7 +134,7 @@ export function useAction(context?: ActionContext) {
     feedback: <Feedback error={error} notice={busy ? "Сохраняем…" : notice} />,
   };
 }
-export function Header() {
+export function Header({ driverPhoto }: { driverPhoto?: string }) {
   const u = useContext(Session);
   const loc = useLocation();
   const active = modeFor(loc.pathname, u);
@@ -152,27 +152,15 @@ export function Header() {
     ["Мои поездки", "/app/orders"],
     ["Перевозчикам", "/app/business"],
   ];
-  const account = (
-    <Link
-      className="account"
-      to={driver ? "/app/driver/cab/profile" : "/app/profile"}
-      aria-label={
-        u.id
-          ? (driver ? "Настройки водителя" : "Профиль") +
-            (u.name ? ", " + u.name : "")
-          : undefined
-      }
-    >
-      {u.id ? (
-        <>
-          <CircleUserRound size={21} aria-hidden />
-          <span>{u.name || "Профиль"}</span>
-        </>
-      ) : !navigator.onLine ? (
-        "Офлайн"
-      ) : (
-        "Войти"
-      )}
+  const account = u.id ? (
+    <ProfileLink
+      name={u.name}
+      driver={driver}
+      photo={driver ? driverPhoto : undefined}
+    />
+  ) : (
+    <Link className="account" to="/app/profile">
+      {navigator.onLine ? "Войти" : "Офлайн"}
     </Link>
   );
   return (

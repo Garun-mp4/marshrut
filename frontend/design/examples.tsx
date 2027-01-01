@@ -28,6 +28,8 @@ import {
   Tag,
   Switch,
   Empty,
+  SiteHeader,
+  ProfileLink,
   ModeBar,
   modesFor,
   rub,
@@ -129,15 +131,25 @@ function Roles() {
 function NavigationExample() {
   const { pathname } = useLocation();
   const modes = modesFor({ roles: [{ role: "driver" }] });
+  const driver = pathname.startsWith("/app/driver");
   return (
-    <Panel>
-      <ModeBar modes={modes} active={pathname} />
-      <div className="inset" role="status">
-        {pathname === "/app"
-          ? "Пассажир · Поиск и билеты"
-          : "Водитель · Рейсы и смены"}
-      </div>
-    </Panel>
+    <div className="stack">
+      <SiteHeader>
+        <ProfileLink name="Руслан" driver={driver} />
+      </SiteHeader>
+      <Panel>
+        <ModeBar modes={modes} active={driver ? "/app/driver" : "/app"} />
+        <div className="inset" role="status">
+          {pathname.endsWith("/profile")
+            ? driver
+              ? "Настройки водителя"
+              : "Мой профиль"
+            : driver
+              ? "Водитель · Рейсы и смены"
+              : "Пассажир · Поиск и билеты"}
+        </div>
+      </Panel>
+    </div>
   );
 }
 

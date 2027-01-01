@@ -6,6 +6,7 @@ import {
   useContext,
   useState,
   useEffect,
+  useLayoutEffect,
   useRef,
   useImperativeHandle,
 } from "react";
@@ -436,7 +437,7 @@ function Planner({ c, u, vehicle, backRef, section }: any) {
     />
   );
 }
-export function Workspace() {
+export function Workspace({ onPhoto }: { onPhoto: (photo?: string) => void }) {
   const u = useContext(Session),
     { section = "home" } = useParams(),
     [params] = useSearchParams(),
@@ -473,6 +474,11 @@ export function Workspace() {
     c ? "work?carrier=" + c + (needsFleet ? "&fleet=1" : "") : "",
     15000,
   );
+  const photo = q.data?.public?.avatar;
+  useLayoutEffect(() => {
+    onPhoto(photo);
+    return () => onPhoto(undefined);
+  }, [onPhoto, photo]);
   if (!role) return <DriverEntry />;
   if (!Object.hasOwn(pages, section))
     return (

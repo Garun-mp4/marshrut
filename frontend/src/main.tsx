@@ -34,6 +34,7 @@ function App() {
   const q = useData(pathname === "/" ? "" : "me", 30000);
   const registration = pathname === "/app/registered" && state?.registered;
   const [checked, setChecked] = useState<number>();
+  const [driverPhoto, setDriverPhoto] = useState<string>();
   useEffect(() => {
     // Refresh only after leaving checkout. Resetting /me while still on the
     // trip can remount its empty seat picker and trigger a back navigation.
@@ -123,7 +124,7 @@ function App() {
   return (
     <Session.Provider value={q.data || {}}>
       {q.data?.id && <ModeMemory key={q.data.id} user={q.data} />}
-      <Header />
+      <Header driverPhoto={driverPhoto} />
       <div className="app">
         <main className="wrap">
           <div className="demo">
@@ -175,7 +176,7 @@ function App() {
               path="/app/driver/cab/:section"
               element={
                 <Gate>
-                  <Workspace />
+                  <Workspace onPhoto={setDriverPhoto} />
                 </Gate>
               }
             />
@@ -183,7 +184,7 @@ function App() {
               path="/app/driver"
               element={
                 <Gate>
-                  <Workspace />
+                  <Workspace onPhoto={setDriverPhoto} />
                 </Gate>
               }
             />

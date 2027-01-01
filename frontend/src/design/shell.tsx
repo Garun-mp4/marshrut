@@ -5,7 +5,7 @@ import blackLogo from "../assets/logo-black-no-bg.svg";
 import whiteLogo from "../assets/logo-white-no-bg.svg";
 export function Brand({ onBlack = false }: { onBlack?: boolean }) {
   return (
-    <Link className="brand" to="/">
+    <Link className="brand" to="/" aria-label="MARSHRUT">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcSet={whiteLogo} />
         <img
@@ -15,10 +15,69 @@ export function Brand({ onBlack = false }: { onBlack?: boolean }) {
           alt=""
         />
       </picture>
-      MARSHRUT
+      <span>MARSHRUT</span>
     </Link>
   );
 }
+export function ProfileAvatar({
+  name,
+  photo,
+}: {
+  name: string;
+  photo?: string;
+}) {
+  const initials = name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((word) => Array.from(word)[0])
+    .join("")
+    .toUpperCase();
+  return (
+    <span className="profile-avatar" aria-hidden="true">
+      {initials}
+      {photo && (
+        <img
+          key={photo}
+          alt=""
+          src={"data:image/jpeg;base64," + photo}
+          onError={(event) => {
+            event.currentTarget.hidden = true;
+          }}
+        />
+      )}
+    </span>
+  );
+}
+
+export function ProfileLink({
+  name,
+  photo,
+  driver = false,
+}: {
+  name?: string;
+  photo?: string;
+  driver?: boolean;
+}) {
+  const label = driver ? "Настройки водителя" : "Профиль";
+  const displayName = name?.trim() || "Профиль";
+  const to = driver ? "/app/driver/cab/profile" : "/app/profile";
+  const { pathname } = useLocation();
+  return (
+    <Link
+      className="account profile-link"
+      to={to}
+      aria-label={name?.trim() ? label + ", " + displayName : label}
+      aria-current={pathname === to ? "page" : undefined}
+    >
+      <span className="profile-pill">
+        <ProfileAvatar name={displayName} photo={photo} />
+        <span className="profile-link-name">{displayName}</span>
+      </span>
+    </Link>
+  );
+}
+
 export function SiteHeader({ children }: { children: ReactNode }) {
   return (
     <header className="appbar">

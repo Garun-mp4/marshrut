@@ -2,6 +2,7 @@ import { acceptDecision } from "./decide.mjs";
 // Synthetic accounts only. Both reads and writes stay inside Playwright.
 import { chromium, webkit, firefox } from "playwright";
 import assert from "node:assert/strict";
+import sharp from "sharp";
 const base = process.env.MR_BASE || "http://localhost:5174",
   out = process.env.MR_LOCAL;
 const carrier = {
@@ -10,6 +11,13 @@ const carrier = {
   carrier__name: "Северный берег",
   editor: true,
 };
+const photo = (
+  await sharp({
+    create: { width: 16, height: 16, channels: 3, background: "#0071e3" },
+  })
+    .jpeg()
+    .toBuffer()
+).toString("base64");
 const order = {
   id: 7,
   a: 0,
@@ -101,6 +109,7 @@ for (const engine of [chromium, webkit, firefox]) {
           alerts: [],
           public: {
             name: "Артём Примеров",
+            avatar: url.searchParams.get("carrier") === "1" ? photo : null,
             years: 15,
             reviews: [{ score: 4.8 }],
           },
@@ -111,6 +120,35 @@ for (const engine of [chromium, webkit, firefox]) {
       p.getByRole("button", { name, exact: typeof name === "string" });
     const close = () => button("Закрыть").click();
     const dialog = p.getByRole("dialog");
+    const account = p.locator(".appbar .profile-link");
+    const avatar = account.locator(".profile-avatar");
+    const checkHeader = async (width) => {
+      await p.setViewportSize({ width, height: 844 });
+      await account.waitFor();
+      await p.evaluate(() => document.fonts.ready);
+      assert.equal(
+        await account.locator(".profile-link-name").textContent(),
+        user.name,
+      );
+      assert(
+        await account.evaluate((link) => {
+          const bar = link.closest(".appbar");
+          const pill = link.querySelector(".profile-pill");
+          const label = link.querySelector(".profile-link-name");
+          return (
+            bar.clientHeight === 56 &&
+            bar.scrollWidth <= bar.clientWidth &&
+            link.clientHeight >= 44 &&
+            pill.clientHeight === 36 &&
+            pill.querySelector(".profile-avatar").clientWidth === 28 &&
+            label.clientWidth >= 28 &&
+            (label.clientWidth >= label.scrollWidth ||
+              getComputedStyle(label).textOverflow === "ellipsis")
+          );
+        }),
+        engine.name() + " header at " + width,
+      );
+    };
     const shot = async (label) => {
       await p.evaluate(() => document.fonts.ready);
       assert(
@@ -131,6 +169,16 @@ for (const engine of [chromium, webkit, firefox]) {
           animations: "disabled",
         });
     };
+    user.name = "Александра-Екатерина Примерова";
+    await p.goto(base + "/app/profile");
+    for (const width of [320, 374, 375, 390, 700, 701, 820, 821, 1280])
+      await checkHeader(width);
+    assert.equal(await avatar.textContent(), "АП");
+    assert.equal(
+      await account.getAttribute("aria-label"),
+      "Профиль, " + user.name,
+    );
+    user.name = "Руслан";
     for (const width of [320, 390, 1280]) {
       await p.setViewportSize({ width, height: width === 320 ? 568 : 844 });
       await p.goto(base + "/app/profile");
@@ -252,10 +300,14 @@ for (const engine of [chromium, webkit, firefox]) {
       await p.setViewportSize({ width, height: 844 });
       await p.goto(base + "/app/driver/cab/profile");
       await p.getByText("4,8 из 5").waitFor();
+      await checkHeader(width);
+      await avatar.locator("img").evaluate((img) => img.decode());
       await shot("driver" + width);
       await p.locator(".mode-options").getByText("Пассажир").click();
       await p.locator('.account[href="/app/profile"]').click();
       await button(/^Данные пассажира/).waitFor();
+      assert.equal(await avatar.locator("img").count(), 0);
+      assert.equal(await avatar.textContent(), "А");
       await p.locator(".mode-options").getByText("Панель водителя").click();
       await p.locator('.account[href="/app/driver/cab/profile"]').click();
       await p.locator(".work-menu").getByText("Бронирование").waitFor();
@@ -269,6 +321,7 @@ for (const engine of [chromium, webkit, firefox]) {
     await p.reload();
     await p.getByRole("combobox", { name: "Перевозчик" }).selectOption("2");
     await p.getByText("Назначенный транспорт").waitFor();
+    assert.equal(await avatar.locator("img").count(), 0);
     assert.equal(await p.getByText("Продажа билетов").count(), 0);
     await p.locator(".work-menu").getByText("Машины").click();
     await p.getByText("Назначенные машины").waitFor();
