@@ -151,7 +151,7 @@ export function Waitlist() {
   return (
     <div className="narrow service stack">
       <Link to={id ? "/app/orders" : "/app"}>
-        ‹ {id ? "Мои поездки" : "Поиск"}
+        ‹ {id ? "Мои поездки" : "Найти рейс"}
       </Link>
       <h1>
         {form

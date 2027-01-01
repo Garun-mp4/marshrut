@@ -33,7 +33,8 @@
   padding: clamp(24px, 3vw, 34px);
   overflow: hidden;
   position: sticky;
-  top: 18px;
+  top: calc(var(--header-offset, 0px) + 18px);
+  transition: top var(--fast) ease-out;
 }
 .entry-emblem,
 .entry-symbol {

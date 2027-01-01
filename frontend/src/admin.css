@@ -13,7 +13,8 @@
 }
 .admin aside {
   position: sticky;
-  top: 24px;
+  top: calc(var(--header-offset, 0px) + 24px);
+  transition: top var(--fast) ease-out;
 }
 .ad-brand,
 .ad-menu,
@@ -545,7 +546,7 @@
     display: block;
   }
   .admin aside {
-    top: 0;
+    top: var(--header-offset, 0px);
     z-index: 3;
     background: var(--mist);
     padding-block: 6px;

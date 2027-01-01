@@ -215,12 +215,15 @@ try {
         .toFile("../.local/" + name + width + ".png");
     };
     await p.goto(url);
-    const bar = p.locator(".localnav");
+    const waitForBar = (shown) =>
+      p.waitForFunction((shown) => {
+        const bar = document.querySelector(".appbar").getBoundingClientRect();
+        return shown ? bar.top === 0 : bar.bottom <= 0;
+      }, shown);
     const primary = p.locator(".hero-action .btn");
     await primary.waitFor();
     await capture("landing");
-    assert(await bar.isHidden());
-    assert(await p.locator(".appbar .orders-link").isVisible());
+    await waitForBar(true);
     assert.equal(await p.locator(".hero a").count(), 1);
     assert.equal(
       await p.locator(".hero h1").textContent(),
@@ -233,8 +236,10 @@ try {
     if (width <= 820) {
       await p.getByLabel("Меню").click();
       await p.locator("nav.open").waitFor();
-      await p.getByLabel("Меню").click();
     }
+    const orders = p.locator('.appbar nav a[href="/app/orders"]');
+    assert(await orders.isVisible());
+    if (width <= 820) await p.getByLabel("Меню").click();
     const note = await p.locator(".demo-note").boundingBox();
     const search = await primary.boundingBox();
     assert(
@@ -250,24 +255,22 @@ try {
       () => document.documentElement.scrollHeight,
     );
     await p.evaluate((y) => scrollTo(0, y), search.y + search.height + 2);
-    await bar.waitFor();
-    await p.waitForFunction(
-      () =>
-        document.querySelector(".localnav").getBoundingClientRect().top === 0,
-    );
+    await waitForBar(false);
+    await p.evaluate(() => scrollBy(0, -1));
+    await waitForBar(true);
     assert.equal(
       await p.evaluate(() => document.documentElement.scrollHeight),
       height,
     );
     await p.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
-    await bar.waitFor({ state: "hidden" });
+    await waitForBar(false);
     await p.evaluate(() => scrollTo(0, 0));
     await primary.focus();
-    assert(await bar.isHidden());
+    await waitForBar(true);
     const aligned = (id) => {
       const top = document.getElementById(id).getBoundingClientRect().top;
       const height = document
-        .querySelector(".localnav")
+        .querySelector(".appbar")
         .getBoundingClientRect().height;
       // The last section may reach the end of the page before the sticky bar.
       const atEnd =
@@ -320,7 +323,7 @@ try {
     }
     assert.equal(await p.locator(".closing .btn").getAttribute("href"), "/app");
     assert.equal(
-      await p.locator(".localnav .orders-link").getAttribute("href"),
+      await p.locator("#ticket a").getAttribute("href"),
       "/app/orders",
     );
     assert.match(await p.locator("#ticket").innerText(), /код пассажира/);
@@ -338,7 +341,7 @@ try {
         const title = document
           .querySelector("#ticket h2")
           .getBoundingClientRect();
-        const bar = document.querySelector(".localnav").getBoundingClientRect();
+        const bar = document.querySelector(".appbar").getBoundingClientRect();
         return title.top >= bar.bottom && title.top < innerHeight;
       });
       await capture("landing-large", false);
@@ -355,7 +358,9 @@ try {
     await p.locator("#crew").evaluate((el) => el.scrollIntoView());
     await capture("crew", false);
     await p.locator("#ticket").evaluate((el) => el.scrollIntoView());
-    await p.locator(".localnav .btn").click();
+    await waitForBar(true);
+    if (width <= 820) await p.getByLabel("Меню").click();
+    await p.locator('.appbar nav a[href="/app"]').click();
     await p.getByText("Завтра", { exact: true }).click();
     await p.locator(".result").first().waitFor();
     await capture("results", false);

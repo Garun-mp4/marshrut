@@ -33,7 +33,7 @@ import Landing from "./Landing";
 const client = new QueryClient();
 function App() {
   const { pathname, state } = useLocation();
-  const q = useData(pathname === "/" ? "" : "me", 30000);
+  const q = useData("me", 30000);
   const registration = pathname === "/app/registered" && state?.registered;
   const [checked, setChecked] = useState<number>();
   const [driverPhoto, setDriverPhoto] = useState<string>();
@@ -114,7 +114,13 @@ function App() {
     )
       navigator.serviceWorker.register("/sw.js");
   }, [pathname]);
-  if (pathname === "/") return <Landing />;
+  if (pathname === "/")
+    return (
+      <Session.Provider value={q.data || {}}>
+        <Header />
+        <Landing />
+      </Session.Provider>
+    );
   if (!q.data && !showCache && pathname != "/app") return <Wait q={q} />;
   if (pathname === "/app/registered") {
     if (registration && (checked !== registration || q.isError))

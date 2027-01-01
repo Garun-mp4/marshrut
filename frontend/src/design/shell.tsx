@@ -78,9 +78,46 @@ export function ProfileLink({
   );
 }
 
-export function SiteHeader({ children }: { children: ReactNode }) {
+export function SiteHeader({
+  children,
+  autoHide = false,
+}: {
+  children: ReactNode;
+  autoHide?: boolean;
+}) {
+  const bar = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (!autoHide) return;
+    const header = bar.current!;
+    const root = document.documentElement;
+    // Ignore elastic overscroll at either edge, especially on iOS.
+    const position = () =>
+      Math.max(
+        0,
+        Math.min(window.scrollY, root.scrollHeight - root.clientHeight),
+      );
+    let previous = position();
+    let start = previous;
+    const scroll = () => {
+      const y = position();
+      if (y === previous) return;
+      if (y < previous) {
+        start = y;
+        header.removeAttribute("data-hidden");
+      } else if (y - start >= 10 && y >= header.offsetHeight) {
+        // A little downward travel avoids flicker after reversing direction.
+        header.toggleAttribute("data-hidden", true);
+      }
+      previous = y;
+    };
+    window.addEventListener("scroll", scroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", scroll);
+      header.removeAttribute("data-hidden");
+    };
+  }, [autoHide]);
   return (
-    <header className="appbar">
+    <header ref={bar} className="appbar" data-autohide={autoHide || undefined}>
       <div className="row wrap">
         <Brand onBlack />
         {children}

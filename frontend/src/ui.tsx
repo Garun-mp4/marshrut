@@ -148,9 +148,10 @@ export function Header({ driverPhoto }: { driverPhoto?: string }) {
   const work = active !== "/app";
   const driver = active === "/app/driver";
   const links = [
-    ["Поиск", "/app"],
+    ["Найти рейс", "/app"],
     ["Мои поездки", "/app/orders"],
-    ["Перевозчикам", "/app/business"],
+    ["Для водителей", "/app/driver"],
+    ["Для компаний", "/app/business"],
   ];
   const account = u.id ? (
     <ProfileLink
@@ -165,7 +166,7 @@ export function Header({ driverPhoto }: { driverPhoto?: string }) {
   );
   return (
     <>
-      <SiteHeader>
+      <SiteHeader autoHide>
         {work ? (
           <>
             {admin && (
@@ -240,9 +241,9 @@ export function Gate({
     pathname === "/app/invite"
       ? "Приглашение"
       : pathname.startsWith("/app/driver") || pathname === "/app/become-driver"
-        ? "Водителю"
+        ? "Для водителей"
         : pathname === "/app/business" || pathname.startsWith("/app/company/")
-          ? "Перевозчикам"
+          ? "Для компаний"
           : pathname.startsWith("/app/orders")
             ? "Мои поездки"
             : "Войти в MARSHRUT";

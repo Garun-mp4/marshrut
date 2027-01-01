@@ -41,6 +41,19 @@ async function checkBrand(page, scheme) {
 }
 
 async function headerLayout(page) {
+  const header = page.locator(".appbar");
+  assert.equal(await header.locator(".account").innerText(), "Войти");
+  assert.deepEqual(
+    await header.locator("nav a").evaluateAll((links) =>
+      links.map((a) => [a.textContent, a.getAttribute("href")]),
+    ),
+    [
+      ["Найти рейс", "/app"],
+      ["Мои поездки", "/app/orders"],
+      ["Для водителей", "/app/driver"],
+      ["Для компаний", "/app/business"],
+    ],
+  );
   const layouts = [];
   for (const width of [320, 390, 820, 821, 1280, 1920]) {
     await page.setViewportSize({ width, height: 844 });
@@ -78,12 +91,15 @@ for (const engine of [chromium, webkit]) {
       viewport: { width: 320, height: 844 },
       colorScheme: "light",
     });
+    await page.route("**/api/v1/**", (route) =>
+      route.fulfill({ json: route.request().url().endsWith("/me") ? {} : [] }),
+    );
     await page.goto((process.env.MR_BASE || "http://localhost:5173") + "/");
     await page.locator("footer .brand").waitFor();
     await checkBrand(page, "light");
     await checkBrand(page, "dark");
     const landing = await headerLayout(page);
-    await page.locator(".hero-action .btn").click();
+    await page.locator('.appbar nav a[href="/app"]').click();
     await page.locator(".landing").waitFor({ state: "detached" });
     await page.locator(".appbar .brand").waitFor();
     await checkBrand(page, "dark");

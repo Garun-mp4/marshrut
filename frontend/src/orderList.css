@@ -29,7 +29,8 @@
   padding: 4px;
   border-radius: 17px;
   position: sticky;
-  top: 8px;
+  top: calc(var(--header-offset, 0px) + 8px);
+  transition: top var(--fast) ease-out;
   z-index: 2;
   box-shadow: 0 0 0 7px var(--mist);
 }

@@ -50,7 +50,8 @@
   display: flex;
   justify-content: space-evenly;
   position: sticky;
-  top: 8px;
+  top: calc(var(--header-offset, 0px) + 8px);
+  transition: top var(--fast) ease-out;
   z-index: 4;
   border: 1px solid #dedee4;
   border-radius: 26px;

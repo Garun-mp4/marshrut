@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type Ref } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { Link, useLocation, useNavigationType } from "react-router-dom";
 import {
   ArrowLeftRight,
@@ -6,7 +6,7 @@ import {
   ChevronDown,
   ChevronRight,
 } from "lucide-react";
-import { Brand, Navigation, SiteHeader } from "./ui";
+import { Brand } from "./ui";
 import { LandingFilm, useLandingFilms } from "./LandingFilm";
 import "./landing.css";
 
@@ -25,18 +25,10 @@ const questions = [
   ],
 ];
 
-function SearchLink({ ref }: { ref?: Ref<HTMLAnchorElement> }) {
+function SearchLink() {
   return (
-    <Link ref={ref} className="btn" to="/app">
+    <Link className="btn" to="/app">
       Найти рейс <ArrowRight size={18} aria-hidden />
-    </Link>
-  );
-}
-
-function OrdersLink() {
-  return (
-    <Link className="orders-link" to="/app/orders">
-      Мои поездки
     </Link>
   );
 }
@@ -44,33 +36,8 @@ function OrdersLink() {
 export default function Landing() {
   const { hash, key, state } = useLocation();
   const main = useRef<HTMLElement>(null);
-  const firstSearch = useRef<HTMLAnchorElement>(null);
-  const lastSearch = useRef<HTMLAnchorElement>(null);
-  const [pinned, setPinned] = useState(false);
   const films = useLandingFilms(main, !!state?.navigation);
   const navigation = useNavigationType();
-
-  useLayoutEffect(() => {
-    const first = firstSearch.current!;
-    const last = lastSearch.current!;
-    // Measure both ends, including jumps via history, a fragment or the End key.
-    const update = () => {
-      setPinned(
-        first.getBoundingClientRect().bottom <= 0 &&
-          last.getBoundingClientRect().bottom > window.innerHeight,
-      );
-    };
-    const resize = new ResizeObserver(update);
-    resize.observe(main.current!);
-    window.addEventListener("scroll", update, { passive: true });
-    window.addEventListener("resize", update);
-    update();
-    return () => {
-      resize.disconnect();
-      window.removeEventListener("scroll", update);
-      window.removeEventListener("resize", update);
-    };
-  }, []);
 
   useLayoutEffect(() => {
     // Existing links to individual sections remain valid without the index.
@@ -102,29 +69,9 @@ export default function Landing() {
 
   return (
     <div className="landing" data-motion={films.motion}>
-      <SiteHeader>
-        <Navigation
-          links={[
-            ["Водителю", "/app/driver"],
-            ["Перевозчикам", "/app/business"],
-            ["Профиль", "/app/profile"],
-          ]}
-          account={<OrdersLink />}
-        />
-      </SiteHeader>
       <div className="demo-note">
         <strong>Учебная версия.</strong> Рейсы вымышлены, деньги не списываются.
       </div>
-      <nav
-        className="localnav"
-        aria-label="Пассажирам"
-        inert={!pinned || !!state?.navigation}
-      >
-        <div className="band row">
-          <OrdersLink />
-          <SearchLink />
-        </div>
-      </nav>
       <main ref={main}>
         <section className="hero">
           <div className="route-label">
@@ -134,7 +81,7 @@ export default function Landing() {
           <h1>Бронируйте места у водителей онлайн</h1>
           <p>Выберите междугородний рейс и место в салоне. Без звонков.</p>
           <div className="hero-action">
-            <SearchLink ref={firstSearch} />
+            <SearchLink />
           </div>
           <LandingFilm
             name="reveal"
@@ -242,7 +189,7 @@ export default function Landing() {
         <section id="crew" tabIndex={-1} aria-label="Для работы">
           <div className="band">
             <div>
-              <h2>Водителю</h2>
+              <h2>Для водителей</h2>
               <p>
                 Войдите как водитель и выберите назначенный рейс. В ведомости
                 можно сверить код пассажира, отметить посадку и оплату.
@@ -252,7 +199,7 @@ export default function Landing() {
               </Link>
             </div>
             <div>
-              <h2>Перевозчикам</h2>
+              <h2>Для компаний</h2>
               <p>
                 После входа подайте заявку на подключение вымышленной компании
                 или откройте кабинет, если у вас уже есть доступ.
@@ -270,7 +217,7 @@ export default function Landing() {
             playback={films}
             alt="Маршрутка готова к отправлению. Дверь закрыта, фары включены."
           />
-          <SearchLink ref={lastSearch} />
+          <SearchLink />
         </section>
       </main>
       <footer>

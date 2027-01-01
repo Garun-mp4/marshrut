@@ -175,7 +175,8 @@ try {
   console.log("order OK");
   if (process.argv.includes("landing")) {
     await p.locator(".appbar .brand").click();
-    await p.locator(".appbar .orders-link").click();
+    await p.getByRole("button", { name: "Меню", exact: true }).click();
+    await p.locator(".appbar nav").getByText("Мои поездки").click();
     await p.locator(`.journey[href="${ticketPath}"]`).click();
     assert.equal(
       await p.locator(".code strong").textContent(),

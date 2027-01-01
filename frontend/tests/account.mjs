@@ -172,7 +172,19 @@ for (const engine of [chromium, webkit, firefox]) {
         });
     };
     user.name = "Александра-Екатерина Примерова";
-    await p.goto(base + "/app/profile");
+    await p.goto(base + "/");
+    await checkHeader(821);
+    await p.locator('.appbar .feed-entry[href="/app/notices"]').waitFor();
+    await checkHeader(390);
+    await button("Меню").click();
+    const nav = p.getByRole("navigation", { name: "Основные разделы" });
+    await nav.getByText("Для водителей").click();
+    await p.getByRole("heading", { name: "Стать водителем" }).waitFor();
+    await p.goBack();
+    await p.locator(".hero").waitFor();
+    assert(await nav.isHidden());
+    await account.click();
+    await p.waitForURL(base + "/app/profile");
     for (const width of [320, 374, 375, 390, 700, 701, 820, 821, 1280])
       await checkHeader(width);
     assert.equal(await avatar.textContent(), "АП");

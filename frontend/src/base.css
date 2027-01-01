@@ -304,6 +304,27 @@ details[open] summary {
 .appbar :focus-visible {
   outline-color: var(--blue);
 }
+.appbar[data-autohide] {
+  position: sticky;
+  top: 0;
+  transition: transform var(--fast) ease-out;
+}
+.appbar[data-autohide] ~ .app {
+  --header-offset: var(--header-height);
+}
+.appbar[data-hidden] {
+  transform: translateY(-100%);
+}
+.appbar[data-hidden] ~ .app {
+  --header-offset: 0px;
+}
+.appbar[data-autohide]:has(:focus-visible, nav.open) {
+  transform: none;
+  transition: none;
+}
+.appbar[data-autohide]:has(:focus-visible, nav.open) ~ .app {
+  --header-offset: var(--header-height);
+}
 @media (prefers-color-scheme: dark) {
   .landing footer {
     --paper: var(--bar);
@@ -324,6 +345,15 @@ details[open] summary {
   display: flex;
   align-items: center;
   gap: clamp(16px, 2.4vw, 32px);
+  flex: none;
+}
+@media (min-width: 821px) and (max-width: 960px) {
+  .appbar .wrap {
+    gap: 12px;
+  }
+  .appbar nav {
+    gap: 14px;
+  }
 }
 .appbar a {
   color: var(--ink);
@@ -1272,17 +1302,16 @@ details[open] summary {
     display: none;
   }
 }
-html:has(.landing) {
-  scroll-padding-top: calc(
-    max(60px, 1.17rem + 32px) + env(safe-area-inset-top)
-  );
+html:has([data-autohide]) {
+  scroll-padding-top: calc(var(--header-height) + 8px);
 }
 html:has(.work) {
-  scroll-padding: 76px 0;
+  scroll-padding: calc(var(--header-height) + 76px) 0 76px;
 }
 @media (max-width: 700px) {
   html:has(.work) {
-    scroll-padding: 8px 0 calc(148px + env(safe-area-inset-bottom));
+    scroll-padding: calc(var(--header-height) + 8px) 0
+      calc(148px + env(safe-area-inset-bottom));
   }
 }
 @media (max-height: 460px) {
@@ -1291,6 +1320,6 @@ html:has(.work) {
     position: static;
   }
   html:has(.work) {
-    scroll-padding: 8px;
+    scroll-padding: calc(var(--header-height) + 8px) 8px 8px;
   }
 }
