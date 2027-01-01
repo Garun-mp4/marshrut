@@ -266,12 +266,15 @@
   margin-top: 3px;
 }
 .r-tools > button,
+.r-state button {
+  font-size: 14px;
+  padding-inline: 6px;
+}
+.r-tools > button,
 .r-tools > button:hover,
 .r-state button {
   background: transparent;
   color: var(--blue);
-  font-size: 14px;
-  padding-inline: 6px;
 }
 .r-tools > button + button:before {
   content: "";

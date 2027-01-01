@@ -171,8 +171,7 @@
   }
 }
 
-.auth-form .forgot,
-.auth-form .forgot:hover {
+.auth-form .forgot {
   align-self: flex-end;
   margin-block: -12px -8px;
   min-height: var(--hit);

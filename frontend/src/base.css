@@ -118,12 +118,14 @@ button:disabled {
   outline: 3px solid var(--blue);
   outline-offset: 3px;
 }
+.plain {
+  padding: 4px;
+  min-height: 36px;
+}
 .plain,
 .plain:hover {
   color: var(--blue);
   background: none;
-  padding: 4px;
-  min-height: 36px;
 }
 .plain:hover {
   text-decoration: underline;
@@ -783,14 +785,16 @@ details[open] summary {
   width: 100%;
   height: auto;
 }
-.bus-trunk,
-.bus-trunk:hover {
+.bus-trunk {
   display: block;
   padding: 0;
   width: 100%;
-  background: transparent;
   border-radius: 0 0 16cqw 16cqw;
   scroll-margin-bottom: 120px;
+}
+.bus-trunk,
+.bus-trunk:hover {
+  background: transparent;
 }
 .bus-trunk:hover,
 .bus-trunk:focus-visible {
