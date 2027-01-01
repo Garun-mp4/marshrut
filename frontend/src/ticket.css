@@ -12,8 +12,8 @@
   font-size: 15px;
   line-height: 1.35;
 }
-.reply-link:hover,
-.offer-jump:hover {
+:where([data-mouse]) .reply-link:hover,
+:where([data-mouse]) .offer-jump:enabled:hover {
   background: #ffe5ba;
   text-decoration: none;
 }
@@ -238,9 +238,10 @@ button.stub-qr {
   padding: 0;
   border-radius: 3px;
 }
-.stub-qr:hover {
-  outline: 2px solid #b1d6fa;
-  outline-offset: 6px;
+:where([data-mouse]) .stub-qr:where(:enabled):hover {
+  box-shadow:
+    0 0 0 5px white,
+    0 0 0 7px #b1d6fa;
 }
 .large-qr {
   text-align: center;

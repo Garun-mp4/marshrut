@@ -105,7 +105,7 @@
   color: var(--gray);
   stroke-width: 1.8;
 }
-.ds-contents a:hover {
+:where([data-mouse]) .ds-contents a:hover {
   background: var(--paper);
   text-decoration: none;
 }
@@ -236,7 +236,7 @@
   display: block;
   color: inherit;
 }
-.ds-highlights a:hover {
+:where([data-mouse]) .ds-highlights a:hover {
   box-shadow: inset 0 0 0 2px #9dcaff;
   text-decoration: none;
 }
@@ -555,7 +555,7 @@
   justify-content: space-between;
   text-align: left;
 }
-.sample-company:hover {
+:where([data-mouse]) .sample-company:where(:enabled):hover {
   background: var(--frost);
 }
 .sample .ad-list {

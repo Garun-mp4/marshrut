@@ -88,12 +88,12 @@
   border-radius: 12px;
   font-size: 12px;
 }
-.ad-nav button:hover,
-.ad-refresh:hover,
-.ad-menu:hover,
-.ad-search button:hover,
-.ad-carrier:hover,
-.ad-expand summary:hover {
+:where([data-mouse]) .ad-nav button:where(:enabled):hover,
+:where([data-mouse]) .ad-refresh:where(:enabled):hover,
+:where([data-mouse]) .ad-menu:where(:enabled):hover,
+:where([data-mouse]) .ad-search button:where(:enabled):hover,
+:where([data-mouse]) .ad-carrier:where(:enabled):hover,
+:where([data-mouse]) .ad-expand summary:hover {
   background: #f0f5fc;
   color: #0058b4;
 }
@@ -232,7 +232,7 @@
   color: #555968;
   background: #eff0f4;
 }
-.ad-danger:hover {
+:where([data-mouse]) .ad-danger:where(:enabled):hover {
   background: #ffe0dc;
   color: #a21218;
 }
@@ -345,8 +345,8 @@
 .ad-expand summary::-webkit-details-marker {
   display: none;
 }
-.ad-carrier:active {
-  transform: none;
+.ad-expand summary > svg {
+  transition: transform var(--fast);
 }
 .ad-carrier > svg,
 .ad-expand summary > svg {

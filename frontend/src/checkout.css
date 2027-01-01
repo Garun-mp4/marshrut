@@ -209,37 +209,26 @@
   cursor: default;
 }
 .payment-page :is(a, button) {
-  transition:
-    background-color var(--fast),
-    color var(--fast),
-    transform var(--press),
-    opacity var(--fast);
-}
-.payment-page :is(a, button):hover {
   text-decoration: none;
 }
-@media (hover: hover) and (pointer: fine) {
-  .payment-page .payment-main:not(:disabled, :active):hover {
+@media (prefers-reduced-motion: no-preference) {
+  :where([data-mouse])
+    .payment-page
+    .payment-main:not(:disabled, :active, [data-pressed]):hover {
     transform: translateY(-1px);
   }
-  .payment-actions button:enabled:hover,
-  .payment-nav a:hover {
-    color: var(--blue);
-    background: var(--soft);
-  }
-  .payment-nav a {
-    border-radius: var(--control-radius);
-  }
 }
-.payment-page :is(a, button:enabled):active {
-  transform: scale(0.975);
+:where([data-mouse]) .payment-actions button:enabled:hover,
+:where([data-mouse]) .payment-nav a:hover {
+  color: var(--blue);
+  background: var(--soft);
 }
-.payment-page .payment-main:enabled:active,
-.payment-page a.payment-main:active {
+.payment-nav a {
+  border-radius: var(--control-radius);
+}
+.payment-page .payment-main:enabled:is(:active, [data-pressed]),
+.payment-page a.payment-main:is(:active, [data-pressed]) {
   background: var(--blue);
-}
-.payment-page button:disabled:active {
-  transform: none;
 }
 @media (prefers-reduced-motion: no-preference) {
   .payment-page > .panel,
@@ -251,11 +240,6 @@
   }
   .payment-page .payment-terms {
     animation-delay: 90ms;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .payment-page :is(a, button) {
-    transform: none !important;
   }
 }
 @keyframes payment-in {

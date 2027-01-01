@@ -25,7 +25,7 @@
   padding: 12px 22px;
   background-color: var(--blue);
 }
-.landing .btn:hover {
+:where([data-mouse]) .landing .btn:hover {
   background-color: #0055ad;
 }
 .demo-note {
@@ -65,7 +65,7 @@
   color: var(--ink);
   border: 1px solid var(--steel);
 }
-.orders-link:hover {
+:where([data-mouse]) .orders-link:hover {
   background: var(--mist);
   text-decoration: none;
 }
@@ -312,6 +312,9 @@
 .landing .credits a {
   text-decoration: underline;
 }
+:where([data-mouse]) .landing .credits a:hover {
+  color: var(--ink);
+}
 @media (max-width: 759px) {
   .ride-story {
     max-width: 32rem;
@@ -439,9 +442,7 @@
   [data-motion="true"] :is(.questions, .btn, #crew) svg {
     transition: transform 320ms var(--settle);
   }
-  @media (hover: hover) {
-    [data-motion="true"] :is(.btn, #crew a):hover svg {
-      transform: translateX(4px);
-    }
+  :where([data-mouse]) [data-motion="true"] :is(.btn, #crew a):hover svg {
+    transform: translateX(4px);
   }
 }

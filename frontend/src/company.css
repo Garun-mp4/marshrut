@@ -45,7 +45,7 @@
   color: #565e6e;
   padding: 8px;
 }
-.co-tabs button:hover {
+:where([data-mouse]) .co-tabs button:where(:enabled):hover {
   background: #f2f7ff;
   color: var(--blue);
 }

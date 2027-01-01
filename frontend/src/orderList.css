@@ -42,8 +42,14 @@
   color: #535862;
   font-weight: 550;
 }
-.order-sections a:hover,
-.trip-pass:hover {
+:where([data-mouse]) .order-sections a:not([aria-current]):hover {
+  background-color: var(--frost);
+}
+:where([data-mouse]) .order-sections a[aria-current]:hover {
+  color: var(--blue);
+}
+.order-sections a,
+.trip-pass {
   text-decoration: none;
 }
 .order-sections a[aria-current] {
@@ -130,6 +136,7 @@
 }
 .trip-stub {
   background: var(--frost);
+  transition: background-color var(--fast);
   color: var(--gray);
   border-left: 1.5px dashed var(--line);
   position: relative;
@@ -172,12 +179,10 @@
   right: 16px;
   color: var(--gray);
 }
-@media (hover: hover) {
-  .trip-pass:hover .trip-stub {
-    background: var(--soft);
-  }
+:where([data-mouse]) .trip-pass:hover .trip-stub {
+  background: var(--soft);
 }
-.trip-pass:active .trip-stub {
+.trip-pass:is(:active, [data-pressed]) .trip-stub {
   background: var(--soft);
 }
 .processing,

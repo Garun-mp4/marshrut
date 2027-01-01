@@ -38,7 +38,7 @@
   padding: 0 0 10px;
   font-size: 18px;
 }
-.fleet-summary:hover {
+:where([data-mouse]) .fleet-summary:enabled:hover {
   background: none;
   color: var(--blue);
 }
@@ -129,7 +129,7 @@
 .fleet-edit .work-link {
   border: 1px solid #e4e4ea;
 }
-.fleet-edit .work-link:hover {
+:where([data-mouse]) .fleet-edit .work-link:not(:disabled):hover {
   border-color: #b8dbff;
 }
 .fleet-edit .work-next button {

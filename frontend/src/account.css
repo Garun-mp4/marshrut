@@ -23,7 +23,7 @@
   width: 44px;
   height: 44px;
 }
-.account-title .round:hover {
+:where([data-mouse]) .account-title .round:hover {
   background: #e3efff;
 }
 .account-work.medium {
@@ -80,7 +80,7 @@
   white-space: nowrap;
   font-weight: 500;
 }
-.edit-number:hover {
+:where([data-mouse]) .edit-number:where(:enabled):hover {
   text-decoration: underline;
 }
 .driver-summary {
@@ -141,8 +141,8 @@
   right: var(--edge);
   border-top: 1px solid #ebebef;
 }
-.profile-row:hover,
-.profile-row:active {
+:where([data-mouse]) .profile-row:not(:disabled):hover,
+.profile-row:not(:disabled):is(:active, [data-pressed]) {
   background: #f1f7ff;
   text-decoration: none;
 }
@@ -225,8 +225,8 @@
   color: #ba342d;
   font-size: 16px;
 }
-.account-exit:hover,
-.account-danger.plain:hover {
+:where([data-mouse]) .account-exit:where(:enabled):hover,
+:where([data-mouse]) .account-danger.plain:where(:enabled):hover {
   background: #fff0ee;
 }
 .account-notice {

@@ -34,11 +34,8 @@
   background: white;
   color: var(--blue);
 }
-.work-heading .work-back:hover {
+:where([data-mouse]) .work-heading .work-back:where(:enabled):hover {
   background: #e4efff;
-}
-.work-heading .work-back:active {
-  transform: scale(0.94);
 }
 .work-heading .heading {
   min-width: 0;
@@ -110,7 +107,7 @@
   color: var(--steel);
   width: 18px;
 }
-.work-link:hover {
+:where([data-mouse]) .work-link:not(:disabled):hover {
   background: #edf5ff;
   text-decoration: none;
 }

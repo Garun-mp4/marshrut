@@ -22,6 +22,7 @@ import { Search, Trip, Orders } from "./Passenger";
 import { Account } from "./Account";
 import { DecisionProvider } from "./Decision";
 import "./base.css";
+import { bindInteractions } from "./design/interaction";
 import "./service.css";
 import { Waitlist } from "./Waitlist";
 import { Finance } from "./Finance";
@@ -274,6 +275,8 @@ function App() {
     </Session.Provider>
   );
 }
+const unbind = bindInteractions(document);
+if (import.meta.hot) import.meta.hot.dispose(unbind);
 createRoot(document.getElementById("root")!).render(
   <QueryClientProvider client={client}>
     <BrowserRouter>

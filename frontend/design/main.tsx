@@ -51,6 +51,7 @@ import {
 import { Example, hasExample, RouteTimes } from "./examples";
 import source from "../../DESIGN.md?raw";
 import "../src/base.css";
+import { bindInteractions } from "../src/design/interaction";
 import "../src/profile.css";
 import "../src/trip.css";
 import "../src/service.css";
@@ -557,6 +558,8 @@ function Guide() {
     </div>
   );
 }
+const unbind = bindInteractions(document);
+if (import.meta.hot) import.meta.hot.dispose(unbind);
 createRoot(document.getElementById("root")!).render(
   <HashRouter>
     <Guide />

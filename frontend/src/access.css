@@ -98,32 +98,29 @@
   background-color: var(--soft);
 }
 .security button:is(.soft, .plain) {
-  transition-property: background-color, color, opacity;
   transform: none;
   text-decoration: none;
 }
-@media (hover: hover) {
-  .security button:is(.soft, .plain):enabled:hover {
-    color: color-mix(in srgb, var(--blue) 82%, var(--ink));
-  }
-  .security button.soft:enabled:hover,
-  .security .secret-toggle:enabled:hover {
-    background-color: color-mix(in srgb, var(--soft) 92%, var(--blue));
-  }
-  .security-list .plain:enabled:hover::before {
-    opacity: 0.65;
-  }
-  .security-list .plain:enabled:hover svg {
-    color: currentColor;
-  }
+:where([data-mouse]) .security button:is(.soft, .plain):enabled:hover {
+  color: color-mix(in srgb, var(--blue) 82%, var(--ink));
 }
-.security button:is(.soft, .plain):enabled:active {
+:where([data-mouse]) .security button.soft:enabled:hover,
+:where([data-mouse]) .security .secret-toggle:enabled:hover {
+  background-color: color-mix(in srgb, var(--soft) 92%, var(--blue));
+}
+:where([data-mouse]) .security-list .plain:enabled:hover::before {
+  opacity: 0.65;
+}
+:where([data-mouse]) .security-list .plain:enabled:hover svg {
+  color: currentColor;
+}
+.security button:is(.soft, .plain):enabled:is(:active, [data-pressed]) {
   color: color-mix(in srgb, var(--blue) 65%, var(--ink));
 }
-.security button.soft:enabled:active {
+.security button.soft:enabled:is(:active, [data-pressed]) {
   background-color: color-mix(in srgb, var(--soft) 84%, var(--blue));
 }
-.security-list .plain:enabled:active::before {
+.security-list .plain:enabled:is(:active, [data-pressed])::before {
   opacity: 1;
 }
 @media (max-width: 600px) {

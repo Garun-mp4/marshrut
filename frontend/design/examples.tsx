@@ -6,6 +6,7 @@
   type ComponentType,
 } from "react";
 import { createRoot } from "react-dom/client";
+import { bindInteractions } from "../src/design/interaction";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import {
   ArrowRight,
@@ -514,6 +515,7 @@ export function Example({ id, title }: { id: string; title: string }) {
     const frame = ref.current!,
       doc = frame.contentDocument!;
     doc.documentElement.lang = "ru";
+    const unbind = bindInteractions(doc);
     doc.body.style.margin = "0";
     const outer = frame.parentElement!;
     let updateWidth = 0,
@@ -566,6 +568,7 @@ export function Example({ id, title }: { id: string; title: string }) {
       cancelAnimationFrame(updateHeight);
       cancelAnimationFrame(updateWidth);
       watcher.disconnect();
+      unbind();
       dialogs.disconnect();
       widths.disconnect();
       queueMicrotask(() => {

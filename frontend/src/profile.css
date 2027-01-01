@@ -66,14 +66,11 @@
 .photo-orb {
   outline: 2px dashed #88b8ee;
   outline-offset: -2px;
-  transition:
-    transform 0.15s,
-    background 0.15s;
 }
 .photo-orb:has(img) {
   outline: none;
 }
-.photo-orb:hover {
+:where([data-mouse]) .photo-orb:where(:enabled):hover {
   background: #e3efff;
 }
 .photo-orb:focus-visible {

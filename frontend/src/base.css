@@ -72,18 +72,64 @@ a,
 summary {
   cursor: pointer;
   touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
   transition:
-    background var(--fast),
+    background-color var(--fast),
     color var(--fast),
+    text-decoration-color var(--fast),
+    border-color var(--fast),
+    box-shadow var(--fast),
+    filter var(--fast),
     transform var(--press),
-    opacity var(--fast);
+    opacity var(--press);
 }
 a {
   color: var(--blue);
+}
+a,
+.plain,
+.action-text {
+  text-decoration: underline transparent;
+  text-underline-offset: 3px;
+}
+.action-text {
+  transition: text-decoration-color var(--fast);
+}
+a.btn {
   text-decoration: none;
 }
-a:hover {
-  text-decoration: underline;
+:where([data-mouse]) a:hover,
+:where([data-mouse]) button.plain:enabled:hover {
+  text-decoration-color: currentColor;
+}
+:where([data-mouse]) summary:hover {
+  color: var(--blue);
+  background-color: var(--soft);
+}
+:where([data-mouse])
+  :is(.seg, .ad-segments)
+  button:enabled:not([aria-pressed="true"]):hover,
+:where([data-mouse]) .plan-steps button:enabled:hover {
+  color: var(--blue);
+  background-color: var(--soft);
+}
+/* Keep each button's own fill, including selected, destructive and icon buttons. */
+:where([data-mouse]) :where(button:enabled, a[href]):hover {
+  filter: brightness(0.92);
+}
+:where([data-mouse])
+  :is(.brand, .appbar nav a, .appbar a[aria-label], .burger:enabled):hover {
+  color: var(--blue);
+}
+:where([data-mouse]) .brand:hover {
+  opacity: 0.88;
+}
+:where([data-mouse])
+  button.plain:enabled:where([aria-label]):has(> svg:only-child):hover {
+  background-color: var(--soft);
+}
+:where([data-mouse]) .appbar button.plain:enabled:hover {
+  background-color: var(--line);
 }
 button,
 .btn {
@@ -101,14 +147,14 @@ button,
   font-weight: 500;
   line-height: 1.25;
 }
-button:hover,
-.btn:hover {
-  background: #005fbf;
-  text-decoration: none;
+/* Text links can be inline, where transforms have no visible effect. */
+:is(button:enabled, a[href], summary):is(:active, [data-pressed]) {
+  opacity: 0.78;
 }
-button:active,
-.btn:active {
-  transform: scale(0.975);
+@media (prefers-reduced-motion: no-preference) {
+  :where(button:enabled, a[href], summary):is(:active, [data-pressed]) {
+    transform: scale(0.975);
+  }
 }
 button:disabled {
   opacity: 0.55;
@@ -121,23 +167,13 @@ button:disabled {
 .plain {
   padding: 4px;
   min-height: 36px;
-}
-.plain,
-.plain:hover {
   color: var(--blue);
   background: none;
-}
-.plain:hover {
-  text-decoration: underline;
 }
 .soft,
 .round {
   background: var(--soft);
   color: var(--blue);
-}
-.soft:hover,
-.round:hover {
-  background: #d6e8fe;
 }
 .round {
   padding: 0;
@@ -146,20 +182,13 @@ button:disabled {
 .btn-danger {
   background: var(--danger);
 }
-.btn-danger:hover {
-  background: #9f241c;
-}
-.dark,
-.dark:hover {
+.dark {
   background: var(--ink);
   color: white;
 }
 .white {
   background: white;
   color: var(--ink);
-}
-.white:hover {
-  background: #e6e6e8;
 }
 label,
 small,
@@ -371,7 +400,7 @@ details[open] summary {
   border-radius: var(--pill);
   background: #303033;
   box-shadow: inset 0 0 0 1px var(--line);
-  transition: background var(--fast), transform var(--press);
+  transition: background-color var(--fast);
 }
 .profile-link .profile-avatar {
   width: 28px;
@@ -381,11 +410,8 @@ details[open] summary {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.profile-link:hover .profile-pill {
+:where([data-mouse]) .profile-link:hover .profile-pill {
   background: var(--line);
-}
-.profile-link:active .profile-pill {
-  transform: scale(0.975);
 }
 .burger {
   display: none;
@@ -484,13 +510,10 @@ details[open] summary {
   align-items: center;
   gap: clamp(24px, 3.4vw, 52px);
   color: var(--ink);
-  transition:
-    box-shadow 0.18s,
-    transform var(--press);
 }
-.trip-link:hover,
-.point:hover,
-.saved-vehicle:hover {
+.trip-link,
+.point,
+.saved-vehicle {
   text-decoration: none;
 }
 .trip-link:focus-visible,
@@ -498,17 +521,20 @@ details[open] summary {
   outline: 3px solid var(--blue);
   outline-offset: 3px;
 }
-@media (hover: hover) {
-  .trip-link:hover {
-    box-shadow: inset 0 0 0 2px #9dcaff;
-  }
-  .trip-link:hover .btn {
-    background: #005fbf;
-  }
+:where([data-mouse]) .trip-link:hover {
+  box-shadow: inset 0 0 0 2px #9dcaff;
 }
-.trip-link:active {
-  transform: scale(0.994);
+:where([data-mouse]) .trip-link:hover .btn {
+  background: #005fbf;
+}
+.trip-link:is(:active, [data-pressed]) {
   box-shadow: inset 0 0 0 2px var(--cta);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :is(.trip-link, .trip-pass):is(:active, [data-pressed]) {
+    transform: scale(0.994);
+    opacity: 0.9;
+  }
 }
 .trip-link > * {
   min-width: 0;
@@ -741,9 +767,9 @@ details[open] summary {
     font-size: 11px;
   }
 }
-.point:hover .action-text,
-.saved-vehicle:hover .action-text {
-  text-decoration: underline;
+:where([data-mouse]) .point:hover .action-text,
+:where([data-mouse]) .saved-vehicle:hover .action-text {
+  text-decoration-color: currentColor;
 }
 .point {
   color: var(--ink);
@@ -791,12 +817,9 @@ details[open] summary {
   width: 100%;
   border-radius: 0 0 16cqw 16cqw;
   scroll-margin-bottom: 120px;
-}
-.bus-trunk,
-.bus-trunk:hover {
   background: transparent;
 }
-.bus-trunk:hover,
+:where([data-mouse]) .bus-trunk:where(:enabled):hover,
 .bus-trunk:focus-visible {
   filter: brightness(0.97) saturate(1.6);
 }
@@ -896,7 +919,7 @@ details[open] summary {
   font-size: 19px;
   font-weight: 600;
 }
-.chair:hover:enabled:not(.selected) {
+:where([data-mouse]) .chair:hover:enabled:not(.selected) {
   border-color: var(--blue);
   background: #deeeff;
   color: var(--blue);
@@ -972,8 +995,8 @@ details[open] summary {
   color: var(--ink);
   margin-bottom: 12px;
 }
-.ticket:hover {
-  outline: 1px solid var(--blue);
+:where([data-mouse]) .ticket:hover {
+  box-shadow: inset 0 0 0 1px var(--blue);
   text-decoration: none;
 }
 
@@ -1204,7 +1227,7 @@ details[open] summary {
   .search .round {
     grid-area: 1 / 2 / 3 / 3;
     place-self: center end;
-    transform: rotate(90deg);
+    rotate: 90deg;
   }
   .search label:nth-child(4) {
     grid-column: auto;

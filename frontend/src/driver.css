@@ -269,10 +269,6 @@
 .r-state button {
   font-size: 14px;
   padding-inline: 6px;
-}
-.r-tools > button,
-.r-tools > button:hover,
-.r-state button {
   background: transparent;
   color: var(--blue);
 }
@@ -373,7 +369,7 @@
 .r-find label button {
   position: absolute;
   top: 50%;
-  transform: translateY(-50%);
+  translate: 0 -50%;
   left: 12px;
 }
 .r-find label button {
@@ -620,13 +616,13 @@
   max-width: 100%;
   margin: 10px 0;
 }
-.r-network:hover,
-.r-main button:hover,
-.r-tools > button:hover,
-.r-tabs button:hover,
-.r-state button:hover,
-.duty-days button:hover {
-  filter: brightness(0.95);
+:where([data-mouse])
+  .r-tabs
+  button:not([aria-pressed="true"]):where(:enabled):hover,
+:where([data-mouse]) .r-state button:where(:enabled):hover,
+:where([data-mouse]) .r-tools > button:where(:enabled):hover,
+:where([data-mouse]) .r-find label button:where(:enabled):hover {
+  background-color: var(--soft);
 }
 @container (max-width:380px) {
   .r-title h2 {

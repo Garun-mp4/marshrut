@@ -26,7 +26,7 @@
   color: var(--gray);
   overflow-wrap: anywhere;
 }
-.mode-options a:hover {
+:where([data-mouse]) .mode-options a:hover {
   background: #e4ecf8;
   text-decoration: none;
 }

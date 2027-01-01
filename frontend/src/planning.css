@@ -53,7 +53,9 @@
   padding: 0;
   width: 44px;
 }
-.plan-month button[aria-label]:not([aria-pressed]):hover {
+:where([data-mouse])
+  .plan-month
+  button[aria-label]:not([aria-pressed]):where(:enabled):hover {
   background: #e8f2ff;
   color: var(--blue);
 }
@@ -87,8 +89,8 @@
   font-weight: 700;
   background: #eef5ff;
 }
-.month-grid button:hover,
-.plan-week button:hover {
+:where([data-mouse]) .month-grid button:where(:enabled):hover,
+:where([data-mouse]) .plan-week button:where(:enabled):hover {
   background: #e7f1ff;
 }
 .month-grid button[aria-pressed="true"],
@@ -141,7 +143,7 @@
   font-weight: 400;
   margin-top: 2px;
 }
-.plan-row:hover,
+:where([data-mouse]) .plan-row:where(:enabled):hover,
 .plan-row[aria-pressed="true"] {
   color: var(--blue);
   background: #f1f7ff;

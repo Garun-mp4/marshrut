@@ -151,7 +151,7 @@
   color: var(--ink);
   border-radius: 14px;
 }
-.entry-choice:hover {
+:where([data-mouse]) .entry-choice:hover {
   color: var(--blue);
   text-decoration: none;
 }

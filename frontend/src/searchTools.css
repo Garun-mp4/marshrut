@@ -191,11 +191,12 @@
   box-sizing: content-box;
   border-radius: 50%;
 }
-.available-days button:is(:hover, :focus-visible) {
+:where([data-mouse]) .available-days button:where(:enabled):hover,
+.available-days button:focus-visible {
   border-color: var(--blue);
   background: #deedff;
 }
-.available-days button:active {
+.available-days button:enabled:is(:active, [data-pressed]) {
   background: #cde4ff;
 }
 @container (max-width: 819px) {
@@ -239,9 +240,10 @@
     padding: 4px;
   }
 }
-.calendar-day:hover:not([aria-pressed="true"]),
-.open-filters:hover,
-.active-filters button:hover {
+:where([data-mouse])
+  .calendar-day:where(:enabled):hover:not([aria-pressed="true"]),
+:where([data-mouse]) .open-filters:where(:enabled):hover,
+:where([data-mouse]) .active-filters button:where(:enabled):hover {
   color: #004c9b;
   background: #eaf3ff;
   box-shadow: inset 0 0 0 1px #98c9fa;

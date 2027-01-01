@@ -54,14 +54,6 @@
 .refund-form .tick {
   min-height: var(--hit);
 }
-.refund-form button.plain {
-  text-decoration: underline transparent;
-  text-underline-offset: 3px;
-  transition:
-    text-decoration-color var(--fast),
-    transform var(--press),
-    opacity var(--fast);
-}
 .refund-select button {
   margin-left: auto;
 }
@@ -187,22 +179,19 @@
   font-size: 14px;
   padding: 10px 12px;
 }
-.refund-open b,
 .refund-open > svg:last-child {
   transition:
     color var(--fast),
     transform var(--fast);
 }
-@media (hover: hover) and (pointer: fine) {
-  .refund-form button.plain:enabled:hover {
-    text-decoration-color: currentColor;
-  }
-  .refund-panel .refund-open:hover > svg:last-child {
-    transform: translateX(3px);
-  }
-  .refund-list .tick:not(:has(:disabled)):hover {
-    box-shadow: inset 0 0 0 1.5px var(--blue);
-  }
+:where([data-mouse])
+  .refund-panel
+  .refund-open:where(:enabled):hover
+  > svg:last-child {
+  transform: translateX(3px);
+}
+:where([data-mouse]) .refund-list .tick:not(:has(:disabled)):hover {
+  box-shadow: inset 0 0 0 1.5px var(--blue);
 }
 @media (prefers-reduced-motion: no-preference) {
   .refund-list .tick:not(:has(:disabled)):active {
@@ -224,9 +213,10 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .refund-panel .refund-open:active,
-  .refund-panel .refund-open:hover > svg:last-child,
-  .trip-sheet:has(.refund-form) button:active {
+  :where([data-mouse])
+    .refund-panel
+    .refund-open:where(:enabled):hover
+    > svg:last-child {
     transform: none;
   }
 }
