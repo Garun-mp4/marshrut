@@ -110,6 +110,38 @@ for (const engine of [chromium, webkit, firefox]) {
       await open.click();
       await dialog.waitFor();
     };
+    const stableHover = async (selector) => {
+      const button = dialog.locator(selector);
+      await p.mouse.move(1, 1);
+      await button.scrollIntoViewIfNeeded();
+      const layout = () =>
+        dialog.evaluate(async (el, selector) => {
+          await Promise.allSettled(
+            el.getAnimations({ subtree: true }).map((a) => a.finished),
+          );
+          return [
+            el,
+            el.querySelector(selector),
+            el.querySelector("footer"),
+          ].map((node) => {
+            const { x, y, width, height } = node.getBoundingClientRect();
+            return { x, y, width, height };
+          });
+        }, selector);
+      const before = await layout();
+      await button.hover();
+      assert.deepEqual(
+        await layout(),
+        before,
+        engine.name() + " hover " + selector,
+      );
+      await p.mouse.move(1, 1);
+      assert.deepEqual(
+        await layout(),
+        before,
+        engine.name() + " leave " + selector,
+      );
+    };
     const escape = async () => {
       await p.keyboard.press("Escape");
       await dialog.waitFor({ state: "detached" });
@@ -169,6 +201,10 @@ for (const engine of [chromium, webkit, firefox]) {
       "sheet-enter",
     );
     await shot("single");
+    await stableHover(".refund-special");
+    await fits(1280);
+    await stableHover(".refund-special");
+    await fits(390, 844);
     await dialog.evaluate((el) =>
       el.addEventListener("animationstart", (event) => {
         if (event.target === el && event.animationName === "sheet-exit")
@@ -202,6 +238,7 @@ for (const engine of [chromium, webkit, firefox]) {
     order = ticket(2);
     await load();
     await show();
+    await stableHover(".refund-select button");
     assert(await submit.isDisabled());
     await dialog.getByText("Выбрать все").click();
     assert.match(await total.innerText(), /2\s945 ₽/);

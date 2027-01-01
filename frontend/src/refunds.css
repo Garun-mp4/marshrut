@@ -50,9 +50,17 @@
   flex-wrap: wrap;
   gap: 0 6px;
 }
-.refund-select button,
+.refund-form button.plain,
 .refund-form .tick {
   min-height: var(--hit);
+}
+.refund-form button.plain {
+  text-decoration: underline transparent;
+  text-underline-offset: 3px;
+  transition:
+    text-decoration-color var(--fast),
+    transform var(--press),
+    opacity var(--fast);
 }
 .refund-select button {
   margin-left: auto;
@@ -156,7 +164,7 @@
   line-height: 1.15;
   letter-spacing: -0.04em;
 }
-.refund-calculation .refund-special {
+.refund-calculation button.refund-special {
   justify-self: start;
   min-height: var(--hit);
   padding-inline: 0;
@@ -186,6 +194,9 @@
     transform var(--fast);
 }
 @media (hover: hover) and (pointer: fine) {
+  .refund-form button.plain:enabled:hover {
+    text-decoration-color: currentColor;
+  }
   .refund-panel .refund-open:hover > svg:last-child {
     transform: translateX(3px);
   }
