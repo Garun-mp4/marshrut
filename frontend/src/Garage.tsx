@@ -3,239 +3,13 @@ import { FleetList } from "./FleetList";
 import { useDecision } from "./Decision";
 import { useEffect, useRef, useState, useImperativeHandle } from "react";
 import { Link } from "react-router-dom";
-import {
-  ArrowLeft,
-  ArrowUp,
-  ArrowDown,
-  Plus,
-  ChevronRight,
-  Undo2,
-  X,
-  BusFront,
-} from "lucide-react";
+import { ArrowLeft, Plus, ChevronRight, BusFront } from "lucide-react";
 import { Cabin, Field, Tick, useAction, rub } from "./ui";
 import { type Data } from "./net";
 import { PhotoInput, jpeg } from "./DriverCard";
-import { layout, makes, templates, reconcile } from "./catalog";
+import { CabinEditor } from "./design";
+import { layout, makes } from "./catalog";
 
-function Editor({ s, change }: any) {
-  const decide = useDecision();
-  const [cell, C] = useState<number[]>([]),
-    [history, H] = useState<Data[]>([]),
-    [preview, P] = useState(false);
-  const modal = useRef<HTMLDialogElement>(null);
-  const [i, j] = cell,
-    rows: number[][] = s.rows,
-    n = rows[i]?.[j];
-  function apply(x: Data) {
-    H([...history.slice(-24), s]);
-    change(x);
-    modal.current?.close();
-  }
-  function update(next: number[][]) {
-    apply(reconcile(next, s.quota));
-  }
-  function move(delta: number) {
-    const r = rows.slice();
-    [r[i], r[i + delta]] = [r[i + delta], r[i]];
-    update(r);
-  }
-  return (
-    <div className="stack">
-      <div className="row">
-        <b>
-          {s.count} мест · {s.quota.length} онлайн
-        </b>
-        <button
-          className="plain"
-          disabled={!history.length}
-          onClick={() => {
-            change(history.at(-1));
-            H(history.slice(0, -1));
-          }}
-        >
-          <Undo2 size={17} />
-          Отменить
-        </button>
-      </div>
-      <div className="seg">
-        {["Изменить", "Вид пассажира"].map((l, k) => (
-          <button key={l} aria-pressed={preview === !!k} onClick={() => P(!!k)}>
-            {l}
-          </button>
-        ))}
-      </div>
-      {!preview && (
-        <small>
-          Нажмите кресло или проход. Можно заменить элемент, зарезервировать
-          место или передвинуть ряд. Номера обновятся автоматически.
-        </small>
-      )}
-      <div className="builder">
-        <Cabin
-          bus={s}
-          taken={Object.fromEntries(
-            rows
-              .flat()
-              .filter((x) => x > 0 && !s.quota.includes(x))
-              .map((x) => [x, "offline"]),
-          )}
-          edit={
-            preview
-              ? null
-              : (a: number, b: number) => {
-                  C([a, b]);
-                  modal.current?.showModal();
-                }
-          }
-        />
-      </div>
-      {!preview && (
-        <button
-          className="soft"
-          onClick={() => {
-            C([rows.length, 0]);
-            modal.current?.showModal();
-          }}
-        >
-          <Plus size={18} />
-          Добавить ряд
-        </button>
-      )}
-      <dialog
-        aria-label="Редактор ряда"
-        className="cell-sheet"
-        ref={modal}
-        onClick={(e) => {
-          if (e.target === e.currentTarget) {
-            const rect = e.currentTarget.getBoundingClientRect();
-            if (
-              e.clientX < rect.left ||
-              e.clientX > rect.right ||
-              e.clientY < rect.top ||
-              e.clientY > rect.bottom
-            )
-              e.currentTarget.close();
-          }
-        }}
-      >
-        <div className="stack">
-          <div className="row">
-            <h3>
-              Ряд {i + 1}
-              {n > 0 ? " · место " + n : ""}
-            </h3>
-            <button
-              aria-label="Закрыть"
-              className="soft"
-              onClick={() => modal.current?.close()}
-            >
-              <X size={18} />
-            </button>
-          </div>
-          {n != null && (
-            <>
-              {n > 0 && (
-                <button
-                  className="soft"
-                  onClick={() =>
-                    apply({
-                      quota: s.quota.includes(n)
-                        ? s.quota.filter((v: number) => v !== n)
-                        : [...s.quota, n],
-                    })
-                  }
-                >
-                  {s.quota.includes(n)
-                    ? "Оставить только перевозчику"
-                    : "Открыть для пассажиров"}
-                </button>
-              )}
-              <b>На этом месте</b>
-              <div className="work-grid">
-                {["Кресло", "Проход", "Дверь", "Пусто"].map((l, k) => (
-                  <button
-                    key={l}
-                    className="soft"
-                    disabled={k === 0 ? n > 0 : n === [1000, -1, -2, 0][k]}
-                    onClick={() =>
-                      update(
-                        rows.map((r, y) =>
-                          y === i
-                            ? r.map((x, z) =>
-                                z === j ? [1000, -1, -2, 0][k] : x,
-                              )
-                            : r,
-                        ),
-                      )
-                    }
-                  >
-                    {l}
-                  </button>
-                ))}
-              </div>
-              <div className="actions">
-                <button
-                  aria-label="Переместить ряд вверх"
-                  disabled={i === 0}
-                  onClick={() => move(-1)}
-                >
-                  <ArrowUp size={16} />
-                  Ряд
-                </button>
-                <button
-                  aria-label="Переместить ряд вниз"
-                  disabled={i === rows.length - 1}
-                  onClick={() => move(1)}
-                >
-                  <ArrowDown size={16} />
-                  Ряд
-                </button>
-                <button
-                  disabled={rows.length === 1}
-                  className="plain"
-                  onClick={async () => {
-                    if (
-                      await decide({
-                        title: "Удалить ряд № " + (i + 1) + "?",
-                        message:
-                          "Схема салона и номера мест будут пересчитаны.",
-                        accept: "Удалить ряд",
-                        danger: true,
-                      })
-                    )
-                      update(rows.filter((_, k) => k !== i));
-                  }}
-                >
-                  Удалить ряд
-                </button>
-              </div>
-            </>
-          )}
-          <b>{n == null ? "Добавить ряд" : "Заменить ряд"}</b>
-          <div className="work-grid">
-            {Object.entries(templates).map(([label, row]) => (
-              <button
-                key={label}
-                className="soft"
-                onClick={() => {
-                  const r = rows.slice();
-                  r[i] = row.map((x) => (x > 0 ? 1000 : x));
-                  update(r);
-                }}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          <small>
-            Новые кресла доступны онлайн. После замены ряда проверьте резерв.
-          </small>
-        </div>
-      </dialog>
-    </div>
-  );
-}
 function Catalog({ pick }: any) {
   const [brand, B] = useState("Volkswagen"),
     [query, Q] = useState("");
@@ -337,6 +111,7 @@ export function Garage({
     [image, I] = useState(""),
     [saved, V] = useState(0);
   const step = path.at(-1) ?? -1;
+  const reserveVisit = step === 2 && path.at(-2) === 4;
   function back() {
     if (!uploading && !action.busy) setPath(path.slice(0, -1));
   }
@@ -365,8 +140,11 @@ export function Garage({
     "Проверка",
   ];
   const top = useRef<HTMLDivElement>(null);
+  const stepTitle = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
-    if (driver) window.scrollTo(0, 0);
+    if (step === 2 && stepTitle.current)
+      stepTitle.current.scrollIntoView({ block: "start" });
+    else if (driver) window.scrollTo(0, 0);
     else if (step >= 0) top.current?.scrollIntoView({ block: "start" });
   }, [step, driver]);
   async function open(v: Data) {
@@ -652,7 +430,7 @@ export function Garage({
               ) : (
                 <progress max={6} value={step} />
               )}
-              <h2>{steps[step]}</h2>
+              <h2 ref={stepTitle}>{steps[step]}</h2>
               {step === 1 && (
                 <>
                   <Field
@@ -706,7 +484,13 @@ export function Garage({
                   </button>
                 </>
               )}
-              {step === 2 && <Editor s={s} change={edit} />}
+              {step === 2 && (
+                <CabinEditor
+                  value={{ rows: s.rows, quota: s.quota, count: s.count }}
+                  onChange={edit}
+                  startReserve={reserveVisit}
+                />
+              )}
               {step === 3 && (
                 <>
                   <div className="fleet-luggage">
@@ -831,7 +615,7 @@ export function Garage({
               )}
               {action.feedback}
               <div className="actions work-next">
-                {step > 1 && (
+                {step > 1 && !reserveVisit && (
                   <button
                     className="soft"
                     disabled={action.busy}
@@ -844,7 +628,9 @@ export function Garage({
                   disabled={!valid || action.busy || uploading}
                   onClick={() =>
                     step < 6
-                      ? setPath([...path, step + 1])
+                      ? reserveVisit
+                        ? back()
+                        : setPath([...path, step + 1])
                       : action.run(
                           "company/vehicle",
                           {
@@ -864,7 +650,11 @@ export function Garage({
                         )
                   }
                 >
-                  {step === 6 ? "Сохранить версию" : "Далее"}
+                  {step === 6
+                    ? "Сохранить версию"
+                    : reserveVisit
+                      ? "Готово"
+                      : "Далее"}
                 </button>
               </div>
             </>

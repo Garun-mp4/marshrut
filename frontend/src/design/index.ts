@@ -11,6 +11,7 @@ export {
   Title,
 } from "./shell";
 export { Cabin } from "./Cabin";
+export { CabinEditor } from "./CabinEditor";
 export { date, localDate, rub, stamp, time, today } from "./format";
 export { ModeBar, modesFor } from "../Modes";
 export { Choice, Entry, Empty, RouteMap } from "../Entry";

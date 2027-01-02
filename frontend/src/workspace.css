@@ -234,73 +234,6 @@
   background: #fffffff5;
   padding: 10px 0;
 }
-.seg {
-  display: flex;
-  border-radius: 16px;
-  background: var(--mist);
-  padding: 4px;
-  gap: 2px;
-}
-.seg button {
-  flex: 1;
-  border-radius: 12px;
-  color: var(--ink);
-  background: none;
-  padding: 6px;
-  font-size: 14px;
-}
-.seg [aria-pressed="true"] {
-  background: white;
-  box-shadow: 0 1px 5px #0001;
-  color: var(--blue);
-}
-.mini-layout {
-  display: grid;
-  background: #ecf5ff;
-  border-radius: 14px 14px 8px 8px;
-  width: 48px;
-  padding: 8px 5px;
-  gap: 3px;
-}
-.mini-layout div {
-  display: flex;
-  gap: 3px;
-  justify-content: center;
-}
-.mini-layout i {
-  width: 6px;
-  height: 5px;
-  border-radius: 2px;
-  background: #3783d6;
-}
-.builder .cabin.editable .seatrow {
-  padding-block: 7px;
-  gap: 4px;
-}
-.builder .chair.empty-cell {
-  font-size: clamp(9px, 3.6cqw, 12px);
-  color: var(--blue);
-  background: #edf4fc;
-  border: 1px dashed #9abddd;
-}
-.cell-sheet {
-  width: min(440px, 100%);
-  border: none;
-  max-width: 100%;
-  color: var(--ink);
-  border-radius: 26px;
-  padding: 20px;
-  max-height: 88dvh;
-}
-.cell-sheet::backdrop {
-  background: #12182255;
-}
-.cell-sheet .plain {
-  padding: 4px;
-}
-body:has(.cell-sheet[open]) {
-  overflow: hidden;
-}
 @media (max-width: 700px) {
   .work {
     --dock: calc(68px + env(safe-area-inset-bottom));
@@ -337,11 +270,6 @@ body:has(.cell-sheet[open]) {
   }
   .work .work-grid {
     gap: 6px;
-  }
-  .cell-sheet {
-    margin: auto auto 0;
-    border-radius: 24px 24px 0 0;
-    padding-bottom: calc(20px + env(safe-area-inset-bottom));
   }
   .work input,
   .work select,

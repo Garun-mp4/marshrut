@@ -38,6 +38,16 @@ export const templates: Record<string, number[]> = {
   "Сзади 4": [1, 1, 1, 1],
   "Сзади 5": [1, 1, 1, 1, 1],
 };
+// Existing seats retain their identity until reconcile renumbers the cabin.
+export const NEW_SEAT = 1000;
+export function templateRow(pattern: number[], current: number[] = []) {
+  return pattern.map((cell, j) => {
+    if (cell <= 0) return cell;
+    return current.length === pattern.length && current[j] > 0
+      ? current[j]
+      : NEW_SEAT;
+  });
+}
 export function numbered(rows: number[][]) {
   let n = 0;
   return rows.map((row) => row.map((x) => (x > 0 ? ++n : x)));
@@ -64,7 +74,8 @@ export function reconcile(rows: number[][], quota: number[]) {
     count: next.flat().filter((x) => x > 0).length,
     quota: next.flatMap((row, i) =>
       row.filter(
-        (x, j) => x > 0 && (rows[i][j] === 1000 || quota.includes(rows[i][j])),
+        (x, j) =>
+          x > 0 && (rows[i][j] === NEW_SEAT || quota.includes(rows[i][j])),
       ),
     ),
   };

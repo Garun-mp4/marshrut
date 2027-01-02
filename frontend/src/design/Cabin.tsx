@@ -1,4 +1,14 @@
-import { Armchair, Check, LockKeyhole, Clock3, Ban } from "lucide-react";
+import {
+  Armchair,
+  Check,
+  LockKeyhole,
+  Clock3,
+  Ban,
+  EllipsisVertical,
+  DoorOpen,
+  MoveVertical,
+  Plus,
+} from "lucide-react";
 import type { Data } from "../net";
 import busFront from "../assets/bus-front.svg";
 import busRear from "../assets/bus-rear.svg";
@@ -9,6 +19,16 @@ const types: Data = {
   hold: ["Удержание", Clock3],
   offline: ["Только у перевозчика", Ban],
 };
+export type CabinTarget = {
+  row: number;
+  column: number | null;
+  anchor: HTMLButtonElement;
+};
+type Editing = {
+  active: CabinTarget | null;
+  reserve: boolean;
+  open: (target: CabinTarget) => void;
+};
 export function Cabin({
   bus,
   taken = {},
@@ -17,9 +37,20 @@ export function Cabin({
   onBaggage,
   list = false,
   edit,
-}: any) {
-  function chair(n: number, i: number, row: number[]) {
+}: {
+  bus: Data;
+  taken?: Data;
+  selected?: number[];
+  on?: (n: number) => void;
+  onBaggage?: React.MouseEventHandler<HTMLButtonElement>;
+  list?: boolean;
+  edit?: Editing;
+}) {
+  function chair(n: number, i: number, row: number[], y: number) {
     if (edit) {
+      const active = edit.active?.row === y && edit.active.column === i;
+      const reserved = n > 0 && !bus.quota.includes(n);
+      const Symbol = n === -2 ? DoorOpen : n === -1 ? MoveVertical : Plus;
       const label =
         n > 0
           ? "Место " + n + (bus.quota.includes(n) ? "" : " · резерв")
@@ -32,15 +63,29 @@ export function Cabin({
         <button
           key={i}
           type="button"
-          aria-label={label + ", ряд " + (bus.rows.indexOf(row) + 1)}
+          aria-label={
+            label + ", ряд " + (y + 1) + (n <= 0 ? ", позиция " + (i + 1) : "")
+          }
+          aria-haspopup={edit.reserve ? undefined : "dialog"}
+          aria-expanded={edit.reserve ? undefined : active}
+          aria-pressed={edit.reserve && n > 0 ? reserved : undefined}
+          disabled={edit.reserve && n <= 0}
           className={
             "chair " +
-            (n <= 0 ? "empty-cell" : bus.quota.includes(n) ? "free" : "offline")
+            (active
+              ? "selected"
+              : n <= 0
+                ? "empty-cell"
+                : reserved
+                  ? "offline"
+                  : "free")
           }
-          onClick={() => edit(bus.rows.indexOf(row), i)}
+          onClick={(e) =>
+            edit.open({ row: y, column: i, anchor: e.currentTarget })
+          }
         >
-          {n > 0 ? n : n === -2 ? "Дверь" : n === -1 ? "↕" : "+"}
-          {n > 0 && !bus.quota.includes(n) && <Ban size={12} />}
+          {n > 0 ? n : <Symbol className="cell-symbol" aria-hidden size={18} />}
+          {reserved && <Ban aria-hidden size={12} />}
         </button>
       );
     }
@@ -61,7 +106,7 @@ export function Cabin({
         aria-label={"Место " + n + ", " + desc + ", " + label}
         aria-pressed={status === "selected"}
         disabled={!on || !!taken[n]}
-        onClick={() => on(n)}
+        onClick={() => on?.(n)}
       >
         {n}
         {Icon && <Icon size={14} />}
@@ -84,7 +129,10 @@ export function Cabin({
   );
   return (
     <div className="center">
-      <div className={list ? "seatlist" : edit ? "cabin editable" : "cabin"}>
+      <div
+        data-sheet-area={edit ? "" : undefined}
+        className={list ? "seatlist" : edit ? "cabin editable" : "cabin"}
+      >
         {!list && (
           <img
             className="bus-cap"
@@ -95,8 +143,30 @@ export function Cabin({
           />
         )}
         {bus.rows.map((r: number[], i: number) => (
-          <div className="seatrow" key={i} data-columns={r.length}>
-            {r.map((n, j) => chair(n, j, r))}
+          <div
+            className="seatrow"
+            key={i}
+            data-columns={r.length}
+            data-sheet-line={edit ? "" : undefined}
+          >
+            {edit && !edit.reserve && (
+              <button
+                type="button"
+                className="row-handle"
+                aria-label={"Ряд " + (i + 1)}
+                aria-haspopup="dialog"
+                aria-expanded={
+                  edit.active?.row === i && edit.active.column === null
+                }
+                onClick={(e) =>
+                  edit.open({ row: i, column: null, anchor: e.currentTarget })
+                }
+              >
+                {i + 1}
+                <EllipsisVertical size={16} aria-hidden />
+              </button>
+            )}
+            {r.map((n, j) => chair(n, j, r, i))}
           </div>
         ))}
         {list ? (

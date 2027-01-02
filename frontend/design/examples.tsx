@@ -24,6 +24,7 @@ import {
   Choices,
   Panel,
   Cabin,
+  CabinEditor,
   Field,
   Feedback,
   Tag,
@@ -352,8 +353,30 @@ function States() {
 function Seats() {
   const [selected, select] = useState<number[]>([2]);
   const [list, set] = useState(false);
+  const [editing, edit] = useState(false);
+  const [layout, change] = useState({
+    rows: [
+      [1, 2, -1, 3],
+      [4, 5, -1, 6],
+      [7, 8, 9, 10],
+    ],
+    count: 10,
+    quota: [1, 2, 3, 4, 5, 6, 7, 8, 9],
+  });
+  if (editing)
+    return (
+      <Panel>
+        <Button variant="plain" onClick={() => edit(false)}>
+          К выбору места
+        </Button>
+        <CabinEditor value={layout} onChange={change} />
+      </Panel>
+    );
   return (
     <Panel>
+      <Button variant="soft" onClick={() => edit(true)}>
+        Открыть редактор водителя
+      </Button>
       <Tick value={list} on={set}>
         Показать списком
       </Tick>

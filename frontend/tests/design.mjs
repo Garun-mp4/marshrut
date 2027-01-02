@@ -195,6 +195,15 @@ for (const engine of [chromium, webkit, firefox]) {
     await demo.getByRole("button", { name: /Место 3,/ }).click();
     await demo.getByRole("checkbox").check();
     assert.equal(await demo.locator(".seatlist .selected").count(), 2);
+    await button("Открыть редактор водителя", demo).click();
+    await button("Место 5, ряд 2", demo).click();
+    await button("Проход", demo).click();
+    assert.equal(
+      await demo.locator(".builder .chair:not(.empty-cell)").count(),
+      9,
+    );
+    await button("Отменить", demo).click();
+    await button("Место 5, ряд 2", demo).waitFor();
     await go("check");
     await page.locator("main input").first().check();
     await page.getByText(/Проверено 1 из/).waitFor();

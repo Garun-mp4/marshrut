@@ -451,6 +451,50 @@ html:has(.trip-sheet[open]) {
   background: #0d152759;
   backdrop-filter: blur(4px);
 }
+.trip-sheet.sheet-anchored {
+  inset: auto;
+  margin: 0;
+  width: min(328px, 100% - 24px);
+  border-radius: 22px;
+  padding: 0;
+  box-shadow: 0 8px 32px #12233e26, 0 0 0 1px #12233e12;
+}
+.sheet-anchored::backdrop {
+  background: transparent;
+  backdrop-filter: none;
+}
+.sheet-anchored::before {
+  content: "";
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  background: var(--paper);
+  transform: rotate(45deg);
+  left: calc(var(--pointer) - 8px);
+  top: -8px;
+}
+.sheet-anchored[data-side="above"]::before {
+  top: auto;
+  bottom: -8px;
+}
+.sheet-anchored[data-side="right"]::before {
+  top: calc(var(--pointer) - 8px);
+  left: -8px;
+}
+.sheet-anchored .sheet-layout {
+  max-height: min(var(--sheet-room, 100dvh), 100dvh - 24px);
+}
+.sheet-anchored .sheet-layout > header {
+  padding: 8px 12px 8px 18px;
+  border: 0;
+}
+.sheet-anchored .sheet-layout > header h2 {
+  font-size: 19px;
+}
+.sheet-anchored .sheet-content {
+  padding: 6px 12px 12px;
+  gap: 8px;
+}
 
 @media (prefers-reduced-motion: no-preference) {
   .sheet-animated[open] {

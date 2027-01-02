@@ -816,6 +816,45 @@ details[open] summary {
 .formgrid > :first-child {
   grid-column: 1/-1;
 }
+.seg {
+  display: flex;
+  border-radius: 16px;
+  background: var(--mist);
+  padding: 4px;
+  gap: 2px;
+}
+.seg button {
+  flex: 1;
+  border-radius: 12px;
+  color: var(--ink);
+  background: none;
+  padding: 6px;
+  font-size: 14px;
+}
+.seg [aria-pressed="true"] {
+  background: white;
+  box-shadow: 0 1px 5px #0001;
+  color: var(--blue);
+}
+.mini-layout {
+  display: grid;
+  background: #ecf5ff;
+  border-radius: 14px 14px 8px 8px;
+  width: 48px;
+  padding: 8px 5px;
+  gap: 3px;
+}
+.mini-layout > * {
+  display: flex;
+  gap: 3px;
+  justify-content: center;
+}
+.mini-layout i {
+  width: 6px;
+  height: 5px;
+  border-radius: 2px;
+  background: #3783d6;
+}
 .center {
   text-align: center;
 }

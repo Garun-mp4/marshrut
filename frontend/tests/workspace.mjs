@@ -111,7 +111,7 @@ try {
   await shot("editor");
   await p.getByLabel("Место 7, ряд 3", { exact: true }).click();
   await shot("seat");
-  await click("Оставить только перевозчику");
+  await p.getByRole("switch", { name: "Только у перевозчика" }).click();
   await p.reload();
   await click("Продолжить настройку");
   await click("Добавить ряд");
