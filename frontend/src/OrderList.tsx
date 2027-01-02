@@ -1,19 +1,10 @@
 import { WaitLinks, useWaitLinks } from "./Waitlist";
 import { useEffect } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import {
-  Armchair,
-  ChevronRight,
-  Clock3,
-  Search,
-  Ticket,
-  Tickets,
-} from "lucide-react";
+import { Armchair, ChevronRight, Search, Ticket, Tickets } from "lucide-react";
 import { type Data } from "./net";
-import { localDate, rub, stamp, time, TripName } from "./ui";
+import { localDate, rub, stamp, Tag, Times } from "./design";
 import { splitOrders, type OrderLeg } from "./currentOrder";
-import { tripDuration } from "./Times";
-import { Tag } from "./design/controls";
 import { ReplyLinks } from "./ReplyLinks";
 import "./orderList.css";
 
@@ -86,10 +77,6 @@ function TripLink({
 }) {
   const { order: o, seats, active } = leg;
   const t = { ...o.trip, a: o.a, b: o.b };
-  const from = t.stops[t.a],
-    to = t.stops[t.b];
-  const date = localDate(from, t.delay),
-    arrival = localDate(to, t.delay);
   const passengers = archived
     ? o.people.filter((p: Data) => !p.cancelled && !p.absent)
     : seats.length
@@ -99,9 +86,7 @@ function TripLink({
     ? seats.some((p) => p.ticket)
       ? "Открыть билет"
       : "Открыть бронь"
-    : archived && o.code
-      ? null
-      : "Подробнее";
+    : "Подробнее";
   return (
     <Link
       className={
@@ -113,54 +98,44 @@ function TripLink({
     >
       <div className="trip-pass-body">
         <div className="row trip-pass-date">
-          <b>{archived ? date : departureLabel(leg, now)}</b>
+          <b>
+            {archived
+              ? localDate(t.stops[t.a], t.delay)
+              : departureLabel(leg, now)}
+          </b>
           {orderStatus(leg)}
         </div>
-        <h3>
-          <TripName t={t} />
-        </h3>
-        <small className="trip-pass-time">
-          <Clock3 size={16} aria-hidden />
+        <div role="heading" aria-level={archived ? 3 : 2}>
+          <Times t={t} compact={archived} />
+        </div>
+      </div>
+      <div className="row trip-pass-meta">
+        {passengers.length > 0 && (
           <span>
-            {time(from, t.delay)} – {time(to, t.delay)}
-            {date !== arrival && (
-              <span className="arrival-day">, {arrival}</span>
-            )}
+            <Armchair size={18} aria-hidden />
+            {passengers.length === 1 ? "Место" : "Места"} №{" "}
+            {passengers.map((p: Data) => p.seat).join(", ")}
           </span>
-          {!archived && <span>· {tripDuration(from, to)}</span>}
-        </small>
-        {featured && (
-          <small className="trip-pass-stops">
-            <span>{from.address}</span>
-            <span>→ {to.address}</span>
-          </small>
         )}
         <small>{t.carrier}</small>
-        {(passengers.length > 0 || o.total > 0) && (
-          <div className="row trip-pass-fare">
-            {passengers.length > 0 && (
-              <span>
-                <Armchair size={17} aria-hidden />
-                {passengers.length === 1 ? "Место" : "Места"} №{" "}
-                {passengers.map((p: Data) => p.seat).join(", ")}
-              </span>
-            )}
-            {(!archived || o.total > 0) && <strong>{rub(o.total)}</strong>}
-          </div>
-        )}
       </div>
-      <div className="trip-stub">
-        <Ticket size={24} aria-hidden />
-        {o.code && (
-          <div className="trip-stub-code">
-            <small>Код брони</small>
-            <b>{o.code}</b>
-          </div>
+      <div className="trip-pass-side">
+        {(o.total > 0 || (!archived && passengers.length > 0)) && (
+          <strong className="trip-pass-fare">{rub(o.total)}</strong>
         )}
-        <span className="trip-stub-action">
-          {action}
-          <ChevronRight size={19} aria-hidden />
-        </span>
+        <div className="trip-stub">
+          {o.code && (
+            <small className="trip-stub-code">
+              Код брони <b>{o.code}</b>
+            </small>
+          )}
+          <span
+            className={archived ? "trip-stub-action" : "trip-stub-action btn"}
+          >
+            {action}
+            <ChevronRight size={17} aria-hidden />
+          </span>
+        </div>
       </div>
     </Link>
   );

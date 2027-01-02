@@ -108,6 +108,7 @@ for (const engine of [chromium, webkit, firefox]) {
           await card.evaluate((el) => {
             const box = el.getBoundingClientRect();
             return [...el.querySelectorAll("*")].every((child) => {
+              if (getComputedStyle(child).display === "contents") return true;
               const rect = child.getBoundingClientRect();
               return (
                 rect.left >= box.left - 1 &&
@@ -137,6 +138,35 @@ for (const engine of [chromium, webkit, firefox]) {
       );
       assert.match(await first.innerText(), /Открыть билет/);
       assert.match(await first.innerText(), /4 ч 50 мин/);
+      assert.deepEqual(
+        await first.locator(".endpoint strong").allTextContents(),
+        ["09:30", "13:20"],
+      );
+      const fare = first.locator(".trip-pass-fare");
+      assert.match(await fare.innerText(), /1\s450\s₽/);
+      await p.evaluate(() => document.fonts.ready);
+      const price = await fare.boundingBox();
+      const action = await first.locator(".trip-stub-action").boundingBox();
+      const meta = await first.locator(".trip-pass-meta").boundingBox();
+      const seat = await first.locator(".trip-pass-meta span").boundingBox();
+      const departure = await first.locator(".endpoint").first().boundingBox();
+      assert(
+        Math.abs(seat.x - departure.x) < 1,
+        "Left-align the seat and departure",
+      );
+      assert(
+        action.height >= 44 && action.height < 50,
+        "Single-line ticket action",
+      );
+      assert(price.y + price.height <= action.y);
+      assert(
+        width <= 600
+          ? price.x >= meta.x + meta.width - 1 &&
+              price.y < meta.y + meta.height &&
+              price.y + price.height > meta.y
+          : price.x >= action.x &&
+              price.x + price.width <= action.x + action.width,
+      );
       assert.equal(
         await p.locator(".reply-link").getAttribute("href"),
         "/app/orders/3#replacement",
@@ -149,6 +179,12 @@ for (const engine of [chromium, webkit, firefox]) {
       await view(width, "active");
       if (width === 390) {
         await first.locator(".trip-stub").tap();
+        await p.locator(".ticket-tools h1 a").click();
+        await first.waitFor();
+      }
+      if (width === 1280) {
+        await first.focus();
+        await p.keyboard.press("Enter");
         await p.locator(".ticket-tools h1 a").click();
         await first.waitFor();
       }
