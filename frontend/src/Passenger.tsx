@@ -2,7 +2,7 @@ import { RouteSearch } from "./RouteSearch";
 import { Checkout } from "./Checkout";
 import { Refunds } from "./Refunds";
 import { Empty } from "./Entry";
-import { Button, Feedback } from "./design";
+import { Button, Feedback, TripCard } from "./design";
 import { BookingReview, luggage } from "./BookingReview";
 import {
   useContext,
@@ -22,11 +22,8 @@ import {
   ArrowRight,
   ChevronRight,
   ChevronLeft,
-  BadgeCheck,
-  Star,
   Armchair,
   Bell,
-  MapPin,
   BriefcaseBusiness,
 } from "lucide-react";
 import { Baggage, Sheet, TripDetails, CheckoutTrip } from "./TripDetails";
@@ -184,46 +181,40 @@ export function Search() {
       (!filter.stop || t.stops[t.a].address === filter.stop),
   );
   const other = full.length ? (
-    <section className="service stack">
+    <section className="stack">
       <h2>Другие выезды · {date(day)}</h2>
       {full.map((t) => (
-        <div className="panel row" key={[t.id, t.a, t.b].join("-")}>
-          <div>
-            <b>
-              {time(t.stops[t.a], t.delay)} · {t.carrier}
-            </b>
-            <small>
-              {t.stops[t.a].address} → {t.stops[t.b].address}
-            </small>
-            <small>
-              {t.error ||
-                (filter.next
-                  ? "Нет мест рядом"
-                  : t.free
-                    ? "Недостаточно мест"
-                    : "Свободных мест нет")}
-            </small>
-          </div>
-          {!t.error && (
-            <Link
-              className="soft btn"
-              to={
-                "/app/waitlist?trip=" +
-                t.id +
-                "&pair=" +
-                t.a +
-                "-" +
-                t.b +
-                "&count=" +
-                count +
-                "&together=" +
-                Number(!!filter.next)
-              }
-            >
-              Лист ожидания
-            </Link>
-          )}
-        </div>
+        <TripCard
+          key={[t.id, t.a, t.b].join("-")}
+          t={t}
+          count={count}
+          status={phase[t.phase]}
+          reason={
+            !t.free
+              ? undefined
+              : filter.next && t.free >= count
+                ? "Нет мест рядом"
+                : "Недостаточно мест"
+          }
+          waitlist={
+            !t.error && (
+              <Link
+                className="soft btn"
+                to={
+                  "/app/waitlist?" +
+                  new URLSearchParams({
+                    trip: String(t.id),
+                    pair: t.a + "-" + t.b,
+                    count: String(count),
+                    together: filter.next ? "1" : "0",
+                  })
+                }
+              >
+                Лист ожидания
+              </Link>
+            )
+          }
+        />
       ))}
     </section>
   ) : null;
@@ -351,20 +342,10 @@ function TripResult({
     count: String(count),
   });
   if (linked) params.set("linked", linked);
-  const start = t.stops[t.a];
-  const reviews: Data[] = t.reviews;
-  const rating =
-    reviews.length &&
-    (
-      reviews.reduce((sum, r) => sum + r.score, 0) / reviews.length
-    ).toLocaleString("ru", {
-      minimumFractionDigits: 1,
-      maximumFractionDigits: 1,
-    });
   return (
     <article className="result">
       <Link
-        className="panel trip-link"
+        className="trip-link"
         id={["trip", t.id, t.a, t.b].join("-")}
         onClick={(event) => {
           if (
@@ -377,67 +358,7 @@ function TripResult({
         }}
         to={"/app/trip/" + t.id + "?" + params}
       >
-        <div className="itinerary">
-          <Times t={t} />
-          {start.landmark && (
-            <p className="pickup">
-              <MapPin size={16} aria-hidden />
-              {start.landmark}
-            </p>
-          )}
-        </div>
-        <div className="trip-operator">
-          <div className="operator-line">
-            <h3>
-              {t.carrier}{" "}
-              <BadgeCheck
-                size={17}
-                color="var(--blue)"
-                aria-label="Перевозчик проверен"
-              />
-            </h3>
-            <span className="trip-rating">
-              <Star
-                size={15}
-                aria-hidden
-                fill={reviews.length ? "currentColor" : "none"}
-              />
-              {reviews.length
-                ? rating +
-                  " · " +
-                  reviews.length +
-                  " " +
-                  plural(reviews.length, ["отзыв", "отзыва", "отзывов"])
-                : "Нет отзывов"}
-            </span>
-          </div>
-          <div className="bus-line">
-            {t.driver} · {t.bus.name}
-          </div>
-          <span className={t.delay ? "trip-state late" : "trip-state"}>
-            {t.delay ? "Задержка " + t.delay + " мин" : phase[t.phase]}
-          </span>
-        </div>
-        <div className="trip-fare">
-          <div className="fare-label">
-            <strong>{rub(t.price * count)}</strong>
-            <small>
-              {count === 1 ? "за человека" : count + " × " + rub(t.price)}
-            </small>
-          </div>
-          <span className="vacancy">
-            <Armchair size={17} aria-hidden />
-            {t.free}{" "}
-            {plural(t.free, [
-              "свободное место",
-              "свободных места",
-              "свободных мест",
-            ])}
-          </span>
-          <span className="btn">
-            О рейсе <ChevronRight size={17} aria-hidden />
-          </span>
-        </div>
+        <TripCard t={t} count={count} status={phase[t.phase]} />
       </Link>
     </article>
   );

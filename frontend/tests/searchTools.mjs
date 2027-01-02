@@ -143,6 +143,15 @@ for (const engine of [chromium, webkit, firefox]) {
       await submit();
       await p.locator(".active-filters button").waitFor();
       assert.equal(await p.locator(".trip-link").count(), 1);
+      const splitSeats = p
+        .locator(".trip-card")
+        .filter({ hasText: "Нет мест рядом" });
+      assert.match(
+        await splitSeats
+          .getByRole("link", { name: "Лист ожидания" })
+          .getAttribute("href"),
+        /count=2&together=1/,
+      );
       const after = await toolbar.boundingBox();
       assert(
         Math.abs(before.x - after.x) < 1 && Math.abs(before.y - after.y) < 1,
@@ -322,6 +331,161 @@ for (const engine of [chromium, webkit, firefox]) {
     await p.reload();
     await p.getByText("Попробуйте выбрать другую дату или маршрут.").waitFor();
     assert.equal(await p.locator(".available-days").count(), 0);
+
+    const night = trip(first, 7, 145000, "23");
+    night.delay = 25;
+    night.stops[0].city = from;
+    night.stops[1].city = to;
+    night.stops[1].at = "2030-12-29T02:50:00+03:00";
+    night.stops[0].landmark = "Синий навес у главного входа";
+    night.carrier = "Междугородная пассажирская транспортная компания";
+    night.reviews = [{ score: 4 }, { score: 5 }];
+    night.free = 2;
+    night.bus.quota = [1, 2, 3, 4, 5];
+    night.taken = { 3: "hold", 4: "taken", 5: "taken", 6: "offline" };
+    const empty = { ...night, id: 8, free: 0, reviews: undefined };
+    await p.route("**/api/v1/trips?*", (r) =>
+      r.fulfill({
+        json: {
+          items: [
+            night,
+            {
+              ...night,
+              id: 9,
+              free: 6,
+              delay: 0,
+              bus: { ...night.bus, count: 6, quota: [1, 2, 3, 4, 5, 6] },
+              taken: {},
+            },
+          ],
+          unavailable: [
+            empty,
+            { ...empty, id: 10, free: 1 },
+            { ...empty, id: 11, error: "Рейс отменён" },
+          ],
+          nearest: [],
+        },
+      }),
+    );
+    await p.goto(base + "/app?date=" + first + "&count=2");
+    const result = p.locator(".trip-link").first();
+    await result.waitFor();
+    await p.evaluate(() => document.fonts.ready);
+    assert.deepEqual(
+      await result.locator(".endpoint strong").allTextContents(),
+      ["23:25", "03:15"],
+    );
+    assert.equal(
+      await result.locator(".arrival-day").innerText(),
+      "29 декабря",
+    );
+    assert.equal(
+      await result.locator(".trip-duration").innerText(),
+      "4 ч 50 мин",
+    );
+    assert.match(await result.innerText(), /Задержка 25 мин/);
+    assert.match(await result.innerText(), /4,5/);
+    assert.equal(
+      (await result.locator(".fare-label strong").innerText()).replace(
+        /\D/g,
+        "",
+      ),
+      "2900",
+    );
+    assert.equal(
+      await result.locator(".vacancy").getAttribute("aria-label"),
+      "Свободно 2 из 6 мест",
+    );
+    assert.equal(
+      await result
+        .locator(".seat-ring circle")
+        .last()
+        .getAttribute("stroke-dasharray"),
+      "2 6",
+    );
+    assert.equal(
+      await p.locator(".trip-link").last().locator(".seat-ring").innerText(),
+      "6",
+    );
+    const unavailable = p
+      .getByRole("heading", { name: /Другие выезды/ })
+      .locator("..")
+      .locator(".trip-card");
+    assert.deepEqual(
+      await unavailable.locator(".trip-reason").allTextContents(),
+      ["Недостаточно мест", "Рейс отменён"],
+    );
+    assert.match(await unavailable.first().innerText(), /Нет мест/);
+    assert.equal(
+      await unavailable.first().locator("circle[stroke-dasharray]").count(),
+      0,
+    );
+    assert.equal(
+      await unavailable.last().locator("a,.btn,.vacancy").count(),
+      0,
+    );
+    assert.equal(
+      await unavailable.locator('a[href^="/app/waitlist?"]').count(),
+      2,
+    );
+    for (const width of [
+      320, 360, 390, 430, 600, 680, 700, 701, 820, 821, 1024, 1280,
+    ]) {
+      await p.setViewportSize({ width, height: 800 });
+      const ok = await p.locator(".trip-card").evaluateAll((cards) =>
+        cards.every((card) => {
+          const rect = (sel) => card.querySelector(sel).getBoundingClientRect();
+          const arrow = rect(".direction"),
+            stops = rect(".result-times");
+          const centered =
+            Math.abs(arrow.x + arrow.width / 2 - stops.x - stops.width / 2) <
+              1 &&
+            Math.abs(arrow.y + arrow.height / 2 - stops.y - stops.height / 2) <
+              1;
+          return (
+            centered &&
+            [...card.querySelectorAll(".endpoint")].every((stop) => {
+              const city = stop.querySelector("b").getBoundingClientRect();
+              const address = stop.lastElementChild.getBoundingClientRect();
+              return city.bottom <= address.top;
+            }) &&
+            card.scrollWidth <= card.clientWidth + 1 &&
+            [...card.querySelectorAll(".endpoint > *")].every((node) => {
+              const range = document.createRange();
+              range.selectNodeContents(node);
+              return [...range.getClientRects()].every(
+                (r) =>
+                  r.right <= arrow.left ||
+                  r.left >= arrow.right ||
+                  r.bottom <= arrow.top ||
+                  r.top >= arrow.bottom,
+              );
+            })
+          );
+        }),
+      );
+      assert(ok, engine.name() + " trip layout " + width);
+    }
+    await p.setViewportSize({ width: 320, height: 640 });
+    if (output)
+      await result.screenshot({
+        path: output + "/night-" + engine.name() + ".png",
+      });
+    await unavailable
+      .first()
+      .getByRole("link", { name: "Лист ожидания" })
+      .tap();
+    await p.waitForURL(/\/app\/waitlist\?/);
+    assert.deepEqual(Object.fromEntries(new URL(p.url()).searchParams), {
+      trip: "8",
+      pair: "0-1",
+      count: "2",
+      together: "0",
+    });
+    console.log(
+      engine.name(),
+      "availability, overnight arrival, arrow and waitlist OK",
+    );
   } finally {
     await b.close();
   }

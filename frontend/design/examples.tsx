@@ -7,7 +7,7 @@
 } from "react";
 import { createRoot } from "react-dom/client";
 import { bindInteractions } from "../src/design/interaction";
-import { MemoryRouter, useLocation } from "react-router-dom";
+import { Link, MemoryRouter, useLocation } from "react-router-dom";
 import {
   ArrowRight,
   Bell,
@@ -36,6 +36,7 @@ import {
   modesFor,
   rub,
   Times,
+  TripCard,
   Sheet,
   useDecision,
   DecisionProvider,
@@ -238,9 +239,39 @@ const companies = [
   { id: 3, name: "Тихая пристань", state: "suspended" },
 ];
 function Cards() {
+  const [detail, showDetail] = useState(false);
   const [current, select] = useState<(typeof companies)[number]>();
   return (
     <div className="stack sample-companies">
+      <Link
+        className="trip-link"
+        to="/app/trip/1"
+        onClick={(event) => {
+          event.preventDefault();
+          showDetail(true);
+        }}
+      >
+        <TripCard
+          t={{
+            ...trip,
+            price: 145000,
+            carrier: "Северный берег",
+            phase: "ready",
+            reviews: [{ score: 5 }, { score: 4 }],
+            bus: { count: 12 },
+            free: 6,
+          }}
+          count={1}
+          status="По расписанию"
+        />
+      </Link>
+      {detail && (
+        <Sheet title="О рейсе" close={() => showDetail(false)}>
+          <RouteTimes compact={false} />
+          <p>18 июля · Местное время</p>
+          <b>Оплата при посадке · {rub(145000)}</b>
+        </Sheet>
+      )}
       <SearchList
         items={companies}
         search={(x) => [x.name]}

@@ -1,4 +1,4 @@
-import { BusFront } from "lucide-react";
+import { ArrowRight, BusFront } from "lucide-react";
 import type { Data } from "./net";
 import { time, localDate } from "./design/format";
 
@@ -12,14 +12,27 @@ export function tripDuration(a: Data, b: Data) {
     .join(" ");
 }
 
-export function Times({ t, compact = false }: { t: Data; compact?: boolean }) {
+export function Times({
+  t,
+  compact = false,
+  result = false,
+}: {
+  t: Data;
+  compact?: boolean;
+  result?: boolean;
+}) {
   const a = t.stops[t.a],
     b = t.stops[t.b];
   const arrival = localDate(b, t.delay);
   return (
-    <div className="times">
+    <div className={result ? "times result-times" : "times"}>
       {[a, b].map((stop, i) => (
         <div key={i} className="endpoint">
+          {result && (
+            <small className="stop-label">
+              {i ? "Прибытие" : "Отправление"}
+            </small>
+          )}
           <strong>{time(stop, t.delay)}</strong>
           <b>{stop.city}</b>
           {i === 1 && arrival !== localDate(a, t.delay) && (
@@ -30,12 +43,18 @@ export function Times({ t, compact = false }: { t: Data; compact?: boolean }) {
           )}
         </div>
       ))}
-      <div className="duration">
-        {tripDuration(a, b)}
-        <div className="route-line" aria-hidden>
-          <BusFront size={16} />
+      {result ? (
+        <span className="direction" aria-hidden>
+          <ArrowRight size={18} />
+        </span>
+      ) : (
+        <div className="duration">
+          {tripDuration(a, b)}
+          <div className="route-line" aria-hidden>
+            <BusFront size={16} />
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }
