@@ -1,3 +1,4 @@
+import { RouteSearch } from "./RouteSearch";
 import { Checkout } from "./Checkout";
 import { Refunds } from "./Refunds";
 import { Empty } from "./Entry";
@@ -18,7 +19,6 @@ import {
   useSearchParams,
 } from "react-router-dom";
 import {
-  ArrowRightLeft,
   ArrowRight,
   ChevronRight,
   ChevronLeft,
@@ -47,7 +47,6 @@ import {
   useData,
   Wait,
   Login,
-  Title,
   Session,
   Field,
   Cabin,
@@ -159,7 +158,7 @@ export function Search() {
       saveFilters(next),
     );
   };
-  const cities = useData("cities").data || ["Астрахань", "Кизляр", "Махачкала"];
+  const cities = useData("cities").data;
   const available: Data[] = q.data?.items || [];
   const trips = after
     ? available.filter((t) => leavesAfter(t, after))
@@ -228,12 +227,8 @@ export function Search() {
       ))}
     </section>
   ) : null;
-  const selectDay = (d: string) => change({ date: d });
   return (
     <>
-      <Title small="Междугородние поездки">
-        {after ? "Обратный рейс" : "Куда поедем?"}
-      </Title>
       {after > 0 && (
         <div className="return-search">
           <span>
@@ -265,59 +260,31 @@ export function Search() {
           Рейсы одного водителя <Link to="/app">Все водители</Link>
         </div>
       )}
-      <div className="panel search">
-        <Field
-          label="Откуда"
-          options={cities}
-          value={from}
-          on={(v: string) => change({ from: v, to: v === to ? from : to })}
-        />
-        <button
-          className="round"
-          aria-label="Обменять города"
-          onClick={() => change({ from: to, to: from })}
-        >
-          <ArrowRightLeft size={18} />
-        </button>
-        <Field
-          label="Куда"
-          options={cities}
-          value={to}
-          on={(v: string) => change({ to: v, from: v === from ? to : from })}
-        />
-        <Field
-          label="Дата отправления"
-          type="date"
-          min={today(-1)}
-          value={day}
-          on={(v: string) => change({ date: v })}
-        />
-        <Field
-          label="Пассажиры"
-          options={[1, 2, 3, 4, 5, 6, 7, 8]}
-          value={count}
-          on={(v: string) => change({ count: v })}
-        />
-        <Button
-          pending={refreshing === key && !q.isPaused}
-          onClick={async () => {
-            refresh(key);
-            try {
-              await q.refetch({ cancelRefetch: false });
-            } finally {
-              refresh((prev) => (prev === key ? "" : prev));
-            }
-          }}
-        >
-          {refreshing === key && !q.isPaused ? "Ищем рейсы…" : "Найти рейсы"}
-        </Button>
-      </div>
+      <RouteSearch
+        returning={after > 0}
+        cities={
+          Array.isArray(cities) ? cities : ["Астрахань", "Кизляр", "Махачкала"]
+        }
+        from={from}
+        to={to}
+        day={day}
+        count={count}
+        change={change}
+        pending={refreshing === key && !q.isPaused}
+        search={async () => {
+          refresh(key);
+          try {
+            await q.refetch({ cancelRefetch: false });
+          } finally {
+            refresh((prev) => (prev === key ? "" : prev));
+          }
+        }}
+      />
       {q.data && (q.isRefetchError || q.isPaused) && (
         <Feedback error="Не удалось обновить рейсы. Показаны прежние данные. Проверьте связь и нажмите «Найти рейсы»." />
       )}
       <SearchTools
         day={day}
-        selectDay={selectDay}
         filters={filter}
         apply={apply}
         count={count}
@@ -337,15 +304,13 @@ export function Search() {
           }
           afterArrival={!!after && !trips.length}
           reset={() => apply({})}
-          selectDay={selectDay}
+          selectDay={(date) => change({ date })}
         />
       ) : (
         items.map((t, i) => (
           <div key={[t.id, t.a, t.b].join("-")}>
             {(!i || period(items[i - 1]) !== period(t)) && (
-              <small className="group">
-                {period(t)} · {date(day)} · местное время
-              </small>
+              <small className="group">{period(t)} · местное время</small>
             )}
             <TripResult
               t={t}

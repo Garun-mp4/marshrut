@@ -502,7 +502,6 @@ details[open] summary {
 .note {
   background: #ecf9f1;
 }
-.search,
 .split,
 .duo,
 .formgrid,
@@ -511,14 +510,6 @@ details[open] summary {
   align-items: start;
   gap: var(--space);
   grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-.search {
-  grid-template-columns: 1fr auto 1fr 1fr 0.75fr auto;
-  align-items: end;
-  gap: 12px;
-}
-.search button {
-  height: 48px;
 }
 .tabs {
   margin: 20px 0;
@@ -1088,30 +1079,6 @@ details[open] summary {
 .editrow svg {
   width: 17px;
 }
-@media (min-width: 601px) and (max-width: 1050px) {
-  .search {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-    position: relative;
-  }
-  .search label,
-  .search > button:last-child {
-    grid-column: span 2;
-  }
-  .search label:nth-child(-n + 3) {
-    grid-column: span 3;
-  }
-  .search label:first-child {
-    padding-right: 22px;
-  }
-  .search label:nth-child(3) {
-    padding-left: 22px;
-  }
-  .search .round {
-    position: absolute;
-    left: calc(50% - 22px);
-    top: calc(var(--pad) + 25px);
-  }
-}
 @media (max-width: 1050px) {
   .workspace {
     grid-template-columns: 1fr 1fr;
@@ -1192,25 +1159,6 @@ details[open] summary {
     padding: 8px 11px;
     font-size: 13px;
   }
-  .search {
-    grid-template-columns: minmax(0, 1fr) var(--hit) minmax(0, 1fr);
-    gap: 12px 6px;
-  }
-  .search .round {
-    height: var(--hit);
-    margin-bottom: 2px;
-  }
-  .search label:nth-child(4) {
-    grid-column: span 2;
-  }
-  .search > button:last-child {
-    grid-column: 1/-1;
-  }
-  .search select,
-  .search input {
-    padding: 0 6px;
-    font-size: 16px;
-  }
   .formgrid {
     grid-template-columns: 1fr;
   }
@@ -1237,30 +1185,6 @@ details[open] summary {
     transition: none !important;
     animation: none !important;
     scroll-behavior: auto !important;
-  }
-}
-@media (max-width: 399px) {
-  .search {
-    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
-    gap: 10px;
-  }
-  .search label:nth-child(-n + 3) {
-    grid-column: 1 / -1;
-    margin-right: calc(var(--hit) + 10px);
-  }
-  .search label:first-child {
-    grid-row: 1;
-  }
-  .search label:nth-child(3) {
-    grid-row: 2;
-  }
-  .search .round {
-    grid-area: 1 / 2 / 3 / 3;
-    place-self: center end;
-    rotate: 90deg;
-  }
-  .search label:nth-child(4) {
-    grid-column: auto;
   }
 }
 /* One disclosure for the product site and the application. */

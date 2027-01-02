@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { ArrowRight, CalendarDays, SlidersHorizontal, X } from "lucide-react";
 import { Sheet } from "./TripDetails";
-import { Field, Tick, date, today } from "./ui";
+import { Field, Tick, date } from "./ui";
 import { plural } from "./profileTools";
 import type { Data } from "./net";
 import "./searchTools.css";
@@ -14,62 +14,12 @@ export type TripFilters = {
 };
 type Tools = {
   day: string;
-  selectDay: (day: string) => void;
   filters: TripFilters;
   apply: (f: TripFilters) => void;
   count: number;
   trips: Data[];
   preview: (f: TripFilters) => number;
 };
-
-function CalendarDay({
-  day,
-  caption,
-  selected,
-  choose,
-}: {
-  day: string;
-  caption?: string;
-  selected: boolean;
-  choose: (day: string) => void;
-}) {
-  const value = new Date(day + "T00:00:00Z");
-  const weekday = value.toLocaleDateString("ru", {
-    weekday: "short",
-    timeZone: "UTC",
-  });
-  const month = value
-    .toLocaleDateString("ru", { month: "short", timeZone: "UTC" })
-    .replace(/\.$/, "");
-  return (
-    <button
-      className="calendar-day"
-      aria-pressed={selected}
-      aria-label={[
-        caption,
-        value.toLocaleDateString("ru", {
-          weekday: "long",
-          day: "numeric",
-          month: "long",
-          year: "numeric",
-          timeZone: "UTC",
-        }),
-      ]
-        .filter(Boolean)
-        .join(", ")}
-      onClick={() => choose(day)}
-    >
-      <span>
-        {caption ||
-          (selected && day.slice(0, 4) !== today().slice(0, 4)
-            ? weekday + ", " + value.getUTCFullYear()
-            : weekday)}
-      </span>
-      <strong>{value.getUTCDate()}</strong>
-      <small>{month}</small>
-    </button>
-  );
-}
 
 function FilterSheet({
   filters,
@@ -162,7 +112,7 @@ function FilterSheet({
 }
 
 export function SearchTools(props: Tools) {
-  const { day, selectDay, filters, apply } = props;
+  const { day, filters, apply } = props;
   const [open, setOpen] = useState(false);
   const labels = [
     ["time", filters.time && "С " + filters.time],
@@ -174,27 +124,10 @@ export function SearchTools(props: Tools) {
     ["next", filters.next && "Места рядом"],
   ] as const;
   const chips = labels.filter(([, text]) => text);
-  const first = today(),
-    second = today(1);
-  const third = day > second ? day : today(2);
   return (
     <>
       <div className="search-tools">
-        <div
-          role="group"
-          aria-label="Быстрый выбор даты"
-          className="quick-days"
-        >
-          {[first, second, third].map((d, i) => (
-            <CalendarDay
-              key={d}
-              day={d}
-              selected={day === d}
-              choose={selectDay}
-              caption={["Сегодня", "Завтра"][i]}
-            />
-          ))}
-        </div>
+        <h2>Рейсы · {date(day)}</h2>
         <button
           className="open-filters"
           aria-haspopup="dialog"

@@ -11,48 +11,8 @@
   align-items: center;
   gap: 12px;
 }
-.quick-days {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-}
-.calendar-day {
-  display: grid;
-  grid-template-columns: auto auto;
-  gap: 2px 4px;
-  background: white;
-  color: var(--ink);
-  padding: 9px 5px;
-  border-radius: 17px;
-  font-size: 14px;
-  font-weight: 550;
-  align-items: baseline;
-}
-.calendar-day span {
-  grid-column: 1/-1;
-  color: var(--gray);
-  font-size: 13px;
-  font-weight: 500;
-}
-.calendar-day span::first-letter {
-  text-transform: uppercase;
-}
-.calendar-day strong {
-  font-size: 21px;
-  line-height: 1.15;
-  letter-spacing: -0.04em;
-}
-.calendar-day small {
-  font-size: 13px;
-  color: inherit;
-  font-weight: 500;
-}
-.calendar-day[aria-pressed="true"] {
-  background: var(--ink);
-  color: white;
-}
-.calendar-day[aria-pressed="true"] span {
-  color: white;
+.search-tools h2 {
+  font-size: clamp(19px, 2vw, 24px);
 }
 .open-filters {
   min-height: 48px;
@@ -240,8 +200,6 @@
     padding: 4px;
   }
 }
-:where([data-mouse])
-  .calendar-day:where(:enabled):hover:not([aria-pressed="true"]),
 :where([data-mouse]) .open-filters:where(:enabled):hover,
 :where([data-mouse]) .active-filters button:where(:enabled):hover {
   color: #004c9b;
@@ -259,9 +217,6 @@
     grid-template-columns: minmax(0, 1fr) 52px;
     gap: 8px;
   }
-  .quick-days {
-    gap: 6px;
-  }
   .search-tools .open-filters {
     height: 52px;
   }
@@ -272,13 +227,6 @@
     position: absolute;
     top: -4px;
     right: -4px;
-  }
-  .calendar-day span,
-  .calendar-day small {
-    font-size: 12px;
-  }
-  .calendar-day strong {
-    font-size: 19px;
   }
   .empty-caption > svg {
     display: none;
