@@ -110,7 +110,7 @@ export function useLandingFilms(
 }
 
 type Props = {
-  name: "reveal" | "seats" | "baggage" | "ticket" | "departure";
+  name: "reveal" | "seats" | "baggage" | "departure";
   alt: string;
   playback: ReturnType<typeof useLandingFilms>;
 };

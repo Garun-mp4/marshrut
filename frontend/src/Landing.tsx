@@ -1,12 +1,20 @@
 import { useLayoutEffect, useRef } from "react";
 import { Link, useLocation, useNavigationType } from "react-router-dom";
 import {
+  Armchair,
   ArrowLeftRight,
   ArrowRight,
   ChevronDown,
   ChevronRight,
+  CircleAlert,
+  Clock3,
+  Download,
+  MapPin,
+  QrCode,
+  Ticket,
 } from "lucide-react";
-import { Brand } from "./ui";
+import { QRCodeSVG } from "qrcode.react";
+import { Brand, Tag, Times } from "./design";
 import { LandingFilm, useLandingFilms } from "./LandingFilm";
 import "./landing.css";
 
@@ -30,6 +38,124 @@ function SearchLink() {
     <Link className="btn" to="/app">
       Найти рейс <ArrowRight size={18} aria-hidden />
     </Link>
+  );
+}
+
+function BookingSteps() {
+  return (
+    <article className="booking-time">
+      <h3>Как подтвердить бронь</h3>
+      <ol className="booking-steps" role="list">
+        <li>
+          <span className="step-number">1</span>
+          <h4>Войдите в аккаунт</h4>
+          <p>Нажмите «Продолжить». Если вы здесь впервые, создайте аккаунт.</p>
+          <strong className="booking-warning">
+            <CircleAlert size={18} aria-hidden />
+            Выбор не закрепляет места
+          </strong>
+        </li>
+        <li>
+          <span className="step-number">2</span>
+          <h4>Введите данные</h4>
+          <p>
+            Таймер означает, что места за вами. Укажите вымышленные данные
+            пассажиров.
+          </p>
+          <strong className="booking-limit">
+            <Clock3 size={18} aria-hidden />
+            До 10 минут на оформление
+          </strong>
+        </li>
+        <li>
+          <span className="step-number">3</span>
+          <h4>Оплатите заказ</h4>
+          <p>Проверьте сумму. После тестовой оплаты дождитесь подтверждения.</p>
+          <Tag state="active">Бронь подтверждена</Tag>
+        </li>
+      </ol>
+    </article>
+  );
+}
+
+const exampleTrip = {
+  a: 0,
+  b: 1,
+  stops: [
+    {
+      city: "Астрахань",
+      at: "2027-07-18T09:30:00+04:00",
+      zone: "Europe/Astrakhan",
+    },
+    { city: "Кизляр", at: "2027-07-18T13:20:00+03:00", zone: "Europe/Moscow" },
+  ],
+};
+const exampleCode = "FCC420";
+
+function TicketGuide() {
+  return (
+    <section className="band" id="ticket" tabIndex={-1}>
+      <div>
+        <h2>Где найти билет</h2>
+        <p>
+          После подтверждения откройте «Мои поездки» с той же почтой, что и при
+          бронировании.
+        </p>
+        <Link className="btn" to="/app/orders">
+          Открыть мои поездки <ChevronRight size={18} aria-hidden />
+        </Link>
+        <ul className="ticket-tips" role="list">
+          <li>
+            <MapPin size={20} aria-hidden />В билете есть адрес и ориентир для
+            посадки, данные автобуса и имя водителя.
+          </li>
+          <li>
+            <Download size={20} aria-hidden />
+            Сохраните PDF на случай потери связи. Перед выездом проверьте
+            изменения онлайн.
+          </li>
+          <li>
+            <QrCode size={20} aria-hidden />
+            <span>
+              Покажите водителю <b>QR‑код или код пассажира</b> для своего
+              места.
+            </span>
+          </li>
+        </ul>
+      </div>
+      <figure className="ticket-example">
+        <div className="boarding-pass">
+          <div className="pass-route">
+            <div className="example-label">
+              <Ticket size={18} aria-hidden />
+              Учебный пример
+            </div>
+            <Times t={exampleTrip} compact />
+          </div>
+          <div className="example-stub">
+            <div>
+              <b>
+                <Armchair size={20} aria-hidden /> Место № 7
+              </b>
+              <small>Код пассажира</small>
+              <strong>{exampleCode}</strong>
+            </div>
+            <QRCodeSVG
+              value={exampleCode}
+              size={112}
+              level="M"
+              role="img"
+              aria-label="Пример QR-кода пассажира, место 7"
+              fgColor="var(--ink)"
+            />
+          </div>
+        </div>
+        <figcaption>
+          <CircleAlert size={18} aria-hidden />
+          Код брони для посадки не подходит
+        </figcaption>
+      </figure>
+    </section>
   );
 }
 
@@ -128,52 +254,9 @@ export default function Landing() {
               alt="К месту № 7 добавлен один чемодан."
             />
           </article>
-          <div className="booking-time">
-            <h3>Как подтвердить бронь</h3>
-            <p>
-              Выбор на схеме ещё не закрепляет места. Нажмите «Продолжить» и
-              войдите по коду с экрана. Когда появится таймер, места будут
-              закреплены за вами на время оформления — до 10 минут.
-            </p>
-            <p>
-              Укажите вымышленные данные, проверьте сумму и оплатите заказ в
-              тестовом режиме. Дождитесь статуса{" "}
-              <strong>«Бронь подтверждена»</strong>.
-            </p>
-          </div>
+          <BookingSteps />
         </section>
-        <section className="band ride-story" id="ticket" tabIndex={-1}>
-          <div>
-            <h2>Где найти билет</h2>
-            <p>
-              После подтверждения откройте «Мои поездки» с той же почтой. В
-              билете есть адрес и ориентир для посадки, данные автобуса и имя
-              водителя.
-            </p>
-            <p>
-              Покажите водителю QR-код или код пассажира у своего места. Код
-              брони для этого не подходит.
-            </p>
-            <p>
-              Скачайте билет в PDF, чтобы открыть его без сети. Перед выездом
-              проверьте изменения онлайн.
-            </p>
-            <Link className="btn" to="/app/orders">
-              Открыть мои поездки <ChevronRight size={18} aria-hidden />
-            </Link>
-          </div>
-          <figure>
-            <LandingFilm
-              name="ticket"
-              playback={films}
-              alt="Бронь подтверждена. У мест 7 и 8 разные коды пассажиров."
-            />
-            <figcaption>
-              Учебный пример. Места 7 и 8, один чемодан. У каждого пассажира
-              свой код.
-            </figcaption>
-          </figure>
-        </section>
+        <TicketGuide />
         <section className="questions band">
           <h2>Вопросы о поездке</h2>
           {questions.map(([title, text]) => (

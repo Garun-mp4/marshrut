@@ -1,7 +1,9 @@
 import { chromium, webkit } from "playwright";
 import assert from "node:assert/strict";
 import sharp from "sharp";
+import jsQR from "jsqr";
 import { checkFilmScroll } from "./landingFilms.mjs";
+const films = ["reveal", "seats", "baggage", "departure"];
 const b = await (process.argv.includes("webkit") ? webkit : chromium).launch();
 const url = process.env.MR_BASE || "http://localhost:5173";
 try {
@@ -45,20 +47,14 @@ try {
         film.previousElementSibling.matches(".hero-action"),
       ),
     );
-    assert.equal(await page.locator(".ride-film").count(), 5);
+    assert.equal(await page.locator(".ride-film").count(), films.length);
     if (animated) {
       // Some test engines do not ship an H.264 decoder.
       const supported = await page.evaluate(
         () => !!document.createElement("video").canPlayType("video/mp4"),
       );
       if (supported) {
-        for (const name of [
-          "reveal",
-          "seats",
-          "baggage",
-          "ticket",
-          "departure",
-        ]) {
+        for (const name of films) {
           const scene = page.locator('[data-film="' + name + '"]');
           await scene.evaluate((el) => el.scrollIntoView({ block: "center" }));
           await scene
@@ -113,18 +109,24 @@ try {
           await page
             .locator(".ride-film video")
             .evaluateAll(
-              (videos) =>
-                videos.length === 5 && videos.every((v) => v.ended && v.paused),
+              (videos, count) =>
+                videos.length === count &&
+                videos.every((v) => v.ended && v.paused),
+              films.length,
             ),
         );
-        if (b.browserType() === chromium) assert.equal(requests.length, 5);
+        if (b.browserType() === chromium)
+          assert.equal(requests.length, films.length);
       }
       await page.emulateMedia({ reducedMotion: "reduce" });
       await page.locator("video").first().waitFor({ state: "detached" });
     } else {
       await page.waitForTimeout(380);
       assert.deepEqual(requests, []);
-      assert.equal(await page.locator('[data-final="true"]').count(), 5);
+      assert.equal(
+        await page.locator('[data-final="true"]').count(),
+        films.length,
+      );
       assert(
         (await hero.locator("img").evaluate((el) => el.currentSrc)).endsWith(
           "reveal-small.webp",
@@ -307,6 +309,11 @@ try {
     }
     assert.equal(await ride.locator("button").count(), 0);
     assert.equal(await ride.locator(".ride-film").count(), 2);
+    assert.deepEqual(
+      await ride.locator("ol li .step-number").allTextContents(),
+      ["1", "2", "3"],
+    );
+    assert.match(await ride.innerText(), /не закрепляет места/);
     await capture("conditions", false);
     const answers = [/Лист ожидания/, /уведомления/, /подтвердить возврат/];
     const items = p.locator("details");
@@ -326,8 +333,22 @@ try {
       await p.locator("#ticket a").getAttribute("href"),
       "/app/orders",
     );
-    assert.match(await p.locator("#ticket").innerText(), /код пассажира/);
-    assert.match(await p.locator("#ticket img").getAttribute("alt"), /7 и 8/);
+    const example = p.locator("#ticket figure");
+    assert.match(await example.innerText(), /Учебный пример/);
+    assert.match(
+      await example.innerText(),
+      /Код брони для посадки не подходит/,
+    );
+    const qr = example.getByRole("img", { name: /QR-кода пассажира/ });
+    const { data, info } = await sharp(await qr.screenshot())
+      .extend({ top: 20, bottom: 20, left: 20, right: 20, background: "white" })
+      .ensureAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    assert.equal(
+      jsQR(new Uint8ClampedArray(data), info.width, info.height)?.data,
+      await example.locator("strong").last().textContent(),
+    );
     if (width === 320) {
       const larger = await p.addStyleTag({
         content: "html{font-size:34px!important}",
@@ -383,7 +404,10 @@ try {
   await failed.locator(".hero h1").waitFor();
   await failed.locator(".hero .ride-film").waitFor({ state: "detached" });
   await failed.locator("#ticket").scrollIntoViewIfNeeded();
-  await failed.locator("#ticket img").waitFor({ state: "detached" });
+  await failed
+    .locator("#ticket")
+    .getByRole("img", { name: /QR-кода пассажира/ })
+    .waitFor();
   await failed.locator(".hero-action a").click();
   await failed.getByLabel("Дата отправления").waitFor();
   await failed.close();
